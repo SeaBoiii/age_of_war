@@ -396,3 +396,59 @@ def death_anim(weapon='sword', frames=9, direction=-1):
     def fn(t, i):
         return key_sequence(keys, t)
     return {'name': 'death', 'frames': frames, 'fn': fn, 'loop': False, 'fps': 12}
+
+
+def slam_anim(frames=9, impact_t=0.55, weapon='twohand', power=1.0):
+    """Both arms raised overhead, then a heavy downward smash (treants, golems)."""
+    base = stance(weapon)
+    raise_pose = merge(base, {
+        'upperarm_R': {'ry': fwd(150 * power), 'rx': 10}, 'forearm_R': {'ry': fwd(30)},
+        'upperarm_L': {'ry': fwd(150 * power), 'rx': -10}, 'forearm_L': {'ry': fwd(30)},
+        'spine': {'ry': lean(-16)}, 'head': {'ry': lean(-10)}, 'body': {'z': 0.04, 'x': -0.05},
+        'thigh_R': {'ry': fwd(-8)}, 'thigh_L': {'ry': fwd(10)},
+    })
+    smash = merge(base, {
+        'upperarm_R': {'ry': fwd(60), 'rx': 6}, 'forearm_R': {'ry': fwd(-20)},
+        'upperarm_L': {'ry': fwd(60), 'rx': -6}, 'forearm_L': {'ry': fwd(-20)},
+        'spine': {'ry': lean(30)}, 'head': {'ry': lean(10)}, 'body': {'z': -0.12, 'x': 0.1},
+        'thigh_R': {'ry': fwd(30)}, 'shin_R': {'ry': 35}, 'thigh_L': {'ry': fwd(-10)}, 'shin_L': {'ry': 25},
+    })
+    keys = [(0.0, base, None), (impact_t - 0.25, raise_pose, ease_in_out), (impact_t, smash, ease_in),
+            (impact_t + 0.2, smash, None), (1.0, base, ease_in_out)]
+
+    def fn(t, i):
+        return key_sequence(keys, t)
+    return {'name': 'attack', 'frames': frames, 'fn': fn, 'loop': False, 'impact': round(impact_t * (frames - 1)), 'fps': 11}
+
+
+def throw_anim(frames=8, impact_t=0.55):
+    """Overhand throw (bombs)."""
+    base = stance('sword')
+    wind = merge(base, {'upperarm_R': {'ry': fwd(160), 'rx': 10}, 'forearm_R': {'ry': fwd(70)}, 'spine': {'ry': lean(-12), 'rz': 20},
+                        'upperarm_L': {'ry': fwd(60)}, 'thigh_L': {'ry': fwd(20)}, 'thigh_R': {'ry': fwd(-15)}})
+    release = merge(base, {'upperarm_R': {'ry': fwd(70)}, 'forearm_R': {'ry': fwd(-20)}, 'spine': {'ry': lean(20), 'rz': -15},
+                           'upperarm_L': {'ry': fwd(-10)}, 'thigh_R': {'ry': fwd(25)}, 'shin_R': {'ry': 20}, 'body': {'x': 0.06}})
+    keys = [(0.0, base, None), (impact_t - 0.2, wind, ease_out), (impact_t, release, ease_in), (impact_t + 0.2, release, None),
+            (1.0, base, ease_in_out)]
+
+    def fn(t, i):
+        return key_sequence(keys, t)
+    return {'name': 'attack', 'frames': frames, 'fn': fn, 'loop': False, 'impact': round(impact_t * (frames - 1)), 'fps': 12}
+
+
+def heavy_walk_anim(frames=8, weapon='twohand', stride=22.0, sway=8.0, fps=9):
+    """Lumbering gait with body sway for big creatures."""
+    base = stance(weapon)
+
+    def fn(t, i):
+        p = 2 * math.pi * t
+        swing = math.sin(p)
+        return merge(base, {
+            'body': {'z': -0.05 * (1 - abs(math.cos(p))), 'rx': sway * 0.4 * swing},
+            'hips': {'rz': sway * swing},
+            'spine': {'ry': lean(6), 'rz': -sway * swing},
+            'thigh_R': {'ry': fwd(stride * swing)}, 'thigh_L': {'ry': fwd(-stride * swing)},
+            'shin_R': {'ry': 10 + 30 * max(0.0, math.sin(p - 1.3))}, 'shin_L': {'ry': 10 + 30 * max(0.0, math.sin(p + math.pi - 1.3))},
+            'upperarm_R': {'ry': fwd(-12 * swing)}, 'upperarm_L': {'ry': fwd(12 * swing)},
+        })
+    return {'name': 'walk', 'frames': frames, 'fn': fn, 'loop': True, 'fps': fps}

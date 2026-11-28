@@ -1,0 +1,85 @@
+{
+ "age": "astral",
+ "layers": [
+  {
+   "name": "sky",
+   "file": "sky.webp",
+   "width": 1056,
+   "height": 560,
+   "anchorX": 528,
+   "anchorY": 560,
+   "worldY": 700,
+   "scroll": 0.05,
+   "displayScale": 2.0,
+   "depth": -100
+  },
+  {
+   "name": "far",
+   "file": "far.webp",
+   "width": 2112,
+   "height": 480,
+   "anchorX": 1056,
+   "anchorY": 465,
+   "worldY": 660,
+   "scroll": 0.25,
+   "displayScale": 1.0,
+   "depth": -90
+  },
+  {
+   "name": "mid",
+   "file": "mid.webp",
+   "width": 2112,
+   "height": 460,
+   "anchorX": 1056,
+   "anchorY": 440,
+   "worldY": 772,
+   "scroll": 0.55,
+   "displayScale": 1.0,
+   "depth": -80
+  },
+  {
+   "name": "ground",
+   "file": "ground.webp",
+   "width": 2112,
+   "height": 470,
+   "anchorX": 1056,
+   "anchorY": 160,
+   "worldY": 800,
+   "scroll": 1.0,
+   "displayScale": 1.0,
+   "depth": -70
+  }
+ ],
+ "props": {
+  "cloud_0": {
+   "kind": "cloud"
+  },
+  "cloud_1": {
+   "kind": "cloud"
+  },
+  "tuft_crystal0": {
+   "kind": "static"
+  },
+  "rock_crystal1": {
+   "kind": "static"
+  },
+  "flowers_shard": {
+   "kind": "static"
+  },
+  "log_ruin": {
+   "kind": "static"
+  },
+  "bush_crystal2": {
+   "kind": "static"
+  }
+ },
+ "points": {},
+ "palette": {
+  "fog": "#9fb6ff",
+  "ambient": "#d9f4ff",
+  "particle": "stardust",
+  "accent": "#8fe3ff",
+  "skyTop": "#0b0f2a",
+  "water": "#9fe8ff"
+ }
+}

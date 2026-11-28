@@ -1,0 +1,97 @@
+{
+ "age": "arcane",
+ "layers": [
+  {
+   "name": "sky",
+   "file": "sky.webp",
+   "width": 1056,
+   "height": 560,
+   "anchorX": 528,
+   "anchorY": 560,
+   "worldY": 700,
+   "scroll": 0.05,
+   "displayScale": 2.0,
+   "depth": -100
+  },
+  {
+   "name": "far",
+   "file": "far.webp",
+   "width": 2112,
+   "height": 420,
+   "anchorX": 1056,
+   "anchorY": 405,
+   "worldY": 660,
+   "scroll": 0.25,
+   "displayScale": 1.0,
+   "depth": -90
+  },
+  {
+   "name": "mid",
+   "file": "mid.webp",
+   "width": 2112,
+   "height": 420,
+   "anchorX": 1056,
+   "anchorY": 400,
+   "worldY": 772,
+   "scroll": 0.55,
+   "displayScale": 1.0,
+   "depth": -80
+  },
+  {
+   "name": "ground",
+   "file": "ground.webp",
+   "width": 2112,
+   "height": 470,
+   "anchorX": 1056,
+   "anchorY": 160,
+   "worldY": 800,
+   "scroll": 1.0,
+   "displayScale": 1.0,
+   "depth": -70
+  }
+ ],
+ "props": {
+  "cloud_0": {
+   "kind": "cloud"
+  },
+  "cloud_1": {
+   "kind": "cloud"
+  },
+  "tuft_0": {
+   "kind": "sway"
+  },
+  "tuft_1": {
+   "kind": "sway"
+  },
+  "tuft_2": {
+   "kind": "sway"
+  },
+  "flowers": {
+   "kind": "sway"
+  },
+  "bush_shroom0": {
+   "kind": "static"
+  },
+  "bush_shroom1": {
+   "kind": "static"
+  },
+  "rock_crystal": {
+   "kind": "static"
+  },
+  "rock_0": {
+   "kind": "static"
+  },
+  "log_rock": {
+   "kind": "static"
+  }
+ },
+ "points": {},
+ "palette": {
+  "fog": "#b9b6ff",
+  "ambient": "#cfc8ff",
+  "particle": "wisp",
+  "accent": "#9b7cff",
+  "skyTop": "#232a6b",
+  "water": "#7fb8ff"
+ }
+}

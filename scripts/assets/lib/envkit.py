@@ -408,3 +408,119 @@ def cloud(name, location, size=3.0, parent=None, rng=None, mat=None, puffs=9):
                scale=(1.15, 0.8, 0.9), segments=14, rings=9)
     box(name + '_flat', (size * 1.7, size * 0.5, size * 0.15), (0, 0, size * 0.08), mat, root, bevel=size * 0.07)
     return root
+
+
+# ---------------------------------------------------------------------------
+# Later-age kit pieces
+# ---------------------------------------------------------------------------
+
+def column(name, location, height, mat, parent=None, broken=False, rng=None, radius=0.32):
+    rng = rng or random.Random(11)
+    root = empty(name, location=location, parent=parent, rotation=(rng.uniform(-3, 3), rng.uniform(-3, 3), 0))
+    box(name + '_base', (radius * 3, radius * 3, 0.3), (0, 0, 0.15), mat, root, bevel=0.04)
+    h = height * (rng.uniform(0.35, 0.7) if broken else 1.0)
+    cylinder(name + '_shaft', radius, h, (0, 0, 0.3 + h / 2), mat, root, segments=12, bevel=0.02)
+    if not broken:
+        box(name + '_cap', (radius * 3, radius * 3, 0.28), (0, 0, 0.3 + h + 0.14), mat, root, bevel=0.04)
+    else:
+        box(name + '_chunk', (radius * 1.6, radius * 1.6, radius * 1.2), (radius * 2.2, rng.uniform(-0.3, 0.3), radius * 0.5), mat, None,
+            rotation=(rng.uniform(0, 40), rng.uniform(0, 40), rng.uniform(0, 90)), bevel=0.05).location = (
+            location[0] + radius * 2.4, location[1] + rng.uniform(-0.3, 0.3), radius * 0.5)
+    return root
+
+
+def arch(name, location, width, height, mat, parent=None, broken=False):
+    root = empty(name, location=location, parent=parent)
+    for side in (-1, 1):
+        if broken and side > 0:
+            box(name + f'_pier{side}', (0.6, 0.6, height * 0.45), (side * width / 2, 0, height * 0.225), mat, root, bevel=0.05)
+            continue
+        box(name + f'_pier{side}', (0.6, 0.6, height), (side * width / 2, 0, height / 2), mat, root, bevel=0.05)
+    segments = 7 if not broken else 4
+    for k in range(segments):
+        a = math.pi * k / 6
+        x = -math.cos(a) * width / 2
+        z = height + math.sin(a) * width * 0.45
+        box(name + f'_vous{k}', (0.62, 0.62, 0.5), (x, 0, z), mat, root, rotation=(0, math.degrees(a) - 90, 0), bevel=0.04)
+    return root
+
+
+def mushroom(name, location, size, cap_mat, stem_mat=None, parent=None):
+    stem_mat = stem_mat or aow.preset('bone')
+    root = empty(name, location=location, parent=parent)
+    cylinder(name + '_stem', size * 0.14, size * 0.7, (0, 0, size * 0.35), stem_mat, root, radius_top=size * 0.1, segments=10, bevel=0)
+    sphere(name + '_cap', size * 0.4, (0, 0, size * 0.7), cap_mat, root, scale=(1, 1, 0.55), segments=14, rings=8)
+    return root
+
+
+def crystal_cluster(name, location, size, mat, parent=None, rng=None, count=6):
+    rng = rng or random.Random(13)
+    root = empty(name, location=location, parent=parent)
+    for k in range(count):
+        h = size * rng.uniform(0.5, 1.2)
+        cylinder(name + f'_c{k}', size * rng.uniform(0.12, 0.2), h, (rng.uniform(-0.2, 0.2) * size, rng.uniform(-0.2, 0.2) * size, h * 0.45), mat, root,
+                 rotation=(rng.uniform(-25, 25), rng.uniform(-25, 25), rng.uniform(0, 60)), radius_top=0.005, segments=6, bevel=0, smooth=False)
+    return root
+
+
+def mountain(name, location, radius, height, mat, parent=None, seed=0.0, snow=None, lava=None):
+    root = empty(name, location=location, parent=parent)
+    mesh = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=False, segments=28, radius1=radius, radius2=radius * 0.06, depth=height)
+    for v in bm.verts:
+        n = noise.noise(Vector((v.co.x * 0.35 + seed, v.co.y * 0.35, v.co.z * 0.35)))
+        v.co.x *= 1 + 0.2 * n
+        v.co.y *= 1 + 0.2 * n
+        v.co.z += height / 2
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=2, use_grid_fill=True)
+    for v in bm.verts:
+        n = noise.noise(Vector((v.co.x * 0.6 + seed, v.co.y * 0.6, v.co.z * 0.6)))
+        v.co += Vector((n * 0.25, n * 0.25, n * 0.3)) * (radius * 0.2)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name + '_mesh', mesh)
+    mesh.materials.append(mat)
+    obj.parent = root
+    bpy.context.scene.collection.objects.link(obj)
+    if snow is not None:
+        cylinder(name + '_cap', radius * 0.28, height * 0.22, (0, 0, height * 0.86), snow, root, radius_top=radius * 0.05, segments=20, bevel=0,
+                 smooth=False)
+    if lava is not None:
+        cylinder(name + '_crater', radius * 0.12, height * 0.06, (0, 0, height * 0.96), lava, root, segments=16, bevel=0)
+    return root
+
+
+def chimney(name, location, height, mat, parent=None, band=None):
+    root = empty(name, location=location, parent=parent)
+    cylinder(name + '_body', 0.5, height, (0, 0, height / 2), mat, root, radius_top=0.4, segments=12, bevel=0.02)
+    if band is not None:
+        for k in range(3):
+            torus(name + f'_band{k}', 0.47 - k * 0.03, 0.05, (0, 0, height * (0.3 + 0.25 * k)), band, root, major_segments=16, minor_segments=5)
+    return root
+
+
+def floating_island(name, location, radius, mat_rock, mat_top, parent=None, rng=None):
+    rng = rng or random.Random(17)
+    root = empty(name, location=location, parent=parent)
+    lathe(name + '_rock', [(0.0, -radius * 1.2), (radius * 0.5, -radius * 0.8), (radius, -radius * 0.15), (radius * 1.05, 0.0), (0.0, 0.05)],
+          (0, 0, 0), mat_rock, root, segments=14, scale=(1.0, 0.7, 1.0))
+    cylinder(name + '_top', radius * 1.02, radius * 0.12, (0, 0, 0.02), mat_top, root, segments=14, bevel=radius * 0.04, scale=(1.0, 0.7, 1.0))
+    return root
+
+
+def torus(name, major, minor, location=(0, 0, 0), material=None, parent=None, rotation=(0, 0, 0), major_segments=24, minor_segments=8,
+          scale=(1, 1, 1)):
+    return aow.torus(name, major, minor, location, material, parent, rotation, major_segments, minor_segments, scale)
+
+
+def lathe(name, profile, location, material, parent=None, segments=20, scale=(1, 1, 1)):
+    return aow.lathe(name, profile, location, material, parent, segments=segments, scale=scale)
+
+
+def star_field(name, count, x_range, z_range, y, mat, rng=None, size=(0.08, 0.22)):
+    rng = rng or random.Random(19)
+    root = empty(name)
+    for k in range(count):
+        sphere(name + f'_s{k}', rng.uniform(*size), (rng.uniform(*x_range), y, rng.uniform(*z_range)), mat, root, segments=6, rings=4)
+    return root
