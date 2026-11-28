@@ -1,0 +1,19 @@
+[
+  { "waitFor": "window.__aowBridge && window.__aowBridge.getState().loading.ready", "timeout": 30000 },
+  { "wait": 2500 },
+  { "shot": "01-menu" },
+  { "eval": "window.__aowBridge.dispatch({type:'start_match'}); 'started'" },
+  { "wait": 2500 },
+  { "eval": "['militia_swordsman','militia_swordsman','hedge_archer','militia_swordsman'].forEach(u=>window.__aowBridge.dispatch({type:'queue_unit',unitId:u})); 'queued'" },
+  { "wait": 9000 },
+  { "shot": "02-early" },
+  { "eval": "['pike_guard','hedge_archer','militia_swordsman'].forEach(u=>window.__aowBridge.dispatch({type:'queue_unit',unitId:u})); window.__aowBridge.dispatch({type:'cast_ability',ability:'rally'}); 'more'" },
+  { "wait": 8000 },
+  { "shot": "03-clash" },
+  { "eval": "window.__aowBridge.dispatch({type:'cast_ability',ability:'chrono_strike', targetX: 1100}); 'chrono'" },
+  { "wait": 900 },
+  { "shot": "04-chrono-telegraph" },
+  { "wait": 1200 },
+  { "shot": "05-chrono-impact" },
+  { "eval": "JSON.stringify({hud: (({gold,echo,timeMs,relic})=>({gold,echo,timeMs,relic}))(window.__aowBridge.getState().hud)})" }
+]

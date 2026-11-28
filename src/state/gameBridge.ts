@@ -1,76 +1,45 @@
-﻿import { getAgeDefinition, getTurretMaxLevel, getTurretUpgradeCost } from '../game/constants/ages';
-import { getUnitsForAge } from '../game/constants/units';
-import type { Side } from '../game/types';
-import {
-  addShards,
-  applyMetaUpgrade,
-  loadProgress,
-  saveProgress,
-  setSelectedStartAge,
-  updateHighestAge,
-} from './localPersistence';
-import type { BattleSnapshot, GameCommand, GameUiState, ProgressState } from './types';
+﻿import { ACHIEVEMENTS, PALETTE_UNLOCKS, VARIANT_UNLOCKS, computeRewards, isChallengeUnlocked, levelFromXp, levelUnlocksBetween } from '../game/content/progression';
+import { DIFFICULTY_IDS, UNIT_IDS, type DoctrineId, type UnitId } from '../game/types';
+import { loadProgress, loadSettings, saveProgress, saveSettings } from './localPersistence';
+import type { AchievementId, BattleHud, GameCommand, GameUiState, MatchSummary, ProgressState, Settings, ToastMessage } from './types';
 
 type Listener = () => void;
-const MAX_DEBUG_LOG_LINES = 80;
+const MAX_DEBUG_LOG_LINES = 120;
+const MAX_TOASTS = 4;
 
-function createUnitButtons(ageIndex: number) {
-  return getUnitsForAge(ageIndex).map((unit) => ({
-    unitId: unit.id,
-    name: unit.name,
-    icon: unit.icon,
-    color: unit.color,
-    cost: unit.cost,
-    spawnRateMs: unit.cooldownMs,
-    queuedCount: 0,
-    spawnEtaMs: null,
-    spawnProgress: 0,
-  }));
+export interface MatchFacts {
+  summary: Omit<MatchSummary, 'rewards'>;
+  encountered: UnitId[];
+  usedLastStand: boolean;
+  fortressHpRatio: number;
 }
 
-function clampSoundVolume(value: number): number {
-  return Math.max(0, Math.min(1, value));
-}
-
-function createInitialState(progress: ProgressState): GameUiState {
-  const ageIndex = progress.selectedStartAge;
-  const age = getAgeDefinition(ageIndex);
-
+function createInitialState(): GameUiState {
+  const progress = loadProgress();
   return {
-    mode: 'start',
-    showHowTo: false,
+    mode: 'menu',
+    panel: null,
     paused: false,
-    soundOn: true,
-    soundVolume: 0.34,
+    settings: loadSettings(),
+    progress,
+    difficulty: progress.selectedDifficulty,
+    challenge: null,
+    hud: null,
+    summary: null,
+    toasts: [],
+    targeting: null,
     debugAiVsAi: false,
     debugLogs: [],
-    winner: null,
-    gold: 0,
-    aiGold: 0,
-    playerAgeIndex: ageIndex,
-    aiAgeIndex: ageIndex,
-    playerBaseHp: 1000,
-    aiBaseHp: 1000,
-    playerBaseMaxHp: 1000,
-    aiBaseMaxHp: 1000,
-    playerTurretLevel: 0,
-    playerTurretMaxLevel: getTurretMaxLevel(ageIndex),
-    playerTurretUpgradeCost: getTurretUpgradeCost(ageIndex, 0),
-    aiTurretLevel: 0,
-    aiTurretMaxLevel: getTurretMaxLevel(ageIndex),
-    playerQueueCount: 0,
-    playerQueueLimit: 5,
-    playerQueuePreview: [],
-    aiQueueCount: 0,
-    aiQueueLimit: 5,
-    canAdvanceAge: age.advanceCost !== null,
-    advanceAgeCost: age.advanceCost,
-    unitButtons: createUnitButtons(ageIndex),
-    progress,
-    battleMessage: 'Choose your upgrades and launch a battle.',
+    loading: { loaded: 0, total: 1, ready: false },
+    cinematic: 'none',
   };
 }
 
+/**
+ * The single source of truth shared by React (UI) and Phaser (game).
+ * React dispatches commands; commands that affect the battle are queued and
+ * drained by the BattleScene on its next update.
+ */
 export class GameBridge {
   private state: GameUiState;
 
@@ -78,8 +47,10 @@ export class GameBridge {
 
   private commandQueue: GameCommand[] = [];
 
+  private nextToastId = 1;
+
   public constructor() {
-    this.state = createInitialState(loadProgress());
+    this.state = createInitialState();
   }
 
   public subscribe(listener: Listener): () => void {
@@ -93,196 +64,283 @@ export class GameBridge {
 
   public dispatch(command: GameCommand): void {
     switch (command.type) {
-      case 'set_how_to': {
-        this.patchState({ showHowTo: command.value });
+      case 'set_panel':
+        this.patch({ panel: command.panel });
+        return;
+      case 'update_settings': {
+        const settings: Settings = { ...this.state.settings, ...command.patch };
+        saveSettings(settings);
+        this.patch({ settings });
         return;
       }
-      case 'toggle_sound': {
-        this.patchState({ soundOn: !this.state.soundOn });
-        return;
-      }
-      case 'set_sound_volume': {
-        this.patchState({ soundVolume: clampSoundVolume(command.value) });
-        return;
-      }
-      case 'set_debug_ai_vs_ai': {
-        if (!import.meta.env.DEV) {
-          return;
-        }
-
-        this.patchState({ debugAiVsAi: command.value });
-        return;
-      }
-      case 'set_start_age': {
-        const progress = setSelectedStartAge(this.state.progress, command.ageIndex);
-        const ageIndex = progress.selectedStartAge;
-        const age = getAgeDefinition(ageIndex);
-
+      case 'set_difficulty': {
+        const progress = { ...this.state.progress, selectedDifficulty: command.difficulty };
         this.setProgress(progress);
-        this.patchState({
-          playerAgeIndex: ageIndex,
-          aiAgeIndex: ageIndex,
-          playerTurretLevel: 0,
-          playerTurretMaxLevel: getTurretMaxLevel(ageIndex),
-          playerTurretUpgradeCost: getTurretUpgradeCost(ageIndex, 0),
-          aiTurretLevel: 0,
-          aiTurretMaxLevel: getTurretMaxLevel(ageIndex),
-          playerQueueCount: 0,
-          playerQueueLimit: 5,
-          playerQueuePreview: [],
-          aiQueueCount: 0,
-          aiQueueLimit: 5,
-          canAdvanceAge: age.advanceCost !== null,
-          advanceAgeCost: age.advanceCost,
-          unitButtons: createUnitButtons(ageIndex),
-        });
+        this.patch({ difficulty: command.difficulty });
         return;
       }
-      case 'return_to_menu': {
-        this.patchState({
-          mode: 'start',
-          paused: false,
-          winner: null,
-          showHowTo: false,
-          debugLogs: [],
-          playerQueueCount: 0,
-          playerQueuePreview: [],
-          aiQueueCount: 0,
-          battleMessage: 'Choose your upgrades and launch a battle.',
-        });
-        return;
-      }
-      case 'buy_meta_upgrade': {
-        const nextProgress = applyMetaUpgrade(this.state.progress, command.upgrade);
-        if (nextProgress === this.state.progress) {
-          this.patchState({
-            battleMessage: 'Not enough shards for that upgrade.',
-          });
+      case 'set_challenge':
+        if (command.challenge && !isChallengeUnlocked(this.state.progress, command.challenge)) {
           return;
         }
-
-        this.setProgress(nextProgress);
-        this.patchState({
-          battleMessage:
-            command.upgrade === 'income'
-              ? 'Passive income upgraded.'
-              : 'Base durability upgraded.',
-        });
+        this.patch({ challenge: command.challenge });
+        return;
+      case 'set_palette': {
+        if (!this.state.progress.cosmetics.unlockedPalettes.includes(command.palette)) {
+          return;
+        }
+        this.setProgress({ ...this.state.progress, cosmetics: { ...this.state.progress.cosmetics, palette: command.palette } });
         return;
       }
-      case 'start_match': {
-        this.commandQueue.push(command);
-        this.patchState({
-          mode: 'playing',
-          paused: false,
-          winner: null,
-          showHowTo: false,
-          debugLogs: [],
-          playerQueueCount: 0,
-          playerQueuePreview: [],
-          aiQueueCount: 0,
-          battleMessage: 'Clash begins. Push the enemy base.',
-        });
+      case 'set_variant': {
+        if (!this.state.progress.cosmetics.unlockedVariants.includes(command.variant)) {
+          return;
+        }
+        this.setProgress({ ...this.state.progress, cosmetics: { ...this.state.progress.cosmetics, variant: command.variant } });
         return;
       }
-      case 'restart_match': {
-        this.commandQueue.push(command);
-        this.patchState({
-          mode: 'playing',
-          paused: false,
-          winner: null,
-          showHowTo: false,
-          debugLogs: [],
-          playerQueueCount: 0,
-          playerQueuePreview: [],
-          aiQueueCount: 0,
-          battleMessage: 'Fresh battle deployed.',
-        });
+      case 'unlock_cosmetic':
+        this.unlockCosmetic(command.kind, command.id);
         return;
-      }
-      case 'toggle_pause': {
+      case 'set_debug_ai_vs_ai':
+        if (import.meta.env.DEV) {
+          this.patch({ debugAiVsAi: command.value });
+        }
+        return;
+      case 'begin_targeting':
+        if (this.state.mode === 'playing' && !this.state.paused) {
+          this.patch({ targeting: command.ability });
+        }
+        return;
+      case 'cancel_targeting':
+        this.patch({ targeting: null });
+        return;
+      case 'toggle_pause':
+        if (this.state.mode !== 'playing' || this.state.cinematic !== 'none') {
+          return;
+        }
+        this.patch({ paused: !this.state.paused, targeting: null });
+        return;
+      case 'set_paused':
         if (this.state.mode !== 'playing') {
           return;
         }
-
-        this.commandQueue.push(command);
-        this.patchState({ paused: !this.state.paused });
+        this.patch({ paused: command.value, targeting: null });
         return;
-      }
+      case 'start_match':
+      case 'restart_match':
+        this.commandQueue.push(command);
+        this.patch({ mode: 'playing', paused: false, summary: null, panel: null, toasts: [], debugLogs: [], targeting: null, cinematic: 'none', hud: null });
+        return;
+      case 'return_to_menu':
+        this.commandQueue.push(command);
+        this.patch({ mode: 'menu', paused: false, summary: null, panel: null, toasts: [], targeting: null, cinematic: 'none', hud: null });
+        return;
+      case 'cast_ability':
+        if (this.state.mode !== 'playing' || this.state.paused) {
+          return;
+        }
+        this.commandQueue.push(command);
+        if (this.state.targeting) {
+          this.patch({ targeting: null });
+        }
+        return;
+      case 'queue_unit':
       case 'advance_age':
       case 'upgrade_turret':
-      case 'spawn_unit': {
-        if (this.state.mode !== 'playing') {
+      case 'choose_doctrine':
+        if (this.state.mode !== 'playing' || this.state.paused) {
           return;
         }
-
         this.commandQueue.push(command);
         return;
-      }
       default: {
         const exhaustive: never = command;
-        throw new Error(`Unhandled command: ${String(exhaustive)}`);
+        throw new Error(`Unhandled command ${String(exhaustive)}`);
       }
     }
   }
 
   public drainCommands(): GameCommand[] {
-    const commands = [...this.commandQueue];
+    if (this.commandQueue.length === 0) {
+      return [];
+    }
+    const commands = this.commandQueue;
     this.commandQueue = [];
     return commands;
   }
 
-  public applyBattleSnapshot(snapshot: BattleSnapshot): void {
-    this.patchState(snapshot);
+  public setHud(hud: BattleHud | null): void {
+    this.patch({ hud });
+  }
+
+  public setLoading(loaded: number, total: number, ready: boolean): void {
+    this.patch({ loading: { loaded, total, ready } });
+  }
+
+  public setPausedFromGame(paused: boolean): void {
+    if (this.state.mode === 'playing' && this.state.paused !== paused) {
+      this.patch({ paused, targeting: null });
+    }
+  }
+
+  public setCinematic(cinematic: GameUiState['cinematic']): void {
+    this.patch({ cinematic, targeting: null });
+  }
+
+  public toast(text: string, tone: ToastMessage['tone'] = 'info'): void {
+    const toasts = [...this.state.toasts, { id: this.nextToastId++, text, tone }].slice(-MAX_TOASTS);
+    this.patch({ toasts });
+  }
+
+  public dismissToast(id: number): void {
+    this.patch({ toasts: this.state.toasts.filter((t) => t.id !== id) });
   }
 
   public pushDebugLog(message: string): void {
     if (!import.meta.env.DEV || !message.trim()) {
       return;
     }
-
-    const nextLogs = [...this.state.debugLogs, message];
-    if (nextLogs.length > MAX_DEBUG_LOG_LINES) {
-      nextLogs.splice(0, nextLogs.length - MAX_DEBUG_LOG_LINES);
+    const logs = [...this.state.debugLogs, message];
+    if (logs.length > MAX_DEBUG_LOG_LINES) {
+      logs.splice(0, logs.length - MAX_DEBUG_LOG_LINES);
     }
-
-    this.patchState({ debugLogs: nextLogs });
+    this.patch({ debugLogs: logs });
   }
 
-  public unlockAge(ageIndex: number): void {
-    const nextProgress = updateHighestAge(this.state.progress, ageIndex);
-    if (nextProgress !== this.state.progress) {
-      this.setProgress(nextProgress);
+  /** Called by the battle scene when the fortress-collapse cinematic has finished. */
+  public finishMatch(facts: MatchFacts): void {
+    const { summary } = facts;
+    const before = this.state.progress;
+    const rewards = computeRewards(summary);
+    const won = summary.winner === 'player';
+    const progress: ProgressState = structuredClone(before);
+    progress.xp += rewards.xp;
+    progress.level = levelFromXp(progress.xp);
+    progress.shards += rewards.shards;
+    progress.highestAgeReached = Math.max(progress.highestAgeReached, summary.highestAge);
+    progress.stats.matches += 1;
+    progress.stats.wins += won ? 1 : 0;
+    progress.stats.losses += won ? 0 : 1;
+    progress.stats.totalKills += summary.enemiesDefeated;
+    progress.stats.totalPlayTimeMs += summary.durationMs;
+    progress.stats.longestMatchMs = Math.max(progress.stats.longestMatchMs, summary.durationMs);
+    if (won) {
+      progress.stats.fastestWinMs = progress.stats.fastestWinMs === null ? summary.durationMs : Math.min(progress.stats.fastestWinMs, summary.durationMs);
+      const rank = (d: string | null) => (d ? DIFFICULTY_IDS.indexOf(d as never) : -1);
+      if (rank(summary.difficulty) > rank(progress.stats.highestDifficultyWon)) {
+        progress.stats.highestDifficultyWon = summary.difficulty;
+      }
+      if (summary.challenge && !progress.challengesCompleted.includes(summary.challenge)) {
+        progress.challengesCompleted.push(summary.challenge);
+      }
+    }
+    for (const id of facts.encountered) {
+      if (!progress.codex.encountered.includes(id)) {
+        progress.codex.encountered.push(id);
+      }
+      if (!progress.codex.discovered.includes(id)) {
+        progress.codex.discovered.push(id);
+      }
+    }
+    for (const doctrine of summary.doctrines) {
+      if (!progress.doctrinesUsed.includes(doctrine as DoctrineId)) {
+        progress.doctrinesUsed.push(doctrine as DoctrineId);
+      }
+    }
+    progress.history = [
+      {
+        at: Date.now(),
+        winner: summary.winner,
+        difficulty: summary.difficulty,
+        challenge: summary.challenge,
+        durationMs: summary.durationMs,
+        highestAge: summary.highestAge,
+        kills: summary.enemiesDefeated,
+      },
+      ...progress.history,
+    ].slice(0, 15);
+
+    const earned: AchievementId[] = [];
+    const award = (id: AchievementId, condition: boolean) => {
+      if (condition && !progress.achievements[id]) {
+        progress.achievements[id] = Date.now();
+        earned.push(id);
+      }
+    };
+    const echoUsed = summary.echoUsed;
+    award('first_victory', won);
+    award('ascendant', summary.highestAge >= 4);
+    award('relic_keeper', won && summary.relicShare >= 0.5);
+    award('echo_maestro', echoUsed >= 10);
+    award('untouched', won && facts.fortressHpRatio >= 0.8);
+    award('veteran_victor', won && (summary.difficulty === 'veteran' || summary.difficulty === 'nightmare'));
+    award('nightmare_slayer', won && summary.difficulty === 'nightmare');
+    award('codex_scholar', UNIT_IDS.every((id) => progress.codex.discovered.includes(id)));
+    award('comeback', won && facts.usedLastStand);
+    award('swift_conquest', won && summary.durationMs < 7 * 60 * 1000);
+    award('doctrinaire', ['vanguard', 'arcane', 'siege'].every((d) => progress.doctrinesUsed.includes(d as DoctrineId)));
+    award('challenger', won && summary.challenge !== null);
+
+    const fullSummary: MatchSummary = {
+      ...summary,
+      rewards: {
+        xp: rewards.xp,
+        shards: rewards.shards,
+        levelBefore: before.level,
+        levelAfter: progress.level,
+        unlocks: levelUnlocksBetween(before.level, progress.level),
+        achievements: earned,
+      },
+    };
+    this.setProgress(progress);
+    this.patch({ mode: 'ended', summary: fullSummary, paused: false, targeting: null, cinematic: 'none' });
+    for (const id of earned) {
+      this.toast(`Achievement unlocked: ${ACHIEVEMENTS[id].name}`, 'good');
     }
   }
 
-  public endMatch(winner: Side, playerAgeIndex: number): void {
-    let nextProgress = updateHighestAge(this.state.progress, playerAgeIndex);
-    nextProgress = addShards(nextProgress, winner === 'player' ? 3 : 1);
-
-    this.setProgress(nextProgress);
-    this.patchState({
-      mode: 'ended',
-      paused: false,
-      winner,
-      battleMessage:
-        winner === 'player'
-          ? 'Victory. You gained 3 shards.'
-          : 'Defeat. You gained 1 shard for perseverance.',
-    });
+  private unlockCosmetic(kind: 'palette' | 'variant', id: string): void {
+    const progress = structuredClone(this.state.progress);
+    if (kind === 'palette') {
+      const entry = PALETTE_UNLOCKS.find((p) => p.id === id);
+      if (!entry || progress.cosmetics.unlockedPalettes.includes(entry.id)) {
+        return;
+      }
+      if (progress.level < entry.level && progress.shards < entry.shards) {
+        this.toast('Not enough shards for that banner.', 'warn');
+        return;
+      }
+      if (progress.level < entry.level) {
+        progress.shards -= entry.shards;
+      }
+      progress.cosmetics.unlockedPalettes.push(entry.id);
+      progress.cosmetics.palette = entry.id;
+    } else {
+      const entry = VARIANT_UNLOCKS.find((v) => v.id === id);
+      if (!entry || progress.cosmetics.unlockedVariants.includes(entry.id)) {
+        return;
+      }
+      if (progress.level < entry.level && progress.shards < entry.shards) {
+        this.toast('Not enough shards for that battlefield.', 'warn');
+        return;
+      }
+      if (progress.level < entry.level) {
+        progress.shards -= entry.shards;
+      }
+      progress.cosmetics.unlockedVariants.push(entry.id);
+      progress.cosmetics.variant = entry.id;
+    }
+    this.setProgress(progress);
   }
 
   private setProgress(progress: ProgressState): void {
     saveProgress(progress);
-    this.patchState({ progress });
+    this.patch({ progress });
   }
 
-  private patchState(patch: Partial<GameUiState>): void {
-    this.state = {
-      ...this.state,
-      ...patch,
-    };
-
+  private patch(patch: Partial<GameUiState>): void {
+    this.state = { ...this.state, ...patch };
     for (const listener of this.listeners) {
       listener();
     }
@@ -290,3 +348,8 @@ export class GameBridge {
 }
 
 export const gameBridge = new GameBridge();
+
+// Test hook for automated browser QA (dev builds, or any build opened with ?qa in the URL).
+if (typeof window !== 'undefined' && (import.meta.env.DEV || window.location.search.includes('qa'))) {
+  (window as unknown as { __aowBridge?: GameBridge }).__aowBridge = gameBridge;
+}

@@ -1,0 +1,128 @@
+{
+ "age": "hearth",
+ "layers": [
+  {
+   "name": "sky",
+   "file": "sky.webp",
+   "width": 1056,
+   "height": 560,
+   "anchorX": 528,
+   "anchorY": 560,
+   "worldY": 700,
+   "scroll": 0.05,
+   "displayScale": 2.0,
+   "depth": -100
+  },
+  {
+   "name": "far",
+   "file": "far.webp",
+   "width": 2112,
+   "height": 380,
+   "anchorX": 1056,
+   "anchorY": 365,
+   "worldY": 660,
+   "scroll": 0.25,
+   "displayScale": 1.0,
+   "depth": -90
+  },
+  {
+   "name": "mid",
+   "file": "mid.webp",
+   "width": 2112,
+   "height": 420,
+   "anchorX": 1056,
+   "anchorY": 400,
+   "worldY": 772,
+   "scroll": 0.55,
+   "displayScale": 1.0,
+   "depth": -80
+  },
+  {
+   "name": "ground",
+   "file": "ground.webp",
+   "width": 2112,
+   "height": 470,
+   "anchorX": 1056,
+   "anchorY": 160,
+   "worldY": 800,
+   "scroll": 1.0,
+   "displayScale": 1.0,
+   "depth": -70
+  }
+ ],
+ "props": {
+  "cloud_0": {
+   "kind": "cloud"
+  },
+  "cloud_1": {
+   "kind": "cloud"
+  },
+  "cloud_2": {
+   "kind": "cloud"
+  },
+  "tuft_0": {
+   "kind": "sway"
+  },
+  "tuft_1": {
+   "kind": "sway"
+  },
+  "tuft_2": {
+   "kind": "sway"
+  },
+  "bush_0": {
+   "kind": "sway"
+  },
+  "bush_1": {
+   "kind": "sway"
+  },
+  "flowers": {
+   "kind": "sway"
+  },
+  "rock_0": {
+   "kind": "static"
+  },
+  "rock_1": {
+   "kind": "static"
+  },
+  "log": {
+   "kind": "static"
+  },
+  "windmill_blades": {
+   "kind": "spin"
+  }
+ },
+ "points": {
+  "mid.chimney0": {
+   "x": 252.62746953964233,
+   "y": 275.17222344875336
+  },
+  "mid.chimney1": {
+   "x": 408.0761489868164,
+   "y": 272.2809648513794
+  },
+  "mid.chimney2": {
+   "x": 562.75905418396,
+   "y": 286.08768939971924
+  },
+  "mid.chimney3": {
+   "x": 1660.8536796569824,
+   "y": 272.553334236145
+  },
+  "mid.chimney4": {
+   "x": 1829.2910957336426,
+   "y": 275.444592833519
+  },
+  "mid.windmill_hub": {
+   "x": 681.0000114440918,
+   "y": 227.6500242948532
+  }
+ },
+ "palette": {
+  "fog": "#f3e2c4",
+  "ambient": "#fff1d6",
+  "particle": "pollen",
+  "accent": "#e8a547",
+  "skyTop": "#78b2e6",
+  "water": "#6fb0d8"
+ }
+}

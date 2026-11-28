@@ -1,0 +1,1834 @@
+import { GAME_CONFIG } from '../config/resolveConfig';
+import {
+  ABILITY_IDS,
+  type AbilityId,
+  type DoctrineDefinition,
+  type DoctrineId,
+  type ResolvedGameConfig,
+  type Side,
+  type TurretLevelDefinition,
+  type UnitClass,
+  type UnitDefinition,
+  type UnitId,
+} from '../types';
+import { createRng, type Rng } from './rng';
+import type {
+  AbilityResult,
+  AttackerInfo,
+  ChallengeModifiers,
+  MatchOptions,
+  PendingChronoStrike,
+  ProjectileEffects,
+  QueueResult,
+  RelicState,
+  SideState,
+  SideStats,
+  SimBase,
+  SimEvent,
+  SimProjectile,
+  SimUnit,
+} from './simTypes';
+
+/** Height of the turret pivot above the lane (must match the fortress artwork anchor). */
+export const TURRET_PIVOT_HEIGHT = 318;
+export const TURRET_PIVOT_OFFSET_X = 34;
+export const TURRET_MUZZLE_LENGTH = 62;
+const ENGAGED_WINDOW_MS = 1200;
+const CHAIN_RANGE_PX = 130;
+const CHAIN_DAMAGE_RATIO = 0.55;
+const MAX_SHIELD_RATIO = 1.5;
+const LANE_OFFSETS = [0, -15, 12, -7, 6, -19, 17, -3];
+
+const FRONTLINE_CLASSES: UnitClass[] = ['light', 'heavy', 'cavalry', 'support'];
+const BACKLINE_CLASSES: UnitClass[] = ['ranged', 'magic'];
+
+export function otherSide(side: Side): Side {
+  return side === 'player' ? 'ai' : 'player';
+}
+
+export function sideDirection(side: Side): 1 | -1 {
+  return side === 'player' ? 1 : -1;
+}
+
+function emptyStats(): SideStats {
+  return {
+    unitsDeployed: 0,
+    kills: 0,
+    losses: 0,
+    damageDealt: 0,
+    fortressDamageDealt: 0,
+    goldEarned: 0,
+    goldSpent: 0,
+    echoEarned: 0,
+    abilitiesUsed: { rally: 0, aegis: 0, ancestral_echo: 0, chrono_strike: 0 },
+    highestAge: 0,
+    relicHeldMs: 0,
+    relicCaptures: 0,
+    damageByUnit: {},
+    killsByUnit: {},
+    deployedByUnit: {},
+    ageReachedAtMs: [0],
+    turretUpgrades: 0,
+    lastStands: 0,
+  };
+}
+
+/**
+ * Deterministic, renderer-independent lane battle simulation.
+ *
+ * The Phaser scene, the benchmark runner and the unit tests all drive this
+ * class. It never touches Phaser; the renderer reads public state and consumes
+ * the event stream (`drainEvents`).
+ */
+export class MatchSim {
+  public readonly config: ResolvedGameConfig;
+
+  public readonly units: SimUnit[] = [];
+
+  public readonly projectiles: SimProjectile[] = [];
+
+  public readonly bases: Record<Side, SimBase>;
+
+  public readonly sides: Record<Side, SideState>;
+
+  public readonly relic: RelicState;
+
+  public readonly chronoStrikes: PendingChronoStrike[] = [];
+
+  public timeMs = 0;
+
+  public winner: Side | null = null;
+
+  public fervorStacks = 0;
+
+  public firstCombatAtMs: number | null = null;
+
+  private readonly events: SimEvent[] = [];
+
+  private readonly rng: Rng;
+
+  private nextUid = 1;
+
+  private nextProjectileUid = 1;
+
+  private nextChronoId = 1;
+
+  private readonly challenge: ChallengeModifiers | undefined;
+
+  public constructor(options: MatchOptions, config: ResolvedGameConfig = GAME_CONFIG) {
+    this.config = config;
+    this.rng = createRng(options.seed);
+    this.challenge = options.challenge;
+
+    const startAge = Math.max(0, Math.min(options.startAgeIndex ?? 0, config.ages.length - 1));
+    const difficulty = config.difficulties[options.difficulty];
+    const aiStartAge = Math.min(config.ages.length - 1, startAge + (this.challenge?.aiStartAgeBonus ?? 0));
+
+    this.sides = {
+      player: this.createSideState('player', startAge, this.challenge?.playerIncomeMult ?? 1),
+      ai: this.createSideState('ai', aiStartAge, difficulty.incomeMultiplier * (this.challenge?.aiIncomeMult ?? 1)),
+    };
+    this.sides.player.gold += this.challenge?.playerStartGoldBonus ?? 0;
+    this.sides.player.echoGainMultiplier = this.challenge?.playerEchoGainMult ?? 1;
+    this.sides.ai.echoGainMultiplier = this.challenge?.aiEchoGainMult ?? 1;
+
+    const playerHp = config.ages[startAge]!.fortressMaxHp * (this.challenge?.playerFortressHpMult ?? 1);
+    const aiHp = config.ages[aiStartAge]!.fortressMaxHp;
+    this.bases = {
+      player: this.createBase('player', playerHp),
+      ai: this.createBase('ai', aiHp),
+    };
+
+    this.relic = {
+      control: 0,
+      owner: null,
+      contested: false,
+      playerCount: 0,
+      aiCount: 0,
+      heldSinceMs: 0,
+      nextSurgeAtMs: 0,
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Public API
+  // ---------------------------------------------------------------------------
+
+  public get finished(): boolean {
+    return this.winner !== null;
+  }
+
+  public drainEvents(): SimEvent[] {
+    if (this.events.length === 0) {
+      return [];
+    }
+    return this.events.splice(0, this.events.length);
+  }
+
+  public getBaseX(side: Side): number {
+    return side === 'player' ? this.config.meta.playerBaseX : this.config.meta.aiBaseX;
+  }
+
+  public getTurretPivot(side: Side): { x: number; y: number } {
+    return {
+      x: this.getBaseX(side) + sideDirection(side) * TURRET_PIVOT_OFFSET_X,
+      y: this.config.meta.laneY - TURRET_PIVOT_HEIGHT,
+    };
+  }
+
+  public getTurretLevel(side: Side): TurretLevelDefinition {
+    const state = this.sides[side];
+    const levels = this.config.ages[state.ageIndex]!.turret.levels;
+    return levels[Math.min(state.turretLevel, levels.length - 1)]!;
+  }
+
+  public getTurretRange(side: Side): number {
+    return this.getTurretLevel(side).range + this.doctrineSum(side, 'turretRangeBonus');
+  }
+
+  public getTurretDps(side: Side, level = this.sides[side].turretLevel): number {
+    const levels = this.config.ages[this.sides[side].ageIndex]!.turret.levels;
+    const def = levels[Math.max(0, Math.min(level, levels.length - 1))]!;
+    return (def.damage * this.doctrineProduct(side, 'turretDamageMult') * 1000) / def.attackIntervalMs;
+  }
+
+  public getRoster(side: Side): UnitDefinition[] {
+    return this.config.ages[this.sides[side].ageIndex]!.unitRoster.map((id) => this.config.units[id]);
+  }
+
+  public getAdvanceCost(side: Side): number | null {
+    return this.config.ages[this.sides[side].ageIndex]!.advanceCost;
+  }
+
+  public getTurretUpgradeCost(side: Side): number | null {
+    if (this.challenge?.disableTurretUpgrades) {
+      return null;
+    }
+    return this.getTurretLevel(side).upgradeCost;
+  }
+
+  public getIncomePerSecond(side: Side): number {
+    const state = this.sides[side];
+    const base = this.config.ages[state.ageIndex]!.passiveIncome * state.incomeMultiplier;
+    const relicBonus = this.relic.owner === side ? this.config.relic.incomeBonusRatio : 0;
+    return base * (1 + relicBonus);
+  }
+
+  public getAbilityCost(side: Side, ability: AbilityId): number {
+    return Math.round(this.config.echo.abilities[ability].cost * this.doctrineProduct(side, 'echoCostMult'));
+  }
+
+  public getAbilityStatus(side: Side, ability: AbilityId): { cost: number; cooldownMs: number; lockoutMs: number; ready: boolean } {
+    const state = this.sides[side];
+    const cost = this.getAbilityCost(side, ability);
+    const cooldownMs = Math.max(0, state.abilityCooldowns[ability]);
+    const lockoutMs = Math.max(0, state.abilityLockoutMs);
+    return { cost, cooldownMs, lockoutMs, ready: cooldownMs <= 0 && lockoutMs <= 0 && state.echo >= cost };
+  }
+
+  /** Units counting against the population cap (summons and deployables are free). */
+  public getPopulation(side: Side): number {
+    let count = 0;
+    for (const unit of this.units) {
+      if (unit.alive && unit.side === side && !unit.spectral && !unit.def.hidden) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  public isAtPopulationCap(side: Side): boolean {
+    return this.getPopulation(side) >= this.config.meta.populationCap;
+  }
+
+  public getFrontX(side: Side): number {
+    const dir = sideDirection(side);
+    let front = this.getBaseX(side) + dir * this.config.meta.spawnOffsetPx * 0.5;
+    for (const unit of this.units) {
+      if (!unit.alive || unit.side !== side || unit.def.isStationary) {
+        continue;
+      }
+      if ((unit.x - front) * dir > 0) {
+        front = unit.x;
+      }
+    }
+    return front;
+  }
+
+  /** Positive when `side` controls more of the lane than its opponent. */
+  public getLaneAdvantage(side: Side): number {
+    const playerProgress = this.getFrontX('player') - this.getBaseX('player');
+    const aiProgress = this.getBaseX('ai') - this.getFrontX('ai');
+    return side === 'player' ? playerProgress - aiProgress : aiProgress - playerProgress;
+  }
+
+  public queueUnit(side: Side, unitId: UnitId): QueueResult {
+    if (this.finished) {
+      return 'match_over';
+    }
+    const state = this.sides[side];
+    const age = this.config.ages[state.ageIndex]!;
+    if (!age.unitRoster.includes(unitId)) {
+      return 'unit_locked';
+    }
+    if (state.queue.length >= this.config.meta.maxQueue) {
+      return 'queue_full';
+    }
+    const def = this.config.units[unitId];
+    if (state.gold < def.cost) {
+      return 'insufficient_gold';
+    }
+    state.gold -= def.cost;
+    state.stats.goldSpent += def.cost;
+    if (state.queue.length === 0) {
+      state.queueSpawnWindowMs = def.spawnMs;
+      state.queueCooldownMs = Math.max(state.queueCooldownMs, def.spawnMs);
+    }
+    state.queue.push({ unitId, def, spawnMs: def.spawnMs });
+    return 'queued';
+  }
+
+  public advanceAge(side: Side): boolean {
+    if (this.finished) {
+      return false;
+    }
+    const state = this.sides[side];
+    const cost = this.getAdvanceCost(side);
+    if (cost === null || state.gold < cost) {
+      return false;
+    }
+    state.gold -= cost;
+    state.stats.goldSpent += cost;
+    const previousMaxHp = this.config.ages[state.ageIndex]!.fortressMaxHp;
+    state.ageIndex += 1;
+    state.turretLevel = 0;
+    state.stats.highestAge = Math.max(state.stats.highestAge, state.ageIndex);
+    state.stats.ageReachedAtMs[state.ageIndex] = this.timeMs;
+
+    const base = this.bases[side];
+    const hpGain = (this.config.ages[state.ageIndex]!.fortressMaxHp - previousMaxHp) * (side === 'player' ? this.challenge?.playerFortressHpMult ?? 1 : 1);
+    base.maxHp += hpGain;
+    base.hp = Math.min(base.maxHp, base.hp + hpGain);
+    base.turretCooldownMs = Math.min(base.turretCooldownMs, 400);
+
+    this.addEcho(side, this.config.echo.onAdvance, 'advance');
+    this.emit({ type: 'age_advanced', side, ageIndex: state.ageIndex });
+
+    if (this.config.meta.doctrineAges.includes(state.ageIndex)) {
+      state.pendingDoctrine = true;
+      this.emit({ type: 'doctrine_offer', side, ageIndex: state.ageIndex });
+    }
+    return true;
+  }
+
+  public upgradeTurret(side: Side): boolean {
+    if (this.finished) {
+      return false;
+    }
+    const state = this.sides[side];
+    const cost = this.getTurretUpgradeCost(side);
+    if (cost === null || state.gold < cost) {
+      return false;
+    }
+    state.gold -= cost;
+    state.stats.goldSpent += cost;
+    state.turretLevel += 1;
+    state.stats.turretUpgrades += 1;
+    this.bases[side].turretCooldownMs = Math.min(this.bases[side].turretCooldownMs, 250);
+    this.emit({ type: 'turret_upgraded', side, level: state.turretLevel });
+    return true;
+  }
+
+  public chooseDoctrine(side: Side, doctrine: DoctrineId): boolean {
+    const state = this.sides[side];
+    if (!state.pendingDoctrine || !this.config.doctrines[doctrine]) {
+      return false;
+    }
+    state.pendingDoctrine = false;
+    state.doctrines.push(doctrine);
+    this.emit({ type: 'doctrine_chosen', side, doctrine });
+    return true;
+  }
+
+  public castAbility(side: Side, ability: AbilityId, targetX?: number): AbilityResult {
+    if (this.finished) {
+      return 'match_over';
+    }
+    const state = this.sides[side];
+    const def = this.config.echo.abilities[ability];
+    const cost = this.getAbilityCost(side, ability);
+    if (state.abilityLockoutMs > 0) {
+      return 'lockout';
+    }
+    if (state.abilityCooldowns[ability] > 0) {
+      return 'cooldown';
+    }
+    if (state.echo < cost) {
+      return 'insufficient_echo';
+    }
+    if (def.requiresTarget && targetX === undefined) {
+      return 'needs_target';
+    }
+
+    const potency = this.doctrineProduct(side, 'echoPotencyMult');
+    const ageIndex = state.ageIndex;
+    const dir = sideDirection(side);
+    const allies = this.units.filter((unit) => unit.alive && unit.side === side);
+    const affected: number[] = [];
+    let castX = this.getFrontX(side);
+
+    switch (ability) {
+      case 'rally': {
+        const mobile = allies.filter((unit) => !unit.def.isStationary);
+        if (mobile.length === 0) {
+          return 'no_allies';
+        }
+        for (const unit of mobile) {
+          if (Math.abs(unit.x - castX) <= def.radiusPx) {
+            unit.rallyUntilMs = this.timeMs + def.durationMs;
+            unit.rallyMoveBonus = def.moveSpeedBonus * potency;
+            unit.rallyAttackBonus = def.attackSpeedBonus * potency;
+            affected.push(unit.uid);
+          }
+        }
+        break;
+      }
+      case 'aegis': {
+        if (allies.length === 0) {
+          return 'no_allies';
+        }
+        const sorted = [...allies].sort((a, b) => (b.x - a.x) * dir);
+        const barrier = (def.barrierByAge[ageIndex] ?? def.barrierByAge[0] ?? 100) * potency;
+        for (const unit of sorted.slice(0, def.targets)) {
+          this.grantShield(unit, barrier, this.timeMs + def.durationMs, 'aegis');
+          affected.push(unit.uid);
+        }
+        castX = sorted[0]!.x;
+        break;
+      }
+      case 'ancestral_echo': {
+        const summon = def.summonsByAge[ageIndex] ?? def.summonsByAge[0]!;
+        const summonDef = this.config.units[summon.unit];
+        const baseX = this.getBaseX(side);
+        const gateX = baseX + dir * this.config.meta.spawnOffsetPx;
+        const enemyTurretEdge = this.getBaseX(otherSide(side)) - dir * (this.getTurretRange(otherSide(side)) + 40);
+        let spawnX = allies.length > 0 ? this.getFrontX(side) - dir * 36 : gateX;
+        // Never drop summons directly inside the enemy turret's reach.
+        if ((spawnX - enemyTurretEdge) * dir > 0) {
+          spawnX = enemyTurretEdge;
+        }
+        if ((spawnX - gateX) * dir < 0) {
+          spawnX = gateX;
+        }
+        for (let index = 0; index < summon.count; index += 1) {
+          const unit = this.spawnUnit(side, summonDef, spawnX - dir * index * 30, 'echo', {
+            statScale: summon.statScale * potency,
+            lifetimeMs: summon.lifetimeMs,
+          });
+          affected.push(unit.uid);
+        }
+        castX = spawnX;
+        break;
+      }
+      case 'chrono_strike': {
+        const minX = this.config.meta.playerBaseX + 140;
+        const maxX = this.config.meta.aiBaseX - 140;
+        const x = Math.max(minX, Math.min(maxX, targetX ?? castX));
+        const damage = (def.damageByAge[ageIndex] ?? def.damageByAge[0] ?? 100) * potency;
+        const strike: PendingChronoStrike = {
+          id: this.nextChronoId++,
+          side,
+          x,
+          triggerAtMs: this.timeMs + def.delayMs,
+          radius: def.radiusPx,
+          damage,
+          ageIndex,
+        };
+        this.chronoStrikes.push(strike);
+        this.emit({ type: 'chrono_telegraph', side, id: strike.id, x, radius: def.radiusPx, delayMs: def.delayMs, ageIndex });
+        castX = x;
+        break;
+      }
+      default:
+        return 'needs_target';
+    }
+
+    state.echo -= cost;
+    state.abilityCooldowns[ability] = def.cooldownMs;
+    state.abilityLockoutMs = this.config.echo.globalLockoutMs;
+    state.stats.abilitiesUsed[ability] += 1;
+    this.emit({ type: 'ability_cast', side, ability, x: castX, ageIndex, uids: affected });
+    return 'ok';
+  }
+
+  /** Advance the simulation by one fixed step. */
+  public step(deltaMs: number): void {
+    if (this.finished) {
+      return;
+    }
+    this.timeMs += deltaMs;
+
+    this.updateEconomy(deltaMs);
+    this.updateFervor();
+    this.processQueues(deltaMs);
+
+    for (const unit of this.units) {
+      unit.prevX = unit.x;
+      unit.prevY = unit.y;
+    }
+
+    for (const unit of this.units) {
+      if (unit.alive) {
+        this.updateUnit(unit, deltaMs);
+      }
+    }
+
+    this.updateProjectiles(deltaMs);
+    this.updateTurret('player', deltaMs);
+    this.updateTurret('ai', deltaMs);
+    this.updateChronoStrikes();
+    this.updateRelic(deltaMs);
+    this.updateEngagementEcho(deltaMs);
+
+    for (const unit of this.units) {
+      unit.vx = deltaMs > 0 ? ((unit.x - unit.prevX) * 1000) / deltaMs : 0;
+    }
+
+    this.cleanup();
+    this.checkVictory();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Setup helpers
+  // ---------------------------------------------------------------------------
+
+  private createSideState(side: Side, ageIndex: number, incomeMultiplier: number): SideState {
+    const stats = emptyStats();
+    stats.highestAge = ageIndex;
+    for (let index = 0; index <= ageIndex; index += 1) {
+      stats.ageReachedAtMs[index] = 0;
+    }
+    return {
+      side,
+      ageIndex,
+      gold: this.config.meta.startGold * (1 + ageIndex * 1.6),
+      echo: this.config.echo.start,
+      turretLevel: 0,
+      queue: [],
+      queueCooldownMs: 0,
+      queueSpawnWindowMs: 1,
+      abilityCooldowns: { rally: 0, aegis: 0, ancestral_echo: 0, chrono_strike: 0 },
+      abilityLockoutMs: 0,
+      doctrines: [],
+      pendingDoctrine: false,
+      lastStandCooldownMs: 0,
+      incomeMultiplier,
+      echoGainMultiplier: 1,
+      stats,
+    };
+  }
+
+  private createBase(side: Side, maxHp: number): SimBase {
+    const pivot = this.getTurretPivot(side);
+    return {
+      side,
+      x: this.getBaseX(side),
+      hp: maxHp,
+      maxHp,
+      turretCooldownMs: 600,
+      turretTargetUid: null,
+      turretAimX: pivot.x + sideDirection(side) * 200,
+      turretAimY: pivot.y + 40,
+      lastDamagedAtMs: -10000,
+    };
+  }
+
+  private doctrineList(side: Side): DoctrineDefinition[] {
+    return this.sides[side].doctrines.map((id) => this.config.doctrines[id]);
+  }
+
+  private doctrineProduct(
+    side: Side,
+    key: 'frontlineHpMult' | 'backlineDamageMult' | 'echoCostMult' | 'echoPotencyMult' | 'echoGainMult' | 'turretDamageMult' | 'fortressDamageMult' | 'siegeDamageMult' | 'allHpMult',
+  ): number {
+    let value = 1;
+    for (const doctrine of this.doctrineList(side)) {
+      value *= doctrine[key];
+    }
+    return value;
+  }
+
+  private doctrineSum(side: Side, key: 'turretRangeBonus'): number {
+    let value = 0;
+    for (const doctrine of this.doctrineList(side)) {
+      value += doctrine[key];
+    }
+    return value;
+  }
+
+  private emit(event: SimEvent): void {
+    this.events.push(event);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Economy, queue and match-wide systems
+  // ---------------------------------------------------------------------------
+
+  private updateEconomy(deltaMs: number): void {
+    const dtSec = deltaMs / 1000;
+    for (const side of ['player', 'ai'] as const) {
+      const state = this.sides[side];
+      const income = this.getIncomePerSecond(side) * dtSec;
+      state.gold += income;
+      state.stats.goldEarned += income;
+      state.abilityLockoutMs = Math.max(0, state.abilityLockoutMs - deltaMs);
+      for (const ability of ABILITY_IDS) {
+        state.abilityCooldowns[ability] = Math.max(0, state.abilityCooldowns[ability] - deltaMs);
+      }
+      state.lastStandCooldownMs = Math.max(0, state.lastStandCooldownMs - deltaMs);
+      if (this.relic.owner === side) {
+        state.stats.relicHeldMs += deltaMs;
+      }
+    }
+  }
+
+  /** Siege Fervor wears turrets down so late-game stalemates always break. */
+  public fervorTurretMultiplier(): number {
+    return Math.max(0.4, 1 - this.fervorStacks * this.config.meta.lateGame.turretDamagePenaltyPerStack);
+  }
+
+  private updateFervor(): void {
+    const late = this.config.meta.lateGame;
+    if (this.timeMs < late.startMs) {
+      return;
+    }
+    const stacks = Math.min(late.maxStacks, Math.floor((this.timeMs - late.startMs) / late.stackEveryMs) + 1);
+    if (stacks !== this.fervorStacks) {
+      this.fervorStacks = stacks;
+      this.emit({ type: 'fervor', stacks });
+    }
+  }
+
+  private processQueues(deltaMs: number): void {
+    for (const side of ['player', 'ai'] as const) {
+      const state = this.sides[side];
+      state.queueCooldownMs = Math.max(0, state.queueCooldownMs - deltaMs);
+      if (state.queue.length > 0 && state.queueCooldownMs <= 0 && !this.isAtPopulationCap(side)) {
+        const entry = state.queue.shift()!;
+        const gateX = this.getBaseX(side) + sideDirection(side) * this.config.meta.spawnOffsetPx;
+        this.spawnUnit(side, entry.def, gateX, 'queue');
+        const next = state.queue[0];
+        if (next) {
+          state.queueCooldownMs = next.spawnMs;
+          state.queueSpawnWindowMs = next.spawnMs;
+        }
+      }
+    }
+  }
+
+  private addEcho(side: Side, amount: number, reason: 'kill' | 'advance' | 'relic' | 'defense' | 'combat'): void {
+    if (amount <= 0) {
+      return;
+    }
+    const state = this.sides[side];
+    const gain = amount * this.doctrineProduct(side, 'echoGainMult') * state.echoGainMultiplier;
+    const before = state.echo;
+    state.echo = Math.min(this.config.echo.max, state.echo + gain);
+    const actual = state.echo - before;
+    state.stats.echoEarned += actual;
+    if (actual > 0.5 && reason !== 'combat' && reason !== 'relic') {
+      this.emit({ type: 'echo_gain', side, amount: actual, reason });
+    }
+  }
+
+  private updateEngagementEcho(deltaMs: number): void {
+    const echo = this.config.echo;
+    for (const side of ['player', 'ai'] as const) {
+      let engaged = 0;
+      for (const unit of this.units) {
+        if (unit.alive && unit.side === side && this.timeMs - unit.lastAttackAtMs <= ENGAGED_WINDOW_MS) {
+          engaged += 1;
+        }
+      }
+      if (engaged > 0) {
+        const rate = Math.min(echo.maxEngagedPerSec, engaged * echo.perEngagedUnitPerSec);
+        this.addEcho(side, (rate * deltaMs) / 1000, 'combat');
+        if (this.firstCombatAtMs === null) {
+          this.firstCombatAtMs = this.timeMs;
+        }
+      }
+    }
+  }
+
+  private updateRelic(deltaMs: number): void {
+    const relicDef = this.config.relic;
+    const relic = this.relic;
+    if (this.challenge?.disableRelic) {
+      return;
+    }
+    let playerCount = 0;
+    let aiCount = 0;
+    for (const unit of this.units) {
+      if (!unit.alive || Math.abs(unit.x - relicDef.x) > relicDef.radiusPx) {
+        continue;
+      }
+      if (unit.side === 'player') {
+        playerCount += 1;
+      } else {
+        aiCount += 1;
+      }
+    }
+    relic.playerCount = playerCount;
+    relic.aiCount = aiCount;
+    relic.contested = playerCount > 0 && aiCount > 0;
+
+    const dtSec = deltaMs / 1000;
+    if (!relic.contested && (playerCount > 0 || aiCount > 0)) {
+      const count = Math.max(playerCount, aiCount);
+      const rate = Math.min(relicDef.maxRatePerSec, relicDef.captureRatePerSec * (1 + relicDef.extraUnitRateBonus * (count - 1)));
+      const direction = playerCount > 0 ? 1 : -1;
+      const before = relic.control;
+      relic.control = Math.max(-1, Math.min(1, relic.control + direction * rate * dtSec));
+
+      if (relic.owner && Math.sign(relic.control) !== sideDirection(relic.owner) && Math.sign(before) === sideDirection(relic.owner)) {
+        const lost = relic.owner;
+        relic.owner = null;
+        this.emit({ type: 'relic_lost', side: lost });
+      }
+      if (relic.owner === null && Math.abs(relic.control) >= 1) {
+        relic.owner = relic.control > 0 ? 'player' : 'ai';
+        relic.heldSinceMs = this.timeMs;
+        relic.nextSurgeAtMs = this.timeMs + relicDef.surgeEveryMs;
+        this.sides[relic.owner].stats.relicCaptures += 1;
+        this.emit({ type: 'relic_captured', side: relic.owner });
+      }
+    }
+
+    if (relic.owner) {
+      this.addEcho(relic.owner, relicDef.echoPerSec * dtSec, 'relic');
+      if (this.timeMs >= relic.nextSurgeAtMs) {
+        relic.nextSurgeAtMs = this.timeMs + relicDef.surgeEveryMs;
+        for (const unit of this.units) {
+          if (unit.alive && unit.side === relic.owner) {
+            this.grantShield(unit, unit.maxHp * relicDef.surgeShieldRatio, this.timeMs + 10000, 'relic');
+          }
+        }
+        this.emit({ type: 'relic_surge', side: relic.owner });
+      }
+    }
+  }
+
+  private updateChronoStrikes(): void {
+    for (let index = this.chronoStrikes.length - 1; index >= 0; index -= 1) {
+      const strike = this.chronoStrikes[index]!;
+      if (this.timeMs < strike.triggerAtMs) {
+        continue;
+      }
+      this.chronoStrikes.splice(index, 1);
+      const def = this.config.echo.abilities.chrono_strike;
+      const attacker: AttackerInfo = {
+        side: strike.side,
+        uid: null,
+        unitId: 'ability',
+        unitClass: 'ability',
+        ageIndex: strike.ageIndex,
+        tags: [],
+      };
+      let hits = 0;
+      for (const unit of this.units) {
+        if (!unit.alive || unit.side === strike.side || Math.abs(unit.x - strike.x) > strike.radius + unit.def.bodyWidth * 0.4) {
+          continue;
+        }
+        hits += 1;
+        this.damageUnit(attacker, unit, strike.damage);
+        if (unit.alive && def.slow && !unit.def.abilities.debuffImmune) {
+          unit.slowUntilMs = Math.max(unit.slowUntilMs, this.timeMs + def.slow.durationMs);
+          unit.slowMoveMult = Math.min(unit.slowMoveMult, def.slow.multiplier);
+          unit.slowAttackMult = Math.min(unit.slowAttackMult, def.slow.multiplier);
+        }
+      }
+      this.emit({ type: 'chrono_impact', side: strike.side, id: strike.id, x: strike.x, radius: strike.radius, ageIndex: strike.ageIndex, hits });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Units
+  // ---------------------------------------------------------------------------
+
+  private spawnUnit(
+    side: Side,
+    def: UnitDefinition,
+    x: number,
+    reason: 'queue' | 'echo' | 'garrison' | 'deploy',
+    options: { statScale?: number; lifetimeMs?: number } = {},
+  ): SimUnit {
+    const statScale = options.statScale ?? 1;
+    let hpMult = statScale * this.doctrineProduct(side, 'allHpMult');
+    if (FRONTLINE_CLASSES.includes(def.unitClass)) {
+      hpMult *= this.doctrineProduct(side, 'frontlineHpMult');
+    }
+    const maxHp = Math.max(1, Math.round(def.maxHp * hpMult));
+    const laneOffset = def.isFlying ? 0 : LANE_OFFSETS[this.nextUid % LANE_OFFSETS.length]!;
+    const y = this.config.meta.laneY + laneOffset - (def.isFlying ? this.config.meta.flyingHeightPx : 0);
+    const spectral = reason === 'echo' || reason === 'garrison';
+    const unit: SimUnit = {
+      uid: this.nextUid++,
+      side,
+      def,
+      alive: true,
+      x,
+      y,
+      prevX: x,
+      prevY: y,
+      vx: 0,
+      laneOffset,
+      hp: maxHp,
+      maxHp,
+      damageMult: statScale,
+      shield: 0,
+      shieldExpiresAtMs: 0,
+      spectral,
+      spectralKind: reason === 'echo' ? 'echo' : reason === 'garrison' ? 'garrison' : null,
+      expiresAtMs: options.lifetimeMs !== undefined ? this.timeMs + options.lifetimeMs : null,
+      facing: sideDirection(side),
+      state: 'advancing',
+      attackCooldownMs: 180 + this.rng() * 160,
+      windupRemainingMs: 0,
+      pendingTargetUid: null,
+      pendingTargetBase: false,
+      attackCount: 0,
+      lastAttackAtMs: -10000,
+      lastDamagedAtMs: -10000,
+      spawnedAtMs: this.timeMs,
+      spawnX: x,
+      abilityTimerMs: def.abilities.barrierPulse?.everyMs ?? def.abilities.phaseStep?.everyMs ?? 0,
+      deployed: false,
+      hexUntilMs: 0,
+      hexAttackMult: 1,
+      hexMoveMult: 1,
+      hexDamageTakenMult: 1,
+      slowUntilMs: 0,
+      slowMoveMult: 1,
+      slowAttackMult: 1,
+      rallyUntilMs: 0,
+      rallyMoveBonus: 0,
+      rallyAttackBonus: 0,
+      invulnerableUntilMs: 0,
+      chargedAttack: false,
+      damageDealt: 0,
+    };
+    this.units.push(unit);
+
+    const stats = this.sides[side].stats;
+    if (reason === 'queue') {
+      stats.unitsDeployed += 1;
+      stats.deployedByUnit[def.id] = (stats.deployedByUnit[def.id] ?? 0) + 1;
+    }
+    this.emit({ type: 'unit_spawned', uid: unit.uid, side, unitId: def.id, spectral, reason });
+    return unit;
+  }
+
+  private moveMultiplier(unit: SimUnit): number {
+    let mult = 1;
+    if (unit.hexUntilMs > this.timeMs) {
+      mult *= unit.hexMoveMult;
+    }
+    if (unit.slowUntilMs > this.timeMs) {
+      mult *= unit.slowMoveMult;
+    }
+    if (unit.rallyUntilMs > this.timeMs) {
+      mult *= 1 + unit.rallyMoveBonus;
+    }
+    return mult;
+  }
+
+  private attackSpeedMultiplier(unit: SimUnit): number {
+    let mult = 1;
+    if (unit.hexUntilMs > this.timeMs) {
+      mult *= unit.hexAttackMult;
+    }
+    if (unit.slowUntilMs > this.timeMs) {
+      mult *= unit.slowAttackMult;
+    }
+    if (unit.rallyUntilMs > this.timeMs) {
+      mult *= 1 + unit.rallyAttackBonus;
+    }
+    return mult;
+  }
+
+  private updateStatuses(unit: SimUnit): void {
+    if (unit.hexUntilMs <= this.timeMs) {
+      unit.hexAttackMult = 1;
+      unit.hexMoveMult = 1;
+      unit.hexDamageTakenMult = 1;
+    }
+    if (unit.slowUntilMs <= this.timeMs) {
+      unit.slowMoveMult = 1;
+      unit.slowAttackMult = 1;
+    }
+    if (unit.shield > 0 && unit.shieldExpiresAtMs <= this.timeMs) {
+      unit.shield = 0;
+    }
+  }
+
+  private updateUnit(unit: SimUnit, deltaMs: number): void {
+    const def = unit.def;
+    if (unit.expiresAtMs !== null && this.timeMs >= unit.expiresAtMs) {
+      unit.alive = false;
+      this.emit({ type: 'unit_expired', uid: unit.uid, side: unit.side, x: unit.x, y: unit.y });
+      return;
+    }
+
+    this.updateStatuses(unit);
+
+    if (def.abilities.regen && this.timeMs - unit.lastDamagedAtMs >= def.abilities.regen.afterMs && unit.hp < unit.maxHp) {
+      unit.hp = Math.min(unit.maxHp, unit.hp + unit.maxHp * def.abilities.regen.percentPerSec * (deltaMs / 1000));
+    }
+
+    this.updateUnitAbilities(unit, deltaMs);
+    if (!unit.alive) {
+      return;
+    }
+
+    const speedMult = this.attackSpeedMultiplier(unit);
+
+    if (unit.state === 'windup') {
+      unit.windupRemainingMs -= deltaMs * speedMult;
+      if (unit.windupRemainingMs <= 0) {
+        this.resolveAttack(unit);
+        unit.state = 'recover';
+      }
+      return;
+    }
+
+    unit.attackCooldownMs = Math.max(0, unit.attackCooldownMs - deltaMs * speedMult);
+
+    const target = this.findTarget(unit);
+    const baseInRange = !target && this.isEnemyBaseInRange(unit);
+
+    if (target || baseInRange) {
+      if (target) {
+        unit.facing = target.x >= unit.x ? 1 : -1;
+      } else {
+        unit.facing = sideDirection(unit.side);
+      }
+      if (unit.attackCooldownMs <= 0) {
+        this.beginAttack(unit, target, speedMult);
+        return;
+      }
+      unit.state = 'holding';
+      // Ranged units keep pressing forward while their target is far inside their reach,
+      // so a ranged front line cannot freeze the lane by camping at maximum range.
+      if (target && def.isRanged && !def.isStationary && this.targetDistance(unit, target) > def.attackRange * 0.7) {
+        if (this.advance(unit, deltaMs * 0.4)) {
+          unit.state = 'advancing';
+        }
+      }
+      return;
+    }
+
+    unit.facing = sideDirection(unit.side);
+    if (def.isStationary) {
+      unit.state = 'holding';
+      return;
+    }
+    const moved = this.advance(unit, deltaMs);
+    unit.state = moved ? 'advancing' : 'holding';
+  }
+
+  private updateUnitAbilities(unit: SimUnit, deltaMs: number): void {
+    const abilities = unit.def.abilities;
+    const dir = sideDirection(unit.side);
+
+    if (abilities.barrierPulse) {
+      unit.abilityTimerMs -= deltaMs;
+      if (unit.abilityTimerMs <= 0) {
+        unit.abilityTimerMs = abilities.barrierPulse.everyMs;
+        let best: SimUnit | null = null;
+        let bestMissing = 0;
+        for (const ally of this.units) {
+          if (!ally.alive || ally.side !== unit.side || Math.abs(ally.x - unit.x) > abilities.barrierPulse.radius) {
+            continue;
+          }
+          if (ally.shield >= abilities.barrierPulse.maxShield * unit.damageMult) {
+            continue;
+          }
+          const missing = ally.maxHp - ally.hp + (ally.uid === unit.uid ? 0 : 20);
+          if (best === null || missing > bestMissing) {
+            best = ally;
+            bestMissing = missing;
+          }
+        }
+        if (best) {
+          const amount = abilities.barrierPulse.amount * unit.damageMult;
+          best.shield = Math.min(abilities.barrierPulse.maxShield * unit.damageMult, best.shield + amount);
+          best.shieldExpiresAtMs = Math.max(best.shieldExpiresAtMs, this.timeMs + 9000);
+          this.emit({ type: 'unit_shielded', uid: best.uid, side: best.side, amount, source: 'barrier' });
+        }
+      }
+    }
+
+    if (abilities.phaseStep) {
+      unit.abilityTimerMs -= deltaMs;
+      if (unit.abilityTimerMs <= 0 && unit.state !== 'windup') {
+        let target: SimUnit | null = null;
+        for (const enemy of this.units) {
+          if (!enemy.alive || enemy.side === unit.side || enemy.def.isFlying) {
+            continue;
+          }
+          const ahead = (enemy.x - unit.x) * dir;
+          if (ahead < 90 || ahead > abilities.phaseStep.searchRangePx) {
+            continue;
+          }
+          const isBackline = BACKLINE_CLASSES.includes(enemy.def.unitClass) || enemy.def.unitClass === 'siege';
+          if (!isBackline) {
+            continue;
+          }
+          if (target === null || (enemy.x - unit.x) * dir < (target.x - unit.x) * dir) {
+            target = enemy;
+          }
+        }
+        if (target) {
+          const fromX = unit.x;
+          const landing = target.x - dir * (target.def.bodyWidth * 0.5 + unit.def.bodyWidth * 0.5 + 4);
+          const enemyBaseLimit = this.getBaseX(otherSide(unit.side)) - dir * this.config.meta.baseTouchRangePx;
+          unit.x = dir > 0 ? Math.min(landing, enemyBaseLimit) : Math.max(landing, enemyBaseLimit);
+          unit.prevX = unit.x;
+          unit.invulnerableUntilMs = this.timeMs + abilities.phaseStep.invulnerableMs;
+          unit.abilityTimerMs = abilities.phaseStep.everyMs;
+          unit.attackCooldownMs = Math.min(unit.attackCooldownMs, 120);
+          this.emit({ type: 'unit_blink', uid: unit.uid, side: unit.side, fromX, toX: unit.x, y: unit.y });
+        } else {
+          unit.abilityTimerMs = 400;
+        }
+      }
+    }
+
+    if (abilities.deploy && !unit.deployed && Math.abs(unit.x - unit.spawnX) >= abilities.deploy.afterDistancePx) {
+      unit.deployed = true;
+      const totemDef = this.config.units[abilities.deploy.unit];
+      const totem = this.spawnUnit(unit.side, totemDef, unit.x - dir * 26, 'deploy', {
+        statScale: unit.damageMult,
+        lifetimeMs: abilities.deploy.lifetimeMs,
+      });
+      this.emit({ type: 'totem_deployed', uid: totem.uid, side: unit.side, x: totem.x });
+    }
+  }
+
+  private targetDistance(unit: SimUnit, enemy: SimUnit): number {
+    return Math.abs(enemy.x - unit.x) - enemy.def.bodyWidth * 0.5;
+  }
+
+  private findTarget(unit: SimUnit): SimUnit | null {
+    const dir = sideDirection(unit.side);
+    const range = unit.def.attackRange;
+    let best: SimUnit | null = null;
+    let bestScore = Infinity;
+    for (const enemy of this.units) {
+      if (!enemy.alive || enemy.side === unit.side) {
+        continue;
+      }
+      const distance = this.targetDistance(unit, enemy);
+      if (distance > range) {
+        continue;
+      }
+      // Prefer targets ahead; enemies behind (blinked divers) are still valid but deprioritised.
+      const behind = (enemy.x - unit.x) * dir < -8;
+      const score = distance + (behind ? 60 : 0);
+      if (score < bestScore) {
+        best = enemy;
+        bestScore = score;
+      }
+    }
+    return best;
+  }
+
+  private fortressFrontX(side: Side): number {
+    return this.getBaseX(side) + sideDirection(side) * this.config.meta.baseTouchRangePx;
+  }
+
+  private isEnemyBaseInRange(unit: SimUnit): boolean {
+    const enemySide = otherSide(unit.side);
+    const front = this.fortressFrontX(enemySide);
+    return (front - unit.x) * sideDirection(unit.side) <= unit.def.attackRange + 2;
+  }
+
+  private beginAttack(unit: SimUnit, target: SimUnit | null, speedMult: number): void {
+    unit.state = 'windup';
+    unit.windupRemainingMs = unit.def.windupMs;
+    unit.pendingTargetUid = target ? target.uid : null;
+    unit.pendingTargetBase = target === null;
+    unit.chargedAttack =
+      unit.def.abilities.charge !== undefined && this.timeMs - unit.lastAttackAtMs >= unit.def.abilities.charge.idleMs;
+    unit.lastAttackAtMs = this.timeMs;
+    const enemySide = otherSide(unit.side);
+    const targetX = target ? target.x : this.fortressFrontX(enemySide);
+    const targetY = target ? target.y : this.config.meta.laneY - 70;
+    // Total attack cycle (windup + cooldown) equals the configured attack interval.
+    unit.attackCooldownMs = Math.max(60, unit.def.attackIntervalMs - unit.def.windupMs);
+    this.emit({
+      type: 'unit_attack',
+      uid: unit.uid,
+      side: unit.side,
+      windupMs: unit.def.windupMs / Math.max(0.2, speedMult),
+      targetX,
+      targetY,
+      atBase: target === null,
+    });
+    if (this.firstCombatAtMs === null && target !== null) {
+      this.firstCombatAtMs = this.timeMs;
+    }
+  }
+
+  private attackerInfo(unit: SimUnit): AttackerInfo {
+    return {
+      side: unit.side,
+      uid: unit.uid,
+      unitId: unit.def.id,
+      unitClass: unit.def.unitClass,
+      ageIndex: unit.def.ageIndex,
+      tags: unit.def.tags,
+    };
+  }
+
+  private unitBaseDamage(unit: SimUnit): number {
+    let damage = unit.def.damage * unit.damageMult;
+    const abilities = unit.def.abilities;
+    if (abilities.procEveryN && (unit.attackCount + 1) % abilities.procEveryN.n === 0) {
+      damage *= abilities.procEveryN.damageMultiplier;
+    }
+    if (BACKLINE_CLASSES.includes(unit.def.unitClass)) {
+      damage *= this.doctrineProduct(unit.side, 'backlineDamageMult');
+    }
+    if (unit.def.unitClass === 'siege') {
+      damage *= this.doctrineProduct(unit.side, 'siegeDamageMult');
+    }
+    return damage;
+  }
+
+  private resolveAttack(unit: SimUnit): void {
+    const def = unit.def;
+    const enemySide = otherSide(unit.side);
+    const target = unit.pendingTargetUid !== null ? this.units.find((u) => u.uid === unit.pendingTargetUid && u.alive) ?? null : null;
+    let damage = this.unitBaseDamage(unit);
+    const attacker = this.attackerInfo(unit);
+    const charged = unit.chargedAttack;
+    unit.chargedAttack = false;
+    unit.attackCount += 1;
+
+    if (def.projectile) {
+      const enemyFront = this.fortressFrontX(enemySide);
+      if (target) {
+        this.spawnProjectileAt(unit, target.x, target.y, target, false, damage);
+      } else if (unit.pendingTargetBase) {
+        this.spawnProjectileAt(unit, enemyFront, this.config.meta.laneY - 90, null, true, damage);
+      } else {
+        // Original target died during windup: fire at the nearest valid enemy, if any.
+        const fallback = this.findTarget(unit);
+        if (fallback) {
+          this.spawnProjectileAt(unit, fallback.x, fallback.y, fallback, false, damage);
+        }
+      }
+      this.emit({
+        type: 'unit_strike',
+        uid: unit.uid,
+        side: unit.side,
+        targetX: target?.x ?? enemyFront,
+        targetY: target?.y ?? this.config.meta.laneY - 80,
+        hit: true,
+        cleave: false,
+      });
+      return;
+    }
+
+    // Melee.
+    if (charged && def.abilities.charge) {
+      damage *= def.abilities.charge.damageMultiplier;
+    }
+    const cleave = def.abilities.cleave && unit.attackCount % def.abilities.cleave.everyNth === 0 ? def.abilities.cleave : null;
+
+    if (target && this.targetDistance(unit, target) <= def.attackRange + 26) {
+      this.damageUnit(attacker, target, damage, { lifestealFrom: unit });
+      if (charged && def.abilities.charge && target.alive) {
+        this.knockback(target, def.abilities.charge.knockbackPx, unit.side);
+      }
+      if (cleave) {
+        for (const other of this.units) {
+          if (other === target || !other.alive || other.side === unit.side) {
+            continue;
+          }
+          if (Math.abs(other.x - target.x) <= cleave.radius) {
+            this.damageUnit(attacker, other, damage * cleave.damageRatio, { lifestealFrom: unit });
+          }
+        }
+      }
+      this.emit({ type: 'unit_strike', uid: unit.uid, side: unit.side, targetX: target.x, targetY: target.y, hit: true, cleave: cleave !== null });
+    } else if (unit.pendingTargetBase && this.isEnemyBaseInRange(unit)) {
+      this.damageFortress(attacker, enemySide, damage);
+      this.emit({
+        type: 'unit_strike',
+        uid: unit.uid,
+        side: unit.side,
+        targetX: this.fortressFrontX(enemySide),
+        targetY: this.config.meta.laneY - 60,
+        hit: true,
+        cleave: false,
+      });
+    } else {
+      this.emit({ type: 'unit_strike', uid: unit.uid, side: unit.side, targetX: unit.x + unit.facing * 40, targetY: unit.y, hit: false, cleave: false });
+      unit.attackCooldownMs = Math.min(unit.attackCooldownMs, 200);
+    }
+  }
+
+  private advance(unit: SimUnit, deltaMs: number): boolean {
+    const dir = sideDirection(unit.side);
+    const step = unit.def.moveSpeed * this.moveMultiplier(unit) * (deltaMs / 1000);
+    let limit = this.getBaseX(otherSide(unit.side)) - dir * (this.config.meta.baseTouchRangePx + 2);
+
+    if (!unit.def.isFlying) {
+      for (const other of this.units) {
+        if (other === unit || !other.alive || other.def.isFlying) {
+          continue;
+        }
+        const ahead = (other.x - unit.x) * dir;
+        if (ahead <= 0) {
+          continue;
+        }
+        // Frontliners slip past their own ranged allies so archers never end up leading the column.
+        if (other.side === unit.side && !unit.def.isRanged && other.def.isRanged) {
+          continue;
+        }
+        const spacing =
+          (unit.def.bodyWidth + other.def.bodyWidth) * 0.5 + (other.side === unit.side ? this.config.meta.minUnitSpacingPx : 0);
+        const stopAt = other.x - dir * spacing;
+        if ((stopAt - limit) * dir < 0) {
+          limit = stopAt;
+        }
+      }
+    } else {
+      // Flyers keep a little spacing from other flyers so they stay readable.
+      for (const other of this.units) {
+        if (other === unit || !other.alive || !other.def.isFlying || other.side !== unit.side) {
+          continue;
+        }
+        if ((other.x - unit.x) * dir <= 0) {
+          continue;
+        }
+        const stopAt = other.x - dir * unit.def.bodyWidth * 0.8;
+        if ((stopAt - limit) * dir < 0) {
+          limit = stopAt;
+        }
+      }
+    }
+
+    const desired = unit.x + dir * step;
+    const next = dir > 0 ? Math.min(desired, limit) : Math.max(desired, limit);
+    if ((next - unit.x) * dir <= 0.01) {
+      return false;
+    }
+    unit.x = next;
+    return true;
+  }
+
+  private knockback(unit: SimUnit, distance: number, attackerSide: Side): void {
+    if (distance <= 0 || unit.def.tags.includes('large') || unit.def.isStationary || unit.def.unitClass === 'heavy') {
+      return;
+    }
+    const dir = sideDirection(attackerSide);
+    const homeLimit = this.getBaseX(unit.side) + sideDirection(unit.side) * this.config.meta.spawnOffsetPx * 0.6;
+    const pushed = unit.x + dir * distance;
+    unit.x = dir > 0 ? Math.min(pushed, Math.max(homeLimit, unit.x)) : Math.max(pushed, Math.min(homeLimit, unit.x));
+    this.emit({ type: 'unit_knockback', uid: unit.uid, side: unit.side, distance });
+  }
+
+  private grantShield(unit: SimUnit, amount: number, expiresAtMs: number, source: 'barrier' | 'aegis' | 'relic'): void {
+    unit.shield = Math.min(unit.maxHp * MAX_SHIELD_RATIO, unit.shield + amount);
+    unit.shieldExpiresAtMs = Math.max(unit.shieldExpiresAtMs, expiresAtMs);
+    this.emit({ type: 'unit_shielded', uid: unit.uid, side: unit.side, amount, source });
+  }
+
+  private counterMultiplier(attacker: AttackerInfo, target: SimUnit): number {
+    const targetClass = target.def.unitClass;
+    if (attacker.unitClass === 'turret') {
+      return this.config.meta.turretDamageVsClass[targetClass] ?? 1;
+    }
+    if (attacker.unitClass === 'ability') {
+      return 1;
+    }
+    let mult = this.config.counters[attacker.unitClass][targetClass] ?? 1;
+    if (targetClass === 'flying' && attacker.tags.includes('reach')) {
+      mult = Math.max(mult, 1);
+    }
+    return mult;
+  }
+
+  private damageUnit(
+    attacker: AttackerInfo,
+    target: SimUnit,
+    rawDamage: number,
+    options: { lifestealFrom?: SimUnit } = {},
+  ): void {
+    if (!target.alive || rawDamage <= 0) {
+      return;
+    }
+    if (target.invulnerableUntilMs > this.timeMs) {
+      return;
+    }
+    let damage = rawDamage * this.counterMultiplier(attacker, target);
+    if (target.hexUntilMs > this.timeMs) {
+      damage *= target.hexDamageTakenMult;
+    }
+    let critical = false;
+    const source = options.lifestealFrom;
+    if (source?.def.abilities.execute && target.hp / target.maxHp <= source.def.abilities.execute.threshold) {
+      damage *= source.def.abilities.execute.damageMultiplier;
+      critical = true;
+    }
+
+    let absorbed = 0;
+    if (target.shield > 0) {
+      absorbed = Math.min(target.shield, damage);
+      target.shield -= absorbed;
+    }
+    const hpDamage = Math.min(target.hp, damage - absorbed);
+    target.hp -= hpDamage;
+    target.lastDamagedAtMs = this.timeMs;
+
+    const dealt = hpDamage + absorbed;
+    const stats = this.sides[attacker.side].stats;
+    stats.damageDealt += dealt;
+    if (attacker.unitId !== 'turret' && attacker.unitId !== 'ability') {
+      stats.damageByUnit[attacker.unitId] = (stats.damageByUnit[attacker.unitId] ?? 0) + dealt;
+    }
+    if (source) {
+      source.damageDealt += dealt;
+      if (source.def.abilities.lifesteal && source.alive) {
+        source.hp = Math.min(source.maxHp, source.hp + hpDamage * source.def.abilities.lifesteal.ratio);
+      }
+    }
+
+    this.emit({
+      type: 'unit_hit',
+      uid: target.uid,
+      side: target.side,
+      amount: hpDamage,
+      absorbed,
+      x: target.x,
+      y: target.y,
+      sourceClass: attacker.unitClass,
+      critical,
+    });
+
+    if (target.hp <= 0.001) {
+      this.killUnit(target, attacker);
+    }
+  }
+
+  private killUnit(target: SimUnit, attacker: AttackerInfo): void {
+    target.alive = false;
+    target.hp = 0;
+    const killerSide = attacker.side;
+    const killer = this.sides[killerSide];
+    const victimSide = this.sides[target.side];
+    victimSide.stats.losses += 1;
+    killer.stats.kills += 1;
+    if (attacker.unitId !== 'turret' && attacker.unitId !== 'ability') {
+      killer.stats.killsByUnit[attacker.unitId] = (killer.stats.killsByUnit[attacker.unitId] ?? 0) + 1;
+    }
+
+    let bounty = 0;
+    if (!target.spectral && target.def.cost > 0) {
+      bounty = Math.round(target.def.bounty);
+      killer.gold += bounty;
+      killer.stats.goldEarned += bounty;
+    }
+    const echoGain =
+      this.config.echo.perKill * (target.spectral ? 0.4 : 1) +
+      (target.def.ageIndex >= killer.ageIndex && !target.spectral ? this.config.echo.perKillSameOrHigherAge : 0);
+    this.addEcho(killerSide, echoGain, 'kill');
+
+    this.emit({
+      type: 'unit_died',
+      uid: target.uid,
+      side: target.side,
+      unitId: target.def.id,
+      x: target.x,
+      y: target.y,
+      killerSide,
+      bounty,
+      spectral: target.spectral,
+    });
+    if (bounty > 0) {
+      this.emit({ type: 'gold_gain', side: killerSide, amount: bounty, x: target.x, y: target.y - target.def.heightPx });
+    }
+  }
+
+  private damageFortress(attacker: AttackerInfo, defenderSide: Side, rawDamage: number): void {
+    const base = this.bases[defenderSide];
+    if (base.hp <= 0) {
+      return;
+    }
+    let damage = rawDamage;
+    if (attacker.unitClass !== 'turret' && attacker.unitClass !== 'ability') {
+      damage *= this.config.meta.fortressDamageByClass[attacker.unitClass] ?? 1;
+    }
+    damage *= this.doctrineProduct(attacker.side, 'fortressDamageMult');
+    damage *= 1 + this.fervorStacks * this.config.meta.lateGame.fortressDamageBonusPerStack;
+
+    const applied = Math.min(base.hp, damage);
+    base.hp -= applied;
+    base.lastDamagedAtMs = this.timeMs;
+    const stats = this.sides[attacker.side].stats;
+    stats.fortressDamageDealt += applied;
+    stats.damageDealt += applied;
+    if (attacker.unitId !== 'turret' && attacker.unitId !== 'ability') {
+      stats.damageByUnit[attacker.unitId] = (stats.damageByUnit[attacker.unitId] ?? 0) + applied;
+    }
+
+    this.addEcho(defenderSide, ((applied / base.maxHp) * 100) * this.config.echo.perFortressDamagePct, 'defense');
+    this.emit({ type: 'base_damaged', side: defenderSide, amount: applied, hpRatio: base.hp / base.maxHp });
+
+    const defender = this.sides[defenderSide];
+    const lastStand = this.config.meta.lastStand;
+    if (base.hp > 0 && base.hp / base.maxHp <= lastStand.hpThreshold && defender.lastStandCooldownMs <= 0) {
+      defender.lastStandCooldownMs = lastStand.cooldownMs;
+      defender.stats.lastStands += 1;
+      const frontline = this.getRoster(defenderSide)
+        .filter((unit) => FRONTLINE_CLASSES.includes(unit.unitClass))
+        .sort((a, b) => a.cost - b.cost)[0] ?? this.getRoster(defenderSide)[0]!;
+      const gateX = this.getBaseX(defenderSide) + sideDirection(defenderSide) * this.config.meta.spawnOffsetPx;
+      for (let index = 0; index < lastStand.defenders; index += 1) {
+        this.spawnUnit(defenderSide, frontline, gateX - sideDirection(defenderSide) * index * 26, 'garrison', {
+          statScale: 1,
+          lifetimeMs: lastStand.lifetimeMs,
+        });
+      }
+      this.emit({ type: 'last_stand', side: defenderSide });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Projectiles and turrets
+  // ---------------------------------------------------------------------------
+
+  private spawnProjectileAt(
+    unit: SimUnit,
+    targetX: number,
+    targetY: number,
+    target: SimUnit | null,
+    targetBase: boolean,
+    damage: number,
+  ): void {
+    const projectileDef = unit.def.projectile!;
+    const effects: ProjectileEffects = {};
+    if (unit.def.abilities.hex) {
+      effects.hex = unit.def.abilities.hex;
+    }
+    const originY = unit.y - unit.def.heightPx * (unit.def.isFlying ? 0.25 : 0.55);
+    const originX = unit.x + unit.facing * unit.def.bodyWidth * 0.45;
+    this.launchProjectile({
+      side: unit.side,
+      style: projectileDef.style,
+      path: projectileDef.path,
+      speed: projectileDef.speed,
+      originX,
+      originY,
+      targetX,
+      targetY: targetY - (target && !target.def.isFlying ? target.def.heightPx * 0.4 : 0),
+      target,
+      targetBase,
+      damage,
+      hitRadius: projectileDef.hitRadius,
+      pierce: projectileDef.pierce,
+      pierceDamageRatio: projectileDef.pierceDamageRatio,
+      splashRadius: projectileDef.splashRadius,
+      splashFalloff: projectileDef.splashFalloff,
+      attacker: this.attackerInfo(unit),
+      effects,
+      ageIndex: unit.def.ageIndex,
+      turretLevel: 0,
+    });
+  }
+
+  private launchProjectile(options: {
+    side: Side;
+    style: SimProjectile['style'];
+    path: SimProjectile['path'];
+    speed: number;
+    originX: number;
+    originY: number;
+    targetX: number;
+    targetY: number;
+    target: SimUnit | null;
+    targetBase: boolean;
+    damage: number;
+    hitRadius: number;
+    pierce: number;
+    pierceDamageRatio: number;
+    splashRadius: number;
+    splashFalloff: number;
+    attacker: AttackerInfo;
+    effects: ProjectileEffects;
+    ageIndex: number;
+    turretLevel: number;
+  }): SimProjectile {
+    let targetX = options.targetX;
+    const targetY = options.targetY;
+    const distance = Math.hypot(targetX - options.originX, targetY - options.originY);
+    let flightMs = (distance / options.speed) * 1000;
+    if (options.path === 'arc' && options.target) {
+      // Lead moving targets so arcing shots land where the target will be.
+      targetX += options.target.vx * (flightMs / 1000);
+      flightMs = (Math.hypot(targetX - options.originX, targetY - options.originY) / options.speed) * 1000;
+    }
+    flightMs = Math.max(120, flightMs);
+    const dx = targetX - options.originX;
+    const dy = targetY - options.originY;
+    const length = Math.max(1, Math.hypot(dx, dy));
+    const projectile: SimProjectile = {
+      uid: this.nextProjectileUid++,
+      side: options.side,
+      style: options.style,
+      path: options.path,
+      x: options.originX,
+      y: options.originY,
+      prevX: options.originX,
+      prevY: options.originY,
+      vx: (dx / length) * options.speed,
+      vy: (dy / length) * options.speed,
+      startX: options.originX,
+      startY: options.originY,
+      targetX,
+      targetY,
+      flightMs,
+      elapsedMs: 0,
+      arcHeight: options.path === 'arc' ? Math.min(240, 40 + Math.abs(dx) * 0.28) : 0,
+      ttlMs: options.path === 'direct' ? Math.max(1600, flightMs * 2.5) : flightMs + 50,
+      damage: options.damage,
+      hitRadius: options.hitRadius,
+      pierceRemaining: options.pierce,
+      pierceDamageRatio: options.pierceDamageRatio,
+      splashRadius: options.splashRadius,
+      splashFalloff: options.splashFalloff,
+      targetUid: options.target?.uid ?? null,
+      targetBase: options.targetBase,
+      hitUids: [],
+      attacker: options.attacker,
+      effects: options.effects,
+      ageIndex: options.ageIndex,
+      turretLevel: options.turretLevel,
+      alive: true,
+    };
+
+    this.emit({
+      type: 'projectile_spawned',
+      pid: projectile.uid,
+      side: projectile.side,
+      style: projectile.style,
+      fromTurret: options.attacker.unitClass === 'turret',
+    });
+
+    if (options.path === 'instant') {
+      projectile.x = targetX;
+      projectile.y = targetY;
+      this.impactProjectile(projectile, options.target);
+    } else {
+      this.projectiles.push(projectile);
+    }
+    return projectile;
+  }
+
+  private updateProjectiles(deltaMs: number): void {
+    for (const projectile of this.projectiles) {
+      if (!projectile.alive) {
+        continue;
+      }
+      projectile.prevX = projectile.x;
+      projectile.prevY = projectile.y;
+      projectile.elapsedMs += deltaMs;
+      projectile.ttlMs -= deltaMs;
+
+      if (projectile.path === 'arc') {
+        const t = Math.min(1, projectile.elapsedMs / projectile.flightMs);
+        projectile.x = projectile.startX + (projectile.targetX - projectile.startX) * t;
+        projectile.y = projectile.startY + (projectile.targetY - projectile.startY) * t - Math.sin(Math.PI * t) * projectile.arcHeight;
+        if (t >= 1) {
+          const target = projectile.targetUid !== null ? this.units.find((u) => u.uid === projectile.targetUid && u.alive) ?? null : null;
+          this.impactProjectile(projectile, target);
+        }
+        continue;
+      }
+
+      projectile.x += projectile.vx * (deltaMs / 1000);
+      projectile.y += projectile.vy * (deltaMs / 1000);
+
+      if (projectile.targetBase) {
+        const enemySide = otherSide(projectile.side);
+        const front = this.fortressFrontX(enemySide);
+        if ((projectile.x - front) * sideDirection(projectile.side) >= 0) {
+          this.impactProjectile(projectile, null);
+          continue;
+        }
+      }
+
+      const hit = this.findProjectileCollision(projectile);
+      if (hit) {
+        this.impactProjectile(projectile, hit);
+        continue;
+      }
+
+      if (projectile.ttlMs <= 0 || projectile.y > this.config.meta.laneY + 40 || projectile.x < -100 || projectile.x > this.config.meta.worldWidth + 100) {
+        projectile.alive = false;
+      }
+    }
+  }
+
+  private findProjectileCollision(projectile: SimProjectile): SimUnit | null {
+    let best: SimUnit | null = null;
+    let bestDistance = Infinity;
+    for (const unit of this.units) {
+      if (!unit.alive || unit.side === projectile.side || projectile.hitUids.includes(unit.uid)) {
+        continue;
+      }
+      const centerY = unit.y - unit.def.heightPx * (unit.def.isFlying ? 0.1 : 0.45);
+      const dx = Math.abs(unit.x - projectile.x);
+      const dy = Math.abs(centerY - projectile.y);
+      if (dx <= projectile.hitRadius + unit.def.bodyWidth * 0.5 && dy <= unit.def.heightPx * 0.55 + projectile.hitRadius) {
+        if (dx < bestDistance) {
+          best = unit;
+          bestDistance = dx;
+        }
+      }
+    }
+    return best;
+  }
+
+  private applyProjectileDamage(projectile: SimProjectile, unit: SimUnit, damage: number): void {
+    this.damageUnit(projectile.attacker, unit, damage);
+    if (!unit.alive) {
+      return;
+    }
+    const effects = projectile.effects;
+    if (effects.hex && !unit.def.abilities.debuffImmune) {
+      unit.hexUntilMs = this.timeMs + effects.hex.durationMs;
+      unit.hexAttackMult = effects.hex.attackSpeedMultiplier;
+      unit.hexMoveMult = effects.hex.moveSpeedMultiplier;
+      unit.hexDamageTakenMult = effects.hex.damageTakenMultiplier;
+      this.emit({ type: 'unit_hexed', uid: unit.uid, side: unit.side });
+    }
+    if (effects.slow && !unit.def.abilities.debuffImmune) {
+      unit.slowUntilMs = Math.max(unit.slowUntilMs, this.timeMs + effects.slow.durationMs);
+      unit.slowMoveMult = Math.min(unit.slowMoveMult, effects.slow.moveMult);
+      unit.slowAttackMult = Math.min(unit.slowAttackMult, effects.slow.attackMult);
+    }
+    if (effects.knockbackPx) {
+      this.knockback(unit, effects.knockbackPx, projectile.side);
+    }
+  }
+
+  private impactProjectile(projectile: SimProjectile, directHit: SimUnit | null): void {
+    const enemySide = otherSide(projectile.side);
+    let hitUnit = false;
+
+    if (projectile.targetBase && !directHit) {
+      this.damageFortress(projectile.attacker, enemySide, projectile.damage);
+      projectile.alive = false;
+      this.emit({
+        type: 'projectile_impact',
+        pid: projectile.uid,
+        side: projectile.side,
+        style: projectile.style,
+        x: projectile.x,
+        y: projectile.y,
+        splashRadius: projectile.splashRadius,
+        hitUnit: false,
+      });
+      return;
+    }
+
+    if (projectile.splashRadius > 0) {
+      for (const unit of this.units) {
+        if (!unit.alive || unit.side === projectile.side) {
+          continue;
+        }
+        const centerY = unit.y - unit.def.heightPx * 0.4;
+        const distance = Math.hypot(unit.x - projectile.x, (centerY - projectile.y) * 0.5);
+        if (distance > projectile.splashRadius + unit.def.bodyWidth * 0.4) {
+          continue;
+        }
+        const falloff = unit === directHit ? 1 : 1 - projectile.splashFalloff * Math.min(1, distance / projectile.splashRadius);
+        this.applyProjectileDamage(projectile, unit, projectile.damage * Math.max(0.15, falloff));
+        hitUnit = true;
+      }
+    } else {
+      let victim = directHit;
+      if (!victim && projectile.path === 'arc') {
+        victim = this.findProjectileCollision({ ...projectile, hitRadius: projectile.hitRadius + 10 });
+      }
+      if (victim) {
+        const damage = projectile.hitUids.length > 0 ? projectile.damage * projectile.pierceDamageRatio : projectile.damage;
+        this.applyProjectileDamage(projectile, victim, damage);
+        hitUnit = true;
+        if (projectile.effects.chain) {
+          this.chainLightning(projectile, victim, projectile.effects.chain);
+        }
+      }
+    }
+
+    this.emit({
+      type: 'projectile_impact',
+      pid: projectile.uid,
+      side: projectile.side,
+      style: projectile.style,
+      x: projectile.x,
+      y: projectile.y,
+      splashRadius: projectile.splashRadius,
+      hitUnit,
+    });
+
+    if (directHit && projectile.path === 'direct' && projectile.pierceRemaining > 0 && projectile.splashRadius === 0) {
+      projectile.pierceRemaining -= 1;
+      projectile.hitUids.push(directHit.uid);
+      return;
+    }
+    projectile.alive = false;
+  }
+
+  private chainLightning(projectile: SimProjectile, first: SimUnit, jumps: number): void {
+    let from = first;
+    const visited = new Set<number>([first.uid]);
+    for (let jump = 0; jump < jumps; jump += 1) {
+      let next: SimUnit | null = null;
+      let nextDistance = Infinity;
+      for (const unit of this.units) {
+        if (!unit.alive || unit.side === projectile.side || visited.has(unit.uid)) {
+          continue;
+        }
+        const distance = Math.abs(unit.x - from.x);
+        if (distance <= CHAIN_RANGE_PX && distance < nextDistance) {
+          next = unit;
+          nextDistance = distance;
+        }
+      }
+      if (!next) {
+        return;
+      }
+      visited.add(next.uid);
+      this.emit({
+        type: 'turret_chain',
+        side: projectile.side,
+        fromX: from.x,
+        fromY: from.y - from.def.heightPx * 0.5,
+        toX: next.x,
+        toY: next.y - next.def.heightPx * 0.5,
+      });
+      this.damageUnit(projectile.attacker, next, projectile.damage * CHAIN_DAMAGE_RATIO);
+      from = next;
+    }
+  }
+
+  private updateTurret(side: Side, deltaMs: number): void {
+    const base = this.bases[side];
+    const level = this.getTurretLevel(side);
+    const pivot = this.getTurretPivot(side);
+    const range = this.getTurretRange(side);
+    base.turretCooldownMs -= deltaMs;
+
+    let target: SimUnit | null = null;
+    let bestDistance = Infinity;
+    for (const unit of this.units) {
+      if (!unit.alive || unit.side === side) {
+        continue;
+      }
+      const distance = Math.abs(unit.x - pivot.x);
+      if (distance <= range && distance < bestDistance) {
+        target = unit;
+        bestDistance = distance;
+      }
+    }
+
+    base.turretTargetUid = target?.uid ?? null;
+    if (!target) {
+      return;
+    }
+    base.turretAimX = target.x;
+    base.turretAimY = target.y - target.def.heightPx * (target.def.isFlying ? 0.1 : 0.45);
+
+    if (base.turretCooldownMs > 0) {
+      return;
+    }
+    base.turretCooldownMs = level.attackIntervalMs;
+
+    const state = this.sides[side];
+    const turret = this.config.ages[state.ageIndex]!.turret;
+    const angle = Math.atan2(base.turretAimY - pivot.y, base.turretAimX - pivot.x);
+    const muzzleX = pivot.x + Math.cos(angle) * TURRET_MUZZLE_LENGTH;
+    const muzzleY = pivot.y + Math.sin(angle) * TURRET_MUZZLE_LENGTH;
+    const effects: ProjectileEffects = {};
+    if (level.slow) {
+      effects.slow = { durationMs: level.slow.durationMs, moveMult: level.slow.moveSpeedMultiplier, attackMult: 1 };
+    }
+    if (level.chain > 0) {
+      effects.chain = level.chain;
+    }
+    if (level.knockbackPx > 0) {
+      effects.knockbackPx = level.knockbackPx;
+    }
+
+    const projectile = this.launchProjectile({
+      side,
+      style: turret.projectile.style,
+      path: turret.projectile.path,
+      speed: turret.projectile.speed,
+      originX: muzzleX,
+      originY: muzzleY,
+      targetX: base.turretAimX,
+      targetY: base.turretAimY,
+      target,
+      targetBase: false,
+      damage: level.damage * this.doctrineProduct(side, 'turretDamageMult') * this.fervorTurretMultiplier(),
+      hitRadius: turret.projectile.hitRadius,
+      pierce: level.pierce,
+      pierceDamageRatio: 0.7,
+      splashRadius: level.splashRadius,
+      splashFalloff: 0.5,
+      attacker: { side, uid: null, unitId: 'turret', unitClass: 'turret', ageIndex: state.ageIndex, tags: [] },
+      effects,
+      ageIndex: state.ageIndex,
+      turretLevel: state.turretLevel,
+    });
+    this.emit({ type: 'turret_fired', side, pid: projectile.uid, muzzleX, muzzleY, angle, level: state.turretLevel, ageIndex: state.ageIndex });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Cleanup and victory
+  // ---------------------------------------------------------------------------
+
+  private cleanup(): void {
+    for (let index = this.units.length - 1; index >= 0; index -= 1) {
+      const unit = this.units[index]!;
+      if (!unit.alive) {
+        this.units.splice(index, 1);
+      }
+    }
+    for (let index = this.projectiles.length - 1; index >= 0; index -= 1) {
+      if (!this.projectiles[index]!.alive) {
+        this.projectiles.splice(index, 1);
+      }
+    }
+  }
+
+  private checkVictory(): void {
+    if (this.bases.player.hp <= 0) {
+      this.finish('ai');
+    } else if (this.bases.ai.hp <= 0) {
+      this.finish('player');
+    }
+  }
+
+  private finish(winner: Side): void {
+    this.winner = winner;
+    this.emit({ type: 'base_destroyed', side: otherSide(winner) });
+    this.emit({ type: 'match_finished', winner });
+  }
+}

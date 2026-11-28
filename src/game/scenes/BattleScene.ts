@@ -1,1046 +1,680 @@
 ﻿import Phaser from 'phaser';
-import {
-  canAdvanceAge,
-  canUpgradeTurret,
-  getAgeDefinition,
-  getTurretLevelDefinition,
-  getTurretMaxLevel,
-  getTurretUpgradeCost,
-} from '../constants/ages';
-import {
-  AI_BASE_X,
-  BASE_BASE_HP,
-  BASE_PASSIVE_INCOME_PER_SECOND,
-  FIXED_STEP_MS,
-  HUD_SYNC_INTERVAL_MS,
-  LANE_Y,
-  PASSIVE_INCOME_TICK_MS,
-  PLAYER_BASE_X,
-  PLAYER_GOLD_ON_START,
-  AI_GOLD_ON_START,
-  WORLD_HEIGHT,
-  WORLD_WIDTH,
-} from '../constants/balance';
-import { getUnitDefinition, getUnitsForAge } from '../constants/units';
-import type { BaseState, Side, UnitButtonState, UnitDefinition, UnitEntity, UnitId } from '../types';
-import { GameBridge } from '../../state/gameBridge';
-import type { GameCommand } from '../../state/types';
-import { USER_GESTURE_EVENT } from '../../state/interactionEvents';
-import { AiSystem } from '../systems/AiSystem';
-import { CombatSystem } from '../systems/CombatSystem';
-import { ProjectileSystem } from '../systems/ProjectileSystem';
-import { UnitSystem } from '../systems/UnitSystem';
+import { GAME_CONFIG } from '../config/resolveConfig';
+import { FIXED_STEP_MS, MAX_FRAME_CATCHUP_MS, WORLD_HEIGHT, WORLD_WIDTH } from '../constants/balance';
+import { CHALLENGES } from '../content/progression';
+import { MatchSim, otherSide } from '../sim/MatchSim';
+import { AiController } from '../sim/ai/AiController';
+import type { SimEvent } from '../sim/simTypes';
+import { ABILITY_IDS, AGE_IDS, type AbilityId, type Side, type UnitId } from '../types';
+import type { GameBridge, MatchFacts } from '../../state/gameBridge';
+import type { BattleHud, GameCommand, Settings } from '../../state/types';
+import { isAgeLoaded, markAssetFailed, queueAgeAssets } from '../view/assets';
+import { BattlefieldRenderer } from '../view/BattlefieldRenderer';
+import { EchoRenderer } from '../view/EchoRenderer';
+import { FortressRenderer } from '../view/FortressRenderer';
+import { FxSystem } from '../view/FxSystem';
+import { ProjectileRenderer } from '../view/ProjectileRenderer';
+import { QUALITY_PRESETS, type QualityPreset, type QualitySettings } from '../view/quality';
+import { createProceduralTextures } from '../view/textures';
+import { ECHO_FLAVOUR, teamColor } from '../view/theme';
+import { UnitRenderer } from '../view/UnitRenderer';
+import { AudioEngine } from '../../audio/AudioEngine';
 
-const BGM_KEY = 'bgm_glorious_morning';
-const TURRET_TURN_SPEED_RAD_PER_SECOND = 4.8;
-const DEBUG_ENABLED = import.meta.env.DEV;
-const MAX_SPAWN_QUEUE = 5;
-const PLAYER_KILL_BOUNTY_MULTIPLIER = 1.3;
+const DEBUG = import.meta.env.DEV;
+const HUD_INTERVAL_MS = 100;
+const ATTRACT_ROUND_MS = 75_000;
+/** [player age, ai age] for the menu demo battles (the AI side may start ahead). */
+const ATTRACT_AGE_PAIRS: Array<[number, number]> = [[0, 0], [0, 1], [2, 2], [2, 3], [4, 4], [1, 1], [3, 3], [3, 4]];
 
-interface SpawnQueueEntry {
-  unitId: UnitId;
-  unit: UnitDefinition;
-  spawnRateMs: number;
-}
+type Phase = 'attract' | 'match' | 'cinematic' | 'ended';
 
 export class BattleScene extends Phaser.Scene {
-  private readonly bridge: GameBridge;
+  private sim!: MatchSim;
 
-  private readonly combatSystem = new CombatSystem();
+  private aiControllers: Partial<Record<Side, AiController>> = {};
 
-  private unitSystem!: UnitSystem;
+  private phase: Phase = 'attract';
 
-  private projectileSystem!: ProjectileSystem;
+  private accumulatorMs = 0;
 
-  private aiSystem!: AiSystem;
+  private hudTimerMs = 0;
 
-  private playerAiSystem!: AiSystem;
+  private attractTimerMs = 0;
 
-  private playerBase!: BaseState;
+  private attractRound = 0;
 
-  private aiBase!: BaseState;
+  private quality: QualitySettings = QUALITY_PRESETS.high;
 
-  private playerGold = PLAYER_GOLD_ON_START;
+  private settingsRef: Settings | null = null;
 
-  private aiGold = AI_GOLD_ON_START;
+  private paletteRef = '';
 
-  private playerIncomePerSecond = BASE_PASSIVE_INCOME_PER_SECOND;
+  private variantRef = '';
 
-  private aiIncomePerSecond = BASE_PASSIVE_INCOME_PER_SECOND;
+  private fx!: FxSystem;
 
-  private playerAgeIndex = 0;
+  private units!: UnitRenderer;
 
-  private aiAgeIndex = 0;
+  private projectiles!: ProjectileRenderer;
 
-  private playerSpawnQueue: SpawnQueueEntry[] = [];
+  private fortresses!: FortressRenderer;
 
-  private aiSpawnQueue: SpawnQueueEntry[] = [];
+  private battlefield!: BattlefieldRenderer;
 
-  private playerQueueCooldownMs = 0;
+  private echo!: EchoRenderer;
 
-  private aiQueueCooldownMs = 0;
+  private readonly audio = AudioEngine.instance;
 
-  private fixedAccumulatorMs = 0;
+  private encountered = new Set<UnitId>();
 
-  private incomeAccumulatorMs = 0;
+  private usedLastStand = false;
 
-  private hudAccumulatorMs = 0;
+  private pointerX: number | null = null;
 
-  private elapsedMs = 0;
+  private seed = 1;
 
-  private matchRunning = false;
-
-  private paused = false;
-
-  private lastAiVsAiMode = false;
-
-  private battleMessage = 'Choose your upgrades and launch a battle.';
-
-  private bgm?: Phaser.Sound.BaseSound;
-
-  private readonly userGestureListener = () => {
-    this.ensureBgmPlaying();
+  private readonly onVisibility = () => {
+    if (document.hidden && this.phase === 'match' && !this.bridge.getState().paused) {
+      this.bridge.dispatch({ type: 'toggle_pause' });
+    }
+    this.accumulatorMs = 0;
   };
 
-  public constructor(bridge: GameBridge) {
+  public constructor(private readonly bridge: GameBridge) {
     super('battle');
-    this.bridge = bridge;
   }
 
   public preload(): void {
-    this.load.audio(BGM_KEY, 'assets/music/91476_Glorious_morning.mp3');
+    queueAgeAssets(this, 0);
+    this.load.on(Phaser.Loader.Events.PROGRESS, (value: number) => {
+      this.bridge.setLoading(Math.round(value * 100), 100, false);
+    });
+    this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, (file: Phaser.Loader.File) => {
+      markAssetFailed(file.key);
+      console.warn('[assets] failed to load', file.key);
+    });
   }
 
   public create(): void {
-    this.cameras.main.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
-    this.cameras.main.setBackgroundColor(0x101827);
+    createProceduralTextures(this);
+    this.cameras.main.setBackgroundColor(0x1a2233);
+    const settings = this.bridge.getState().settings;
+    this.quality = QUALITY_PRESETS[settings.quality];
+    this.fx = new FxSystem(this, this.quality, { shake: settings.cameraShake, reducedMotion: settings.reducedMotion });
+    const colors = this.teamColors();
+    this.units = new UnitRenderer(this, this.fx, colors);
+    this.projectiles = new ProjectileRenderer(this, this.fx, this.quality);
+    this.fortresses = new FortressRenderer(this, this.fx, colors, this.quality);
+    this.battlefield = new BattlefieldRenderer(this, this.quality);
+    this.echo = new EchoRenderer(this, this.fx, colors);
+    this.applyQuality(settings.quality);
 
-    this.drawBackdrop();
-    this.playerBase = this.createBase('player');
-    this.aiBase = this.createBase('ai');
-
-    const selectedStartAge = this.bridge.getState().progress.selectedStartAge;
-    this.playerAgeIndex = selectedStartAge;
-    this.aiAgeIndex = selectedStartAge;
-    this.playerBase.turretLevel = 0;
-    this.aiBase.turretLevel = 0;
-    this.updateBaseVisual('player');
-    this.updateBaseVisual('ai');
-
-    this.projectileSystem = new ProjectileSystem({
-      scene: this,
-      getUnits: () => this.unitSystem.getAll(),
-      getEnemyBaseX: (attackerSide) => this.getEnemyBase(attackerSide).x,
-      damageBase: (attackerSide, damage) => this.damageBase(attackerSide, damage),
-      damageUnit: (unit, damage, attackerSide, sourceUnitId, projectile) => {
-        const totalDamage =
-          projectile.executeThreshold !== undefined &&
-          projectile.executeBonusDamage &&
-          unit.hp / unit.def.maxHp <= projectile.executeThreshold
-            ? damage + projectile.executeBonusDamage
-            : damage;
-
-        this.damageUnit(unit, totalDamage, attackerSide, sourceUnitId, {
-          debuffDurationMs: projectile.debuffDurationMs,
-          debuffAttackSpeedMultiplier: projectile.debuffAttackSpeedMultiplier,
-        });
-      },
+    this.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer: Phaser.Input.Pointer) => {
+      this.pointerX = pointer.worldX;
     });
+    this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
+      const state = this.bridge.getState();
+      if (state.targeting && this.phase === 'match') {
+        if (pointer.rightButtonDown()) {
+          this.bridge.dispatch({ type: 'cancel_targeting' });
+          return;
+        }
+        this.bridge.dispatch({ type: 'cast_ability', ability: state.targeting, targetX: pointer.worldX });
+      }
+    });
+    this.input.mouse?.disableContextMenu();
 
-    this.unitSystem = new UnitSystem(
-      {
-        scene: this,
-        nowMs: () => this.elapsedMs,
-        getHomeBaseX: (side) => this.getHomeBase(side).x,
-        getEnemyBaseX: (side) => this.getEnemyBase(side).x,
-        damageBase: (attackerSide, damage) => this.damageBase(attackerSide, damage),
-        damageUnit: (unit, damage, attackerSide, sourceUnitId, modifiers) =>
-          this.damageUnit(unit, damage, attackerSide, sourceUnitId, modifiers),
-        spawnProjectile: (options) => this.projectileSystem.spawn(options),
-      },
-      this.combatSystem,
-    );
+    document.addEventListener('visibilitychange', this.onVisibility);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.cleanup, this);
+    this.events.once(Phaser.Scenes.Events.DESTROY, this.cleanup, this);
 
-    this.aiSystem = new AiSystem(
-      {
-        getAiAgeIndex: () => this.aiAgeIndex,
-        getEnemyAgeIndex: () => this.playerAgeIndex,
-        getAiGold: () => this.aiGold,
-        getAiIncomePerSecond: () => this.aiIncomePerSecond,
-        getAiQueueCount: () => this.aiSpawnQueue.length,
-        getAiQueueLimit: () => MAX_SPAWN_QUEUE,
-        isUnderPressure: () => this.getFrontX('player') > this.aiBase.x - 255,
-        getLaneAdvantage: () => this.getLaneAdvantage('ai'),
-        getAiBaseHpRatio: () => this.aiBase.hp / Math.max(1, this.aiBase.maxHp),
-        getEnemyBaseHpRatio: () => this.playerBase.hp / Math.max(1, this.playerBase.maxHp),
-        getAiTurretLevel: () => this.aiBase.turretLevel,
-        getEnemyTurretLevel: () => this.playerBase.turretLevel,
-        getCurrentTurretDps: () => this.getTurretDps('ai', this.aiBase.turretLevel),
-        getNextTurretDps: () =>
-          canUpgradeTurret(this.aiAgeIndex, this.aiBase.turretLevel)
-            ? this.getTurretDps('ai', this.aiBase.turretLevel + 1)
-            : null,
-        getAiAdvanceCost: () => getAgeDefinition(this.aiAgeIndex).advanceCost,
-        canAiAdvance: () => canAdvanceAge(this.aiAgeIndex),
-        getAiTurretUpgradeCost: () => getTurretUpgradeCost(this.aiAgeIndex, this.aiBase.turretLevel),
-        canAiUpgradeTurret: () => canUpgradeTurret(this.aiAgeIndex, this.aiBase.turretLevel),
-        getRoster: () => getUnitsForAge(this.aiAgeIndex),
-        getNextAgeRoster: () => (canAdvanceAge(this.aiAgeIndex) ? getUnitsForAge(this.aiAgeIndex + 1) : null),
-        getAllyComposition: () => this.getForceComposition('ai'),
-        getEnemyComposition: () => this.getForceComposition('player'),
-        trySpawnUnit: (unitId) => this.trySpawnUnit('ai', unitId),
-        tryAdvanceAge: () => this.tryAdvanceAge('ai'),
-        tryUpgradeTurret: () => this.tryUpgradeTurret('ai'),
-        debugLog: (message) => this.debugLog(`AI ${message}`),
-      },
-      {
-        aggression: 0.86,
-        techFocus: 1.35,
-        defenseFocus: 1.05,
-        holdPreference: 1.24,
-        pressureModeThreshold: 210,
-      },
-    );
-
-    this.playerAiSystem = new AiSystem(
-      {
-        getAiAgeIndex: () => this.playerAgeIndex,
-        getEnemyAgeIndex: () => this.aiAgeIndex,
-        getAiGold: () => this.playerGold,
-        getAiIncomePerSecond: () => this.playerIncomePerSecond,
-        getAiQueueCount: () => this.playerSpawnQueue.length,
-        getAiQueueLimit: () => MAX_SPAWN_QUEUE,
-        isUnderPressure: () => this.getFrontX('ai') < this.playerBase.x + 255,
-        getLaneAdvantage: () => this.getLaneAdvantage('player'),
-        getAiBaseHpRatio: () => this.playerBase.hp / Math.max(1, this.playerBase.maxHp),
-        getEnemyBaseHpRatio: () => this.aiBase.hp / Math.max(1, this.aiBase.maxHp),
-        getAiTurretLevel: () => this.playerBase.turretLevel,
-        getEnemyTurretLevel: () => this.aiBase.turretLevel,
-        getCurrentTurretDps: () => this.getTurretDps('player', this.playerBase.turretLevel),
-        getNextTurretDps: () =>
-          canUpgradeTurret(this.playerAgeIndex, this.playerBase.turretLevel)
-            ? this.getTurretDps('player', this.playerBase.turretLevel + 1)
-            : null,
-        getAiAdvanceCost: () => getAgeDefinition(this.playerAgeIndex).advanceCost,
-        canAiAdvance: () => canAdvanceAge(this.playerAgeIndex),
-        getAiTurretUpgradeCost: () => getTurretUpgradeCost(this.playerAgeIndex, this.playerBase.turretLevel),
-        canAiUpgradeTurret: () => canUpgradeTurret(this.playerAgeIndex, this.playerBase.turretLevel),
-        getRoster: () => getUnitsForAge(this.playerAgeIndex),
-        getNextAgeRoster: () =>
-          canAdvanceAge(this.playerAgeIndex) ? getUnitsForAge(this.playerAgeIndex + 1) : null,
-        getAllyComposition: () => this.getForceComposition('player'),
-        getEnemyComposition: () => this.getForceComposition('ai'),
-        trySpawnUnit: (unitId) => this.trySpawnUnit('player', unitId),
-        tryAdvanceAge: () => this.tryAdvanceAge('player'),
-        tryUpgradeTurret: () => this.tryUpgradeTurret('player'),
-        debugLog: (message) => this.debugLog(`PLAYER-AI ${message}`),
-      },
-      {
-        aggression: 1.28,
-        techFocus: 1.08,
-        defenseFocus: 0.82,
-        holdPreference: 0.55,
-        pressureModeThreshold: 100,
-      },
-    );
-
-    window.addEventListener(USER_GESTURE_EVENT, this.userGestureListener);
-    this.events.once(Phaser.Scenes.Events.DESTROY, this.onSceneDestroy, this);
-
-    this.syncSoundState();
-    this.syncHudSnapshot(true);
+    this.startAttract();
+    // Only the initial (blocking) load drives the loading screen; later ages stream silently.
+    this.load.off(Phaser.Loader.Events.PROGRESS);
+    this.bridge.setLoading(100, 100, true);
+    // Stream the remaining ages in the background so age advancement never waits on the network.
+    this.time.delayedCall(400, () => {
+      for (let age = 1; age < AGE_IDS.length; age += 1) {
+        queueAgeAssets(this, age);
+      }
+      this.load.start();
+    });
   }
 
-  public update(_time: number, delta: number): void {
-    this.consumeCommands();
-    this.syncSoundState();
+  private cleanup(): void {
+    document.removeEventListener('visibilitychange', this.onVisibility);
+    this.units?.destroy();
+    this.projectiles?.destroy();
+    this.fortresses?.destroy();
+    this.battlefield?.destroy();
+    this.echo?.destroy();
+    this.fx?.destroy();
+  }
 
-    if (!this.matchRunning || this.paused) {
-      return;
+  private teamColors(): Record<Side, number> {
+    const palette = this.bridge.getState().progress.cosmetics.palette;
+    return { player: teamColor('player', palette), ai: teamColor('ai', palette) };
+  }
+
+  private applyQuality(preset: QualityPreset): void {
+    this.quality = QUALITY_PRESETS[preset];
+    const scale = this.quality.resolutionScale;
+    const width = Math.round(WORLD_WIDTH * scale);
+    const height = Math.round(WORLD_HEIGHT * scale);
+    if (this.scale.width !== width || this.scale.height !== height) {
+      this.scale.setGameSize(width, height);
     }
-
-    const clampedDelta = Math.min(delta, 120);
-    this.fixedAccumulatorMs += clampedDelta;
-
-    while (this.fixedAccumulatorMs >= FIXED_STEP_MS) {
-      this.simulateStep(FIXED_STEP_MS);
-      this.fixedAccumulatorMs -= FIXED_STEP_MS;
-    }
-
-    this.hudAccumulatorMs += clampedDelta;
-    if (this.hudAccumulatorMs >= HUD_SYNC_INTERVAL_MS) {
-      this.hudAccumulatorMs = 0;
-      this.syncHudSnapshot();
+    const camera = this.cameras.main;
+    camera.setViewport(0, 0, width, height);
+    camera.setZoom(scale);
+    camera.centerOn(WORLD_WIDTH / 2, WORLD_HEIGHT / 2);
+    this.fx.setQuality(this.quality);
+    this.projectiles.setQuality(this.quality);
+    this.fortresses.setQuality(this.quality);
+    if (this.sim) {
+      this.battlefield.setQuality(this.quality, this.sim);
     }
   }
 
-  private consumeCommands(): void {
-    const commands = this.bridge.drainCommands();
-    for (const command of commands) {
-      this.handleCommand(command);
+  private syncSettings(): void {
+    const state = this.bridge.getState();
+    const settings = state.settings;
+    if (settings !== this.settingsRef) {
+      const previous = this.settingsRef;
+      this.settingsRef = settings;
+      this.fx.settings = { shake: settings.cameraShake, reducedMotion: settings.reducedMotion };
+      if (!previous || previous.quality !== settings.quality) {
+        this.applyQuality(settings.quality);
+      }
+      this.audio.applySettings(settings);
+    }
+    const cosmetics = state.progress.cosmetics;
+    if (cosmetics.palette !== this.paletteRef) {
+      this.paletteRef = cosmetics.palette;
+      const colors = this.teamColors();
+      this.units.setTeamColors(colors);
+      this.fortresses.setTeamColors(colors);
+      this.echo.setTeamColors(colors);
+    }
+    if (cosmetics.variant !== this.variantRef) {
+      this.variantRef = cosmetics.variant;
+      this.battlefield.setVariant(cosmetics.variant);
     }
   }
 
-  private handleCommand(command: GameCommand): void {
-    switch (command.type) {
-      case 'start_match': {
-        this.startMatch();
-        break;
-      }
-      case 'restart_match': {
-        this.startMatch();
-        break;
-      }
-      case 'spawn_unit': {
-        if (!this.matchRunning || this.paused) {
-          break;
-        }
-        if (this.isAiVsAiMode()) {
-          break;
-        }
+  // ---------------------------------------------------------------------------
+  // Match lifecycle
+  // ---------------------------------------------------------------------------
 
-        const queueResult = this.queueUnit('player', command.unitId);
-        if (queueResult !== 'queued') {
-          this.battleMessage = this.getQueueFailureMessage(queueResult);
-          this.syncHudSnapshot(true);
-        } else {
-          this.syncHudSnapshot();
-        }
-        break;
-      }
-      case 'advance_age': {
-        if (!this.matchRunning || this.paused) {
-          break;
-        }
-        if (this.isAiVsAiMode() && command.side === 'player') {
-          break;
-        }
+  private resetView(): void {
+    this.units.reset();
+    this.projectiles.reset();
+    this.echo.reset();
+    this.fx.reset();
+    this.fortresses.reset(this.sim);
+    this.battlefield.reset(this.sim);
+    this.cameras.main.resetFX();
+    this.cameras.main.setZoom(this.quality.resolutionScale);
+    this.cameras.main.centerOn(WORLD_WIDTH / 2, WORLD_HEIGHT / 2);
+    this.tweens.timeScale = 1;
+    this.accumulatorMs = 0;
+    this.hudTimerMs = 0;
+  }
 
-        const advanced = this.tryAdvanceAge(command.side);
-        if (!advanced && command.side === 'player') {
-          this.battleMessage = 'Not enough gold to advance age.';
-          this.syncHudSnapshot(true);
-        }
-        break;
-      }
-      case 'upgrade_turret': {
-        if (!this.matchRunning || this.paused) {
-          break;
-        }
-        if (this.isAiVsAiMode() && command.side === 'player') {
-          break;
-        }
-
-        const upgraded = this.tryUpgradeTurret(command.side);
-        if (!upgraded && command.side === 'player') {
-          this.battleMessage = 'Cannot upgrade turret right now.';
-          this.syncHudSnapshot(true);
-        }
-        break;
-      }
-      case 'toggle_pause': {
-        this.paused = !this.paused;
-        this.syncHudSnapshot(true);
-        break;
-      }
-      default:
-        break;
-    }
+  private startAttract(): void {
+    this.phase = 'attract';
+    const loadedPairs = ATTRACT_AGE_PAIRS.filter(([a, b]) => isAgeLoaded(this, a) && isAgeLoaded(this, b));
+    const pair = loadedPairs.length > 0 ? loadedPairs[this.attractRound % loadedPairs.length]! : [0, 0];
+    this.attractRound += 1;
+    this.seed = (Date.now() & 0xffff) + this.attractRound;
+    this.sim = new MatchSim({
+      seed: this.seed,
+      difficulty: 'normal',
+      startAgeIndex: pair[0],
+      challenge: { id: 'attract', aiStartAgeBonus: Math.max(0, pair[1] - pair[0]) },
+    });
+    this.aiControllers = {
+      player: new AiController(this.sim, 'player', GAME_CONFIG.difficulties.normal, { aggression: 1.2 }, this.seed + 3),
+      ai: new AiController(this.sim, 'ai', GAME_CONFIG.difficulties.normal, {}, this.seed + 7),
+    };
+    this.attractTimerMs = 0;
+    this.resetView();
+    this.audio.playMusic('menu');
   }
 
   private startMatch(): void {
-    this.unitSystem.reset();
-    this.projectileSystem.reset();
-    this.aiSystem.reset();
-    this.playerAiSystem.reset();
-
-    this.fixedAccumulatorMs = 0;
-    this.incomeAccumulatorMs = 0;
-    this.hudAccumulatorMs = 0;
-    this.elapsedMs = 0;
-
-    const progress = this.bridge.getState().progress;
-    this.playerAgeIndex = progress.selectedStartAge;
-    this.aiAgeIndex = progress.selectedStartAge;
-
-    const startAge = getAgeDefinition(progress.selectedStartAge);
-    const playerMaxBaseHp = BASE_BASE_HP;
-    const aiMaxBaseHp = BASE_BASE_HP + startAge.economy.aiBaseHpBonus;
-
-    this.playerBase.maxHp = playerMaxBaseHp;
-    this.playerBase.hp = playerMaxBaseHp;
-    this.aiBase.maxHp = aiMaxBaseHp;
-    this.aiBase.hp = aiMaxBaseHp;
-
-    this.playerGold = PLAYER_GOLD_ON_START + startAge.economy.playerStartGoldBonus;
-    this.aiGold = AI_GOLD_ON_START + startAge.economy.aiStartGoldBonus;
-
-    this.refreshIncomeRates();
-
-    this.playerSpawnQueue = [];
-    this.aiSpawnQueue = [];
-    this.playerQueueCooldownMs = 0;
-    this.aiQueueCooldownMs = 0;
-
-    this.playerBase.turretLevel = 0;
-    this.aiBase.turretLevel = 0;
-    this.playerBase.weaponCooldownMs = 0;
-    this.aiBase.weaponCooldownMs = 0;
-
-    this.updateBaseVisual('player');
-    this.updateBaseVisual('ai');
-    this.rotateTurretToIdle(this.playerBase, FIXED_STEP_MS);
-    this.rotateTurretToIdle(this.aiBase, FIXED_STEP_MS);
-
-    this.paused = false;
-    this.matchRunning = true;
-    this.lastAiVsAiMode = this.isAiVsAiMode();
-    this.battleMessage = 'Clash begins. Break the enemy stronghold.';
-    this.debugLog(
-      `match-start playerAge=${getAgeDefinition(this.playerAgeIndex).label} aiAge=${getAgeDefinition(this.aiAgeIndex).label} playerTurret=L1 aiTurret=L1`,
-    );
-    this.debugLog(`mode=${this.lastAiVsAiMode ? 'AI vs AI' : 'Player vs AI'}`);
-    this.ensureBgmPlaying();
-
-    this.syncHudSnapshot(true);
-  }
-
-  private simulateStep(deltaMs: number): void {
-    this.elapsedMs += deltaMs;
-
-    const aiVsAiMode = this.isAiVsAiMode();
-    if (aiVsAiMode !== this.lastAiVsAiMode) {
-      this.lastAiVsAiMode = aiVsAiMode;
-      this.playerAiSystem.reset();
-      this.debugLog(`mode-changed ${aiVsAiMode ? 'AI vs AI enabled' : 'AI vs AI disabled'}`);
-    }
-
-    this.incomeAccumulatorMs += deltaMs;
-    while (this.incomeAccumulatorMs >= PASSIVE_INCOME_TICK_MS) {
-      this.aiGold += this.aiIncomePerSecond;
-      this.incomeAccumulatorMs -= PASSIVE_INCOME_TICK_MS;
-    }
-
-    if (aiVsAiMode) {
-      this.playerAiSystem.update(deltaMs);
-    }
-    this.aiSystem.update(deltaMs);
-    this.processSpawnQueues(deltaMs);
-    this.unitSystem.update(deltaMs);
-    this.projectileSystem.update(deltaMs);
-    this.updateBaseAttacks(deltaMs);
-
-    if (this.playerBase.hp <= 0) {
-      this.finishMatch('ai');
-      return;
-    }
-
-    if (this.aiBase.hp <= 0) {
-      this.finishMatch('player');
-    }
-  }
-
-  private refreshIncomeRates(): void {
-    const aiAge = getAgeDefinition(this.aiAgeIndex);
-
-    this.playerIncomePerSecond = 0;
-
-    this.aiIncomePerSecond = BASE_PASSIVE_INCOME_PER_SECOND + aiAge.economy.aiIncomeBonus;
-  }
-
-  private updateBaseAttacks(deltaMs: number): void {
-    this.playerBase.weaponCooldownMs -= deltaMs;
-    this.aiBase.weaponCooldownMs -= deltaMs;
-
-    this.tryBaseAttack('player', deltaMs);
-    this.tryBaseAttack('ai', deltaMs);
-  }
-
-  private tryBaseAttack(side: Side, deltaMs: number): void {
-    const base = this.getHomeBase(side);
-    const ageIndex = side === 'player' ? this.playerAgeIndex : this.aiAgeIndex;
-    const weapon = getTurretLevelDefinition(ageIndex, base.turretLevel).weapon;
-
-    const enemyTarget = this.unitSystem
-      .getAll()
-      .filter((unit) => unit.alive && unit.side !== side)
-      .sort((left, right) => Math.abs(left.x - base.x) - Math.abs(right.x - base.x))
-      .find((unit) => Math.abs(unit.x - base.x) <= weapon.range);
-
-    if (!enemyTarget) {
-      this.rotateTurretToIdle(base, deltaMs);
-      return;
-    }
-
-    this.rotateTurretTowards(base, enemyTarget.x, enemyTarget.y, deltaMs);
-
-    if (base.weaponCooldownMs > 0) {
-      return;
-    }
-
-    const muzzle = this.getTurretMuzzlePosition(base);
-
-    this.projectileSystem.spawn({
-      side,
-      sourceUnitId: 'base',
-      x: muzzle.x,
-      y: muzzle.y,
-      targetX: enemyTarget.x,
-      targetY: enemyTarget.y,
-      damage: weapon.damage,
-      speed: weapon.projectileSpeed,
-      radius: 5,
-      color: weapon.color,
-      debuffDurationMs: weapon.debuffDurationMs,
-      debuffAttackSpeedMultiplier: weapon.debuffAttackSpeedMultiplier,
-      targetBase: false,
-    });
-
-    base.weaponCooldownMs = weapon.cooldownMs;
-  }
-
-  private trySpawnUnit(side: Side, unitId: UnitId): boolean {
-    return this.queueUnit(side, unitId) === 'queued';
-  }
-
-  private queueUnit(
-    side: Side,
-    unitId: UnitId,
-  ): 'queued' | 'queue_full' | 'insufficient_gold' | 'unit_locked' {
-    const ageIndex = side === 'player' ? this.playerAgeIndex : this.aiAgeIndex;
-    const unit = getUnitDefinition(unitId);
-
-    const roster = getUnitsForAge(ageIndex);
-    if (!roster.some((entry) => entry.id === unit.id)) {
-      return 'unit_locked';
-    }
-
-    const queue = side === 'player' ? this.playerSpawnQueue : this.aiSpawnQueue;
-    if (queue.length >= MAX_SPAWN_QUEUE) {
-      return 'queue_full';
-    }
-
-    const sideGold = side === 'player' ? this.playerGold : this.aiGold;
-    if (sideGold < unit.cost) {
-      return 'insufficient_gold';
-    }
-
-    if (side === 'player') {
-      this.playerGold -= unit.cost;
-    } else {
-      this.aiGold -= unit.cost;
-    }
-
-    queue.push({
-      unitId,
-      unit,
-      spawnRateMs: unit.cooldownMs,
-    });
-
-    return 'queued';
-  }
-
-  private getQueueFailureMessage(result: 'queue_full' | 'insufficient_gold' | 'unit_locked'): string {
-    switch (result) {
-      case 'queue_full':
-        return `Queue full (${MAX_SPAWN_QUEUE}). Wait for units to deploy.`;
-      case 'insufficient_gold':
-        return 'Not enough gold for that unit.';
-      case 'unit_locked':
-      default:
-        return 'Cannot queue that unit right now.';
-    }
-  }
-
-  private processSpawnQueues(deltaMs: number): void {
-    this.playerQueueCooldownMs = this.processSideSpawnQueue(
-      'player',
-      this.playerSpawnQueue,
-      this.playerQueueCooldownMs,
-      deltaMs,
-    );
-    this.aiQueueCooldownMs = this.processSideSpawnQueue(
-      'ai',
-      this.aiSpawnQueue,
-      this.aiQueueCooldownMs,
-      deltaMs,
-    );
-  }
-
-  private processSideSpawnQueue(
-    side: Side,
-    queue: SpawnQueueEntry[],
-    cooldownMs: number,
-    deltaMs: number,
-  ): number {
-    let nextCooldownMs = Math.max(0, cooldownMs - deltaMs);
-
-    while (queue.length > 0 && nextCooldownMs <= 0) {
-      const entry = queue.shift();
-      if (!entry) {
-        break;
-      }
-
-      this.unitSystem.spawn(side, entry.unit);
-      nextCooldownMs += entry.spawnRateMs;
-    }
-
-    if (queue.length === 0 && nextCooldownMs < 0) {
-      nextCooldownMs = 0;
-    }
-
-    return nextCooldownMs;
-  }
-
-  private tryAdvanceAge(side: Side): boolean {
-    const isPlayer = side === 'player';
-    const currentAge = isPlayer ? this.playerAgeIndex : this.aiAgeIndex;
-    if (!canAdvanceAge(currentAge)) {
-      return false;
-    }
-
-    const advanceCost = getAgeDefinition(currentAge).advanceCost;
-    if (advanceCost === null) {
-      return false;
-    }
-
-    if (isPlayer && this.playerGold < advanceCost) {
-      return false;
-    }
-
-    if (!isPlayer && this.aiGold < advanceCost) {
-      return false;
-    }
-
-    if (isPlayer) {
-      this.playerGold -= advanceCost;
-      this.playerAgeIndex += 1;
-      this.playerBase.turretLevel = 0;
-      this.playerBase.weaponCooldownMs = 0;
-      this.bridge.unlockAge(this.playerAgeIndex);
-      this.battleMessage = `Advanced to ${getAgeDefinition(this.playerAgeIndex).label}.`;
-      this.debugLog(`player advanced to ${getAgeDefinition(this.playerAgeIndex).label}`);
-      this.updateBaseVisual('player');
-      this.rotateTurretToIdle(this.playerBase, FIXED_STEP_MS);
-    } else {
-      this.aiGold -= advanceCost;
-      this.aiAgeIndex += 1;
-      this.aiBase.turretLevel = 0;
-      this.aiBase.weaponCooldownMs = 0;
-      this.updateBaseVisual('ai');
-      this.rotateTurretToIdle(this.aiBase, FIXED_STEP_MS);
-      this.debugLog(`AI advanced to ${getAgeDefinition(this.aiAgeIndex).label}`);
-    }
-
-    this.refreshIncomeRates();
-    return true;
-  }
-
-  private tryUpgradeTurret(side: Side): boolean {
-    const base = this.getHomeBase(side);
-    const ageIndex = side === 'player' ? this.playerAgeIndex : this.aiAgeIndex;
-    const upgradeCost = getTurretUpgradeCost(ageIndex, base.turretLevel);
-
-    if (upgradeCost === null) {
-      return false;
-    }
-
-    if (side === 'player') {
-      if (this.playerGold < upgradeCost) {
-        return false;
-      }
-      this.playerGold -= upgradeCost;
-    } else {
-      if (this.aiGold < upgradeCost) {
-        return false;
-      }
-      this.aiGold -= upgradeCost;
-    }
-
-    base.turretLevel += 1;
-    base.weaponCooldownMs = 0;
-    this.updateBaseVisual(side);
-
-    if (side === 'player') {
-      const turretLevel = getTurretLevelDefinition(ageIndex, base.turretLevel);
-      this.battleMessage = `Turret upgraded to ${turretLevel.label}.`;
-      this.debugLog(`player upgraded turret to ${turretLevel.label}`);
-      this.syncHudSnapshot(true);
-    } else {
-      const turretLevel = getTurretLevelDefinition(ageIndex, base.turretLevel);
-      this.debugLog(`AI upgraded turret to ${turretLevel.label}`);
-    }
-
-    return true;
-  }
-
-  private damageUnit(
-    unit: UnitEntity,
-    damage: number,
-    attackerSide: Side,
-    _sourceUnitId: UnitId | 'base',
-    modifiers?: { debuffDurationMs?: number; debuffAttackSpeedMultiplier?: number },
-  ): void {
-    if (!unit.alive) {
-      return;
-    }
-
-    const killed = this.combatSystem.applyDamageToUnit(unit, damage);
-
-    if (modifiers?.debuffDurationMs) {
-      unit.debuffedUntilMs = Math.max(unit.debuffedUntilMs, this.elapsedMs + modifiers.debuffDurationMs);
-      unit.debuffAttackSpeedMultiplier = Math.min(
-        unit.debuffAttackSpeedMultiplier,
-        modifiers.debuffAttackSpeedMultiplier ?? 0.75,
+    const state = this.bridge.getState();
+    const challenge = CHALLENGES.find((c) => c.id === state.challenge)?.modifiers;
+    this.seed = (Date.now() ^ 0x5bd1e995) >>> 0;
+    this.sim = new MatchSim({ seed: this.seed, difficulty: state.difficulty, startAgeIndex: 0, challenge });
+    const difficulty = GAME_CONFIG.difficulties[state.difficulty];
+    this.aiControllers = {
+      ai: new AiController(this.sim, 'ai', difficulty, {}, this.seed + 11, DEBUG ? (m) => this.debugLog(`AI ${m}`) : undefined),
+    };
+    if (DEBUG && state.debugAiVsAi) {
+      this.aiControllers.player = new AiController(this.sim, 'player', GAME_CONFIG.difficulties.normal, { aggression: 1.2 }, this.seed + 5, (m) =>
+        this.debugLog(`PLAYER-AI ${m}`),
       );
     }
-
-    if (!killed) {
-      return;
+    this.encountered = new Set();
+    this.usedLastStand = false;
+    this.phase = 'match';
+    this.resetView();
+    // Opening flourish: sweep from the player's fortress across the field.
+    if (!state.settings.reducedMotion) {
+      const camera = this.cameras.main;
+      camera.setZoom(this.quality.resolutionScale * 1.18);
+      camera.centerOn(520, 600);
+      camera.pan(WORLD_WIDTH / 2, WORLD_HEIGHT / 2, 1600, 'Sine.easeInOut');
+      camera.zoomTo(this.quality.resolutionScale, 1600, 'Sine.easeInOut');
     }
-
-    unit.alive = false;
-    if (attackerSide === 'player') {
-      const goldGained = Math.ceil(unit.def.cost * PLAYER_KILL_BOUNTY_MULTIPLIER);
-      this.playerGold += goldGained;
-      this.showGoldGainPopup(unit.x, unit.y - unit.def.size * 0.7, goldGained);
-    }
+    this.audio.playMusic(0);
+    this.audio.ui('battle_start');
+    this.bridge.toast('The battle begins. Hold the line and seize the relic!', 'info');
+    this.pushHud(true);
   }
 
-  private showGoldGainPopup(x: number, y: number, amount: number): void {
-    const popup = this.add
-      .text(x, y, `+${amount}`, {
-        fontFamily: 'Trebuchet MS',
-        fontStyle: 'bold',
-        fontSize: '16px',
-        color: '#fde68a',
-        stroke: '#1f2937',
-        strokeThickness: 3,
-      })
-      .setOrigin(0.5)
-      .setDepth(24);
-
-    this.tweens.add({
-      targets: popup,
-      y: y - 38,
-      alpha: 0,
-      scaleX: 1.08,
-      scaleY: 1.08,
-      ease: 'Cubic.easeOut',
-      duration: 700,
-      onComplete: () => popup.destroy(),
-    });
-  }
-
-  private damageBase(attackerSide: Side, damage: number): void {
-    const defenderBase = this.getEnemyBase(attackerSide);
-    defenderBase.hp = Math.max(0, defenderBase.hp - damage);
-
-    defenderBase.core.setFillStyle(0xef4444, 1);
-    this.time.delayedCall(80, () => {
-      if (!this.matchRunning) {
-        return;
-      }
-      this.updateBaseVisual(defenderBase.side);
+  private beginEndCinematic(winner: Side): void {
+    this.phase = 'cinematic';
+    const loser = otherSide(winner);
+    this.bridge.setCinematic(winner === 'player' ? 'victory' : 'defeat');
+    this.fortresses.collapse(loser, this.sim);
+    this.audio.playStinger(winner === 'player' ? 'victory' : 'defeat');
+    const camera = this.cameras.main;
+    const reduced = this.bridge.getState().settings.reducedMotion;
+    if (!reduced) {
+      camera.pan(this.sim.getBaseX(loser) + (loser === 'player' ? 260 : -260), 620, 1100, 'Cubic.easeOut');
+      camera.zoomTo(this.quality.resolutionScale * 1.28, 1100, 'Cubic.easeOut');
+      this.tweens.timeScale = 0.7;
+    }
+    camera.flash(400, 255, 236, 200, true);
+    this.time.delayedCall(3400, () => {
+      this.tweens.timeScale = 1;
+      this.finishMatch(winner);
     });
   }
 
   private finishMatch(winner: Side): void {
-    this.matchRunning = false;
-    this.paused = false;
-    this.syncHudSnapshot(true);
-    this.bridge.endMatch(winner, this.playerAgeIndex);
-  }
-
-  private rotateTurretTowards(base: BaseState, targetX: number, targetY: number, deltaMs: number): void {
-    const desiredAngle = Phaser.Math.Angle.Between(base.turretPivot.x, base.turretPivot.y, targetX, targetY);
-    const angleDelta = Phaser.Math.Angle.Wrap(desiredAngle - base.turretPivot.rotation);
-    const maxStep = TURRET_TURN_SPEED_RAD_PER_SECOND * (deltaMs / 1000);
-
-    base.turretPivot.setRotation(
-      base.turretPivot.rotation + Phaser.Math.Clamp(angleDelta, -maxStep, maxStep),
-    );
-  }
-
-  private rotateTurretToIdle(base: BaseState, deltaMs: number): void {
-    const direction = base.side === 'player' ? 1 : -1;
-    this.rotateTurretTowards(base, base.turretPivot.x + direction * 220, base.turretPivot.y, deltaMs);
-  }
-
-  private getTurretMuzzlePosition(base: BaseState): { x: number; y: number } {
-    const barrelLength = base.turretBarrel.width * base.turretBarrel.scaleX * 0.85;
-
-    return {
-      x: base.turretPivot.x + Math.cos(base.turretPivot.rotation) * barrelLength,
-      y: base.turretPivot.y + Math.sin(base.turretPivot.rotation) * barrelLength,
-    };
-  }
-
-  private getHomeBase(side: Side): BaseState {
-    return side === 'player' ? this.playerBase : this.aiBase;
-  }
-
-  private getEnemyBase(side: Side): BaseState {
-    return side === 'player' ? this.aiBase : this.playerBase;
-  }
-
-  private getFrontX(side: Side): number {
-    const aliveUnits = this.unitSystem
-      .getAll()
-      .filter((unit) => unit.alive && unit.side === side)
-      .map((unit) => unit.x);
-
-    if (aliveUnits.length === 0) {
-      return this.getHomeBase(side).x;
-    }
-
-    return side === 'player' ? Math.max(...aliveUnits) : Math.min(...aliveUnits);
-  }
-
-  private getLaneAdvantage(side: Side): number {
-    const playerProgress = this.getFrontX('player') - this.playerBase.x;
-    const aiProgress = this.aiBase.x - this.getFrontX('ai');
-
-    return side === 'player' ? playerProgress - aiProgress : aiProgress - playerProgress;
-  }
-
-  private getForceComposition(side: Side): {
-    total: number;
-    frontline: number;
-    ranged: number;
-    tank: number;
-    support: number;
-  } {
-    const summary = {
-      total: 0,
-      frontline: 0,
-      ranged: 0,
-      tank: 0,
-      support: 0,
-    };
-
-    for (const unit of this.unitSystem.getAll()) {
-      if (!unit.alive || unit.side !== side) {
-        continue;
-      }
-
-      summary.total += 1;
-      if (unit.def.tags.includes('ranged')) {
-        summary.ranged += 1;
-      }
-      if (
-        unit.def.tags.includes('melee') ||
-        unit.def.tags.includes('tank') ||
-        unit.def.tags.includes('defensive')
-      ) {
-        summary.frontline += 1;
-      }
-      if (unit.def.tags.includes('tank') || unit.def.tags.includes('defensive')) {
-        summary.tank += 1;
-      }
-      if (unit.def.tags.includes('support')) {
-        summary.support += 1;
-      }
-    }
-
-    return summary;
-  }
-
-  private getTurretDps(side: Side, turretLevel: number): number {
-    const ageIndex = side === 'player' ? this.playerAgeIndex : this.aiAgeIndex;
-    const clampedLevel = Math.max(0, Math.min(turretLevel, getTurretMaxLevel(ageIndex)));
-    const weapon = getTurretLevelDefinition(ageIndex, clampedLevel).weapon;
-    return weapon.damage * (1000 / Math.max(1, weapon.cooldownMs));
-  }
-
-  private syncHudSnapshot(force = false): void {
-    if (!force && !this.matchRunning) {
-      return;
-    }
-
-    const playerAge = getAgeDefinition(this.playerAgeIndex);
-    const queueCountByUnit = new Map<UnitId, number>();
-    const queueTimingByUnit = new Map<UnitId, { etaMs: number; progress: number }>();
-    let etaCursorMs = Math.max(0, this.playerQueueCooldownMs);
-
-    for (const entry of this.playerSpawnQueue) {
-      queueCountByUnit.set(entry.unitId, (queueCountByUnit.get(entry.unitId) ?? 0) + 1);
-
-      if (!queueTimingByUnit.has(entry.unitId)) {
-        const spawnWindowMs = Math.max(1, entry.spawnRateMs);
-        const progress = Math.max(0, Math.min(1, 1 - etaCursorMs / spawnWindowMs));
-        queueTimingByUnit.set(entry.unitId, {
-          etaMs: Math.max(0, Math.round(etaCursorMs)),
-          progress,
-        });
-      }
-
-      etaCursorMs += entry.spawnRateMs;
-    }
-    const unitButtons: UnitButtonState[] = getUnitsForAge(this.playerAgeIndex).map((unit) => ({
-      unitId: unit.id,
-      name: unit.name,
-      icon: unit.icon,
-      color: unit.color,
-      cost: unit.cost,
-      spawnRateMs: unit.cooldownMs,
-      queuedCount: queueCountByUnit.get(unit.id) ?? 0,
-      spawnEtaMs: queueTimingByUnit.get(unit.id)?.etaMs ?? null,
-      spawnProgress: queueTimingByUnit.get(unit.id)?.progress ?? 0,
-    }));
-
-    this.bridge.applyBattleSnapshot({
-      gold: Math.floor(this.playerGold),
-      aiGold: Math.floor(this.aiGold),
-      playerAgeIndex: this.playerAgeIndex,
-      aiAgeIndex: this.aiAgeIndex,
-      playerBaseHp: this.playerBase.hp,
-      aiBaseHp: this.aiBase.hp,
-      playerBaseMaxHp: this.playerBase.maxHp,
-      aiBaseMaxHp: this.aiBase.maxHp,
-      playerTurretLevel: this.playerBase.turretLevel,
-      playerTurretMaxLevel: getTurretMaxLevel(this.playerAgeIndex),
-      playerTurretUpgradeCost: getTurretUpgradeCost(this.playerAgeIndex, this.playerBase.turretLevel),
-      aiTurretLevel: this.aiBase.turretLevel,
-      aiTurretMaxLevel: getTurretMaxLevel(this.aiAgeIndex),
-      playerQueueCount: this.playerSpawnQueue.length,
-      playerQueueLimit: MAX_SPAWN_QUEUE,
-      playerQueuePreview: this.playerSpawnQueue.map((entry) => entry.unitId),
-      aiQueueCount: this.aiSpawnQueue.length,
-      aiQueueLimit: MAX_SPAWN_QUEUE,
-      canAdvanceAge: playerAge.advanceCost !== null,
-      advanceAgeCost: playerAge.advanceCost,
-      unitButtons,
-      battleMessage: this.battleMessage,
-    });
-  }
-
-  private drawBackdrop(): void {
-    this.add.rectangle(WORLD_WIDTH / 2, WORLD_HEIGHT / 2, WORLD_WIDTH, WORLD_HEIGHT, 0x0b1324, 1);
-    this.add.circle(250, 130, 220, 0xf59e0b, 0.1);
-    this.add.circle(WORLD_WIDTH - 220, 180, 260, 0x3b82f6, 0.1);
-
-    this.add.rectangle(WORLD_WIDTH / 2, LANE_Y + 65, WORLD_WIDTH, 240, 0x1f3b24, 0.4);
-    this.add.rectangle(WORLD_WIDTH / 2, LANE_Y + 126, WORLD_WIDTH, 2, 0x92a3b8, 0.35);
-  }
-
-  private createBase(side: Side): BaseState {
-    const x = side === 'player' ? PLAYER_BASE_X : AI_BASE_X;
-
-    const core = this.add.rectangle(x, LANE_Y + 20, 126, 210, 0x334155, 1);
-    core.setStrokeStyle(2, 0x0f172a, 0.55);
-    core.setDepth(4);
-
-    const tower = this.add.rectangle(x, LANE_Y - 95, 72, 130, 0xf59e0b, 1);
-    tower.setStrokeStyle(2, 0x0f172a, 0.7);
-    tower.setDepth(6);
-
-    const turretMount = this.add.circle(0, 12, 14, 0x94a3b8, 1);
-    turretMount.setStrokeStyle(1, 0x0f172a, 0.6);
-
-    const turretHead = this.add.rectangle(0, 0, 34, 24, 0xcbd5e1, 1);
-    turretHead.setStrokeStyle(1, 0x0f172a, 0.7);
-
-    const turretBarrel = this.add.rectangle(24, 0, 40, 9, 0xe2e8f0, 1).setOrigin(0.15, 0.5);
-    turretBarrel.setStrokeStyle(1, 0x0f172a, 0.6);
-
-    const turretPivot = this.add.container(x, LANE_Y - 158, [turretMount, turretHead, turretBarrel]);
-    turretPivot.setDepth(8);
-    turretPivot.setRotation(side === 'player' ? 0 : Math.PI);
-
-    return {
-      side,
-      x,
-      hp: BASE_BASE_HP,
-      maxHp: BASE_BASE_HP,
-      weaponCooldownMs: 0,
-      turretLevel: 0,
-      tower,
-      core,
-      turretPivot,
-      turretHead,
-      turretBarrel,
-      turretMount,
-    };
-  }
-
-  private updateBaseVisual(side: Side): void {
-    const base = this.getHomeBase(side);
-    const age = getAgeDefinition(side === 'player' ? this.playerAgeIndex : this.aiAgeIndex);
-    const turretLevel = getTurretLevelDefinition(
-      side === 'player' ? this.playerAgeIndex : this.aiAgeIndex,
-      base.turretLevel,
-    );
-
-    const accentTint = Number.parseInt(age.accentColor.replace('#', ''), 16);
-    const alpha = side === 'player' ? 0.9 : 0.8;
-
-    base.tower.setFillStyle(turretLevel.towerColor, alpha);
-    base.tower.setStrokeStyle(2, accentTint, 0.7);
-    base.core.setFillStyle(side === 'player' ? 0x1f2937 : 0x334155, 1);
-
-    base.turretMount.setFillStyle(turretLevel.towerColor, 0.92);
-    base.turretHead.setFillStyle(turretLevel.turretColor, 1);
-    base.turretBarrel.setFillStyle(turretLevel.barrelColor, 1);
-
-    const headScale = 1 + base.turretLevel * 0.06;
-    const barrelScale = 1 + base.turretLevel * 0.08;
-    base.turretHead.setScale(headScale, headScale);
-    base.turretBarrel.setScale(barrelScale, 1);
-  }
-
-  private ensureBgmPlaying(): void {
+    this.phase = 'ended';
+    const player = this.sim.sides.player.stats;
+    const entries = (record: Partial<Record<UnitId, number>>) => Object.entries(record) as Array<[UnitId, number]>;
+    const favourite = entries(player.deployedByUnit).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+    const effective = entries(player.damageByUnit).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+    const echoUsed = ABILITY_IDS.reduce((sum, id) => sum + player.abilitiesUsed[id], 0);
     const state = this.bridge.getState();
-    if (!state.soundOn || !this.cache.audio.exists(BGM_KEY)) {
+    const facts: MatchFacts = {
+      summary: {
+        winner,
+        durationMs: this.sim.timeMs,
+        difficulty: state.difficulty,
+        challenge: state.challenge,
+        unitsDeployed: player.unitsDeployed,
+        enemiesDefeated: player.kills,
+        unitsLost: player.losses,
+        damageDealt: Math.round(player.damageDealt),
+        fortressDamage: Math.round(player.fortressDamageDealt),
+        highestAge: player.highestAge,
+        relicShare: player.relicHeldMs / Math.max(1, this.sim.timeMs),
+        favouriteUnit: favourite,
+        mostEffectiveUnit: effective,
+        echoUsed,
+        abilitiesUsed: { ...player.abilitiesUsed },
+        goldEarned: Math.round(player.goldEarned),
+        doctrines: [...this.sim.sides.player.doctrines],
+      },
+      encountered: [...this.encountered],
+      usedLastStand: this.usedLastStand,
+      fortressHpRatio: this.sim.bases.player.hp / this.sim.bases.player.maxHp,
+    };
+    this.bridge.finishMatch(facts);
+    this.audio.playMusic('menu');
+  }
+
+  // ---------------------------------------------------------------------------
+  // Commands
+  // ---------------------------------------------------------------------------
+
+  private handleCommand(command: GameCommand): void {
+    switch (command.type) {
+      case 'start_match':
+      case 'restart_match':
+        this.startMatch();
+        return;
+      case 'return_to_menu':
+        this.startAttract();
+        return;
+      default:
+        break;
+    }
+    if (this.phase !== 'match' || this.aiControllers.player) {
       return;
     }
-
-    if (!this.bgm) {
-      this.bgm = this.sound.add(BGM_KEY, {
-        loop: true,
-        volume: state.soundVolume,
-      });
-    }
-
-    this.sound.volume = state.soundVolume;
-
-    if (!this.bgm.isPlaying) {
-      this.sound.mute = false;
-      this.bgm.play();
+    const sim = this.sim;
+    switch (command.type) {
+      case 'queue_unit': {
+        const result = sim.queueUnit('player', command.unitId);
+        if (result === 'queued') {
+          this.audio.ui('queue');
+        } else {
+          this.audio.ui('deny');
+          const messages: Record<string, string> = {
+            queue_full: `Production queue is full (${sim.config.meta.maxQueue}).`,
+            insufficient_gold: 'Not enough gold.',
+            unit_locked: 'That unit belongs to another age.',
+          };
+          this.bridge.toast(messages[result] ?? 'Cannot recruit right now.', 'warn');
+        }
+        return;
+      }
+      case 'advance_age': {
+        if (!sim.advanceAge('player')) {
+          this.audio.ui('deny');
+          this.bridge.toast(sim.getAdvanceCost('player') === null ? 'You have reached the final age.' : 'Not enough gold to advance.', 'warn');
+        }
+        return;
+      }
+      case 'upgrade_turret': {
+        if (!sim.upgradeTurret('player')) {
+          this.audio.ui('deny');
+          this.bridge.toast(sim.getTurretUpgradeCost('player') === null ? 'Turret is fully upgraded for this age.' : 'Not enough gold to upgrade.', 'warn');
+        }
+        return;
+      }
+      case 'choose_doctrine':
+        if (sim.chooseDoctrine('player', command.doctrine)) {
+          this.audio.ui('doctrine');
+        }
+        return;
+      case 'cast_ability': {
+        let targetX = command.targetX;
+        if (targetX === undefined && sim.config.echo.abilities[command.ability].requiresTarget) {
+          // Keyboard/touch fallback: fire at the reticle, or at the enemy front line.
+          targetX = this.echo.targetingX ?? sim.getFrontX('ai');
+        }
+        const result = sim.castAbility('player', command.ability, targetX);
+        if (result !== 'ok') {
+          this.audio.ui('deny');
+          const messages: Record<string, string> = {
+            insufficient_echo: 'Not enough Echo Energy.',
+            cooldown: 'That command is still recharging.',
+            lockout: 'Echo commands need a moment to settle.',
+            no_allies: 'You need warriors on the field.',
+            needs_target: 'Choose a target on the battlefield.',
+          };
+          this.bridge.toast(messages[result] ?? 'Cannot use that now.', 'warn');
+        }
+        return;
+      }
+      default:
+        return;
     }
   }
 
-  private syncSoundState(): void {
-    const { soundOn, soundVolume } = this.bridge.getState();
-    this.sound.mute = !soundOn;
+  // ---------------------------------------------------------------------------
+  // Frame loop
+  // ---------------------------------------------------------------------------
 
-    this.sound.volume = soundVolume;
+  public update(_time: number, delta: number): void {
+    for (const command of this.bridge.drainCommands()) {
+      this.handleCommand(command);
+    }
+    this.syncSettings();
 
-    if (soundOn) {
-      this.ensureBgmPlaying();
+    const state = this.bridge.getState();
+    const paused = this.phase === 'match' && state.paused;
+    const frameMs = Math.min(delta, MAX_FRAME_CATCHUP_MS);
+
+    // Never let the simulation run ahead of the artwork it needs.
+    const assetsReady = isAgeLoaded(this, this.sim.sides.player.ageIndex) && isAgeLoaded(this, this.sim.sides.ai.ageIndex);
+    if (!assetsReady) {
+      queueAgeAssets(this, this.sim.sides.player.ageIndex);
+      queueAgeAssets(this, this.sim.sides.ai.ageIndex);
+      if (!this.load.isLoading()) {
+        this.load.start();
+      }
+    }
+
+    const simulate = !paused && assetsReady && (this.phase === 'match' || this.phase === 'attract' || this.phase === 'cinematic');
+    if (simulate && !this.sim.finished) {
+      this.accumulatorMs += frameMs;
+      let steps = 0;
+      while (this.accumulatorMs >= FIXED_STEP_MS && steps < 8) {
+        this.aiControllers.player?.update(FIXED_STEP_MS);
+        this.aiControllers.ai?.update(FIXED_STEP_MS);
+        this.sim.step(FIXED_STEP_MS);
+        this.accumulatorMs -= FIXED_STEP_MS;
+        steps += 1;
+      }
+      if (steps === 8) {
+        this.accumulatorMs = 0;
+      }
+    }
+
+    for (const event of this.sim.drainEvents()) {
+      this.handleSimEvent(event);
+    }
+
+    const alpha = Phaser.Math.Clamp(this.accumulatorMs / FIXED_STEP_MS, 0, 1);
+    const renderDelta = paused ? 0 : frameMs;
+    this.battlefield.sync(this.sim, renderDelta);
+    this.fortresses.sync(this.sim, renderDelta);
+    this.units.sync(this.sim, alpha, renderDelta);
+    this.projectiles.sync(this.sim, alpha, renderDelta);
+    this.echo.sync(this.sim, renderDelta);
+
+    const targeting = this.phase === 'match' && state.targeting !== null && this.pointerX !== null;
+    this.echo.showReticle(targeting ? this.pointerX : null, this.sim, targeting && this.sim.getAbilityStatus('player', state.targeting!).ready);
+
+    if (this.phase === 'attract') {
+      this.attractTimerMs += frameMs;
+      if (this.sim.finished || this.attractTimerMs > ATTRACT_ROUND_MS) {
+        this.startAttract();
+      }
+    }
+
+    if (this.phase === 'match') {
+      this.hudTimerMs += frameMs;
+      if (this.hudTimerMs >= HUD_INTERVAL_MS) {
+        this.hudTimerMs = 0;
+        this.pushHud(false);
+        let engaged = 0;
+        for (const unit of this.sim.units) {
+          if (this.sim.timeMs - unit.lastAttackAtMs < 1500) {
+            engaged += 1;
+          }
+        }
+        this.audio.setIntensity(engaged / 10);
+      }
     }
   }
 
-  private onSceneDestroy(): void {
-    window.removeEventListener(USER_GESTURE_EVENT, this.userGestureListener);
+  private handleSimEvent(event: SimEvent): void {
+    this.units.handleEvent(event, this.sim);
+    this.projectiles.handleEvent(event, this.sim);
+    this.fortresses.handleEvent(event, this.sim);
+    this.echo.handleEvent(event, this.sim);
+    const inMatch = this.phase === 'match';
+    this.audio.onSimEvent(event, this.sim, this.phase === 'attract');
 
-    if (this.bgm) {
-      this.bgm.stop();
-      this.bgm.destroy();
-      this.bgm = undefined;
+    switch (event.type) {
+      case 'unit_spawned':
+        if (inMatch) {
+          this.encountered.add(event.unitId);
+        }
+        break;
+      case 'gold_gain':
+        if (event.side === 'player' && (inMatch || this.phase === 'cinematic')) {
+          this.fx.popup(event.x, event.y, `+${event.amount}`, '#ffd76a', 22);
+        }
+        break;
+      case 'match_finished':
+        if (inMatch) {
+          this.pushHud(true);
+          this.beginEndCinematic(event.winner);
+        }
+        break;
+      default:
+        break;
     }
+    if (!inMatch) {
+      return;
+    }
+    const ageName = (side: Side) => this.sim.config.ages[this.sim.sides[side].ageIndex]!.fullName;
+    switch (event.type) {
+      case 'age_advanced':
+        if (event.side === 'player') {
+          this.bridge.toast(`Your civilisation ascends to the ${ageName('player')}!`, 'good');
+          this.cameras.main.flash(500, 255, 240, 210, true);
+        } else {
+          this.bridge.toast(`The enemy has entered the ${ageName('ai')}.`, 'bad');
+        }
+        break;
+      case 'turret_upgraded':
+        if (event.side === 'player') {
+          this.bridge.toast(`${this.sim.getTurretLevel('player').fullLabel} online.`, 'good');
+        }
+        break;
+      case 'relic_captured':
+        this.bridge.toast(event.side === 'player' ? 'Relic captured: bonus gold and Echo flow to you.' : 'The enemy controls the relic!', event.side === 'player' ? 'good' : 'bad');
+        break;
+      case 'chrono_telegraph':
+        if (event.side === 'ai') {
+          this.bridge.toast(`Enemy ${ECHO_FLAVOUR[AGE_IDS[event.ageIndex]!].chrono_strike} incoming!`, 'bad');
+        }
+        break;
+      case 'ability_cast':
+        if (event.side === 'ai' && event.ability !== 'chrono_strike') {
+          this.bridge.toast(`Enemy used ${ECHO_FLAVOUR[AGE_IDS[event.ageIndex]!][event.ability]}.`, 'echo');
+        }
+        break;
+      case 'last_stand':
+        if (event.side === 'player') {
+          this.usedLastStand = true;
+          this.bridge.toast('Last Stand! The garrison rushes to defend the walls.', 'warn');
+        } else {
+          this.bridge.toast('The enemy garrison mounts a Last Stand.', 'info');
+        }
+        break;
+      case 'fervor':
+        this.bridge.toast(`Siege Fervor ${event.stacks}: fortresses take +${Math.round(event.stacks * this.sim.config.meta.lateGame.fortressDamageBonusPerStack * 100)}% damage.`, 'warn');
+        break;
+      case 'doctrine_offer':
+        if (event.side === 'player') {
+          this.bridge.toast('Choose a doctrine for your new age.', 'echo');
+        }
+        break;
+      case 'doctrine_chosen':
+        if (event.side === 'ai') {
+          this.bridge.toast(`Enemy adopts the ${this.sim.config.doctrines[event.doctrine].name}.`, 'info');
+        }
+        break;
+      default:
+        break;
+    }
+  }
+
+  private pushHud(force: boolean): void {
+    if (!force && this.phase !== 'match') {
+      return;
+    }
+    const sim = this.sim;
+    const player = sim.sides.player;
+    const age = sim.config.ages[player.ageIndex]!;
+    const nextAge = sim.config.ages[player.ageIndex + 1];
+    const queue = player.queue;
+    const roster = sim.getRoster('player');
+    const queueCounts = new Map<UnitId, number>();
+    for (const entry of queue) {
+      queueCounts.set(entry.unitId, (queueCounts.get(entry.unitId) ?? 0) + 1);
+    }
+    const turret = sim.getTurretLevel('player');
+    const levels = age.turret.levels;
+    const abilities = ABILITY_IDS.map((id) => {
+      const def = sim.config.echo.abilities[id];
+      const status = sim.getAbilityStatus('player', id);
+      return {
+        id,
+        name: def.name,
+        flavour: ECHO_FLAVOUR[age.id][id],
+        hotkey: def.hotkey,
+        description: def.description,
+        cost: status.cost,
+        cooldownMs: status.cooldownMs,
+        cooldownTotalMs: def.cooldownMs,
+        lockoutMs: status.lockoutMs,
+        ready: status.ready,
+        affordable: player.echo >= status.cost,
+      };
+    });
+    const hud: BattleHud = {
+      timeMs: sim.timeMs,
+      gold: Math.floor(player.gold),
+      income: sim.getIncomePerSecond('player'),
+      echo: player.echo,
+      echoMax: sim.config.echo.max,
+      player: {
+        ageIndex: player.ageIndex,
+        baseHp: Math.ceil(sim.bases.player.hp),
+        baseMaxHp: Math.round(sim.bases.player.maxHp),
+        turretLevel: player.turretLevel,
+        doctrines: [...player.doctrines],
+        population: sim.getPopulation('player'),
+      },
+      ai: {
+        ageIndex: sim.sides.ai.ageIndex,
+        baseHp: Math.ceil(sim.bases.ai.hp),
+        baseMaxHp: Math.round(sim.bases.ai.maxHp),
+        turretLevel: sim.sides.ai.turretLevel,
+        doctrines: [...sim.sides.ai.doctrines],
+        population: sim.getPopulation('ai'),
+      },
+      populationCap: sim.config.meta.populationCap,
+      turretLabel: turret.fullLabel,
+      nextTurretLabel: levels[player.turretLevel + 1]?.fullLabel ?? null,
+      turretUpgradeCost: sim.getTurretUpgradeCost('player'),
+      advanceCost: sim.getAdvanceCost('player'),
+      nextAgeLabel: nextAge?.fullName ?? null,
+      units: roster.map((unit, index) => ({
+        unitId: unit.id,
+        name: unit.name,
+        role: unit.role,
+        unitClass: unit.unitClass,
+        cost: unit.cost,
+        spawnMs: unit.spawnMs,
+        queuedCount: queueCounts.get(unit.id) ?? 0,
+        affordable: player.gold >= unit.cost,
+        hp: unit.maxHp,
+        dps: Math.round((unit.damage * 1000) / unit.attackIntervalMs),
+        range: unit.attackRange,
+        hotkey: String(index + 1),
+      })),
+      queue: {
+        items: queue.map((entry) => entry.unitId),
+        headProgress: queue.length > 0 ? Phaser.Math.Clamp(1 - player.queueCooldownMs / Math.max(1, player.queueSpawnWindowMs), 0, 1) : 0,
+        headEtaMs: queue.length > 0 ? player.queueCooldownMs : 0,
+        limit: sim.config.meta.maxQueue,
+        blockedByCap: queue.length > 0 && sim.isAtPopulationCap('player'),
+      },
+      abilities: abilities as BattleHud['abilities'],
+      relic: {
+        owner: sim.relic.owner,
+        control: sim.relic.control,
+        contested: sim.relic.contested,
+        playerCount: sim.relic.playerCount,
+        aiCount: sim.relic.aiCount,
+      },
+      fervorStacks: sim.fervorStacks,
+      doctrineOffer: player.pendingDoctrine ? { ageIndex: player.ageIndex } : null,
+      aiVsAi: Boolean(this.aiControllers.player),
+    };
+    this.bridge.setHud(hud);
   }
 
   private debugLog(message: string): void {
-    if (!DEBUG_ENABLED) {
-      return;
-    }
-
-    const timestampSec = (this.elapsedMs / 1000).toFixed(1);
-    this.bridge.pushDebugLog(`[${timestampSec}s] ${message}`);
+    this.bridge.pushDebugLog(`[${(this.sim.timeMs / 1000).toFixed(1)}s] ${message}`);
   }
 
-  private isAiVsAiMode(): boolean {
-    return DEBUG_ENABLED && this.bridge.getState().debugAiVsAi;
+  public getAbilityTargetHint(ability: AbilityId): boolean {
+    return this.sim.config.echo.abilities[ability].requiresTarget;
   }
 }

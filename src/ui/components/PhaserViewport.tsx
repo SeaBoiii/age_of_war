@@ -8,14 +8,23 @@ export function PhaserViewport() {
   const gameRef = useRef<Phaser.Game | null>(null);
 
   useEffect(() => {
-    if (!containerRef.current || gameRef.current) {
+    const container = containerRef.current;
+    if (!container || gameRef.current) {
       return;
     }
-
-    gameRef.current = createPhaserGame(containerRef.current, gameBridge);
+    const game = createPhaserGame(container, gameBridge);
+    gameRef.current = game;
+    if (import.meta.env.DEV) {
+      (window as unknown as { __aowGame?: Phaser.Game }).__aowGame = game;
+    }
+    // The stage is resized by CSS (aspect-ratio / container queries), which does not always
+    // emit a window resize; observe the parent directly so FIT scaling always tracks it.
+    const observer = new ResizeObserver(() => game.scale.refresh());
+    observer.observe(container);
 
     return () => {
-      gameRef.current?.destroy(true);
+      observer.disconnect();
+      game.destroy(true);
       gameRef.current = null;
     };
   }, []);
