@@ -92,6 +92,7 @@ export function migrateV1(raw: unknown): ProgressState {
   }
   const v1 = raw as { highestAgeUnlocked?: unknown; shards?: unknown; meta?: { incomeLevel?: unknown; baseHpLevel?: unknown } };
   progress.highestAgeReached = Math.floor(num(v1.highestAgeUnlocked, 0, 0, AGE_COUNT - 1));
+  // v1's `selectedStartAge` is deliberately dropped: every battle starts in the Hearth Age.
   // Permanent power upgrades were retired in favour of cosmetics: refund every shard spent on them.
   const refund = (level: number) => {
     let total = 0;

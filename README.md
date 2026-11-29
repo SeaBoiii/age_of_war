@@ -44,7 +44,7 @@ Phone layouts: a compact HUD in landscape, and a full-screen menu with the comma
 
 ## How to play
 
-Destroy the enemy fortress before yours falls. Gold trickles in every second and grows with each age; defeating enemies pays a bounty. Spend it on warriors, turrets or advancing to the next age.
+Destroy the enemy fortress before yours falls. Every battle starts with both sides in the Hearth Age, whatever your progress (only the Underdog challenge starts the enemy one age ahead). Gold trickles in every second and grows with each age; defeating enemies pays a bounty. Spend it on warriors, turrets or advancing to the next age.
 
 | Action | Keyboard | Mouse / touch |
 |---|---|---|
@@ -115,7 +115,7 @@ Resource bonuses are shown in-game. The AI uses exactly the same commands as the
 
 ## Progression and saves
 
-- **Commander level and Echo Shards** from every battle. Rewards are sidegrades and cosmetics, never permanent power.
+- **Commander level and Echo Shards** from every battle. Rewards are sidegrades and cosmetics, never permanent power, and progress never lets you start a battle in a later age.
 - **Unlocks:** banner palettes, battlefield variants (Golden Dawn, Ember Dusk, Moonlit Vigil, Tempest) and challenges (Iron Bastion, Echo Storm, Underdog, Silent Relic).
 - **15 achievements** (including Master Engineer, Iron Rain and Arsenal of Ages for turret play), a **Codex** of warriors (filled as you meet them) and all 15 turrets, and a **Chronicle** with commander stats, fortification stats, an armoury of the turret designs you have built and a recent-battle history.
 - Saves live in `localStorage` (`aow_echoes_progress_v2`, settings in `aow_echoes_settings_v1`). They are versioned and sanitised: a corrupt save falls back to defaults. Saves from the original game (`age_of_war_progress_v1`) are migrated, and its retired power upgrades are refunded as shards.
