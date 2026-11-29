@@ -1,0 +1,63 @@
+[
+ {
+  "waitFor": "window.__aowBridge && window.__aowBridge.getState().loading.ready",
+  "timeout": 30000
+ },
+ {
+  "wait": 4000
+ },
+ {
+  "eval": "window.__aowBridge.dispatch({type:'set_debug_ai_vs_ai',value:true}); window.__aowBridge.dispatch({type:'start_match'}); 'ok'"
+ },
+ {
+  "wait": 15000
+ },
+ {
+  "shot": "age1"
+ },
+ {
+  "eval": "(()=>{const s=window.__aowGame.scene.getScene('battle'); for (const side of ['player','ai']) { s.sim.sides[side].gold=1e7; s.sim.advanceAge(side); s.sim.sides[side].gold=300*Math.pow(2.2,1); } return s.sim.sides.player.ageIndex+'/'+s.sim.sides.ai.ageIndex; })()"
+ },
+ {
+  "wait": 16000
+ },
+ {
+  "shot": "age2"
+ },
+ {
+  "eval": "(()=>{const s=window.__aowGame.scene.getScene('battle'); for (const side of ['player','ai']) { s.sim.sides[side].gold=1e7; s.sim.advanceAge(side); s.sim.sides[side].gold=300*Math.pow(2.2,2); } return s.sim.sides.player.ageIndex+'/'+s.sim.sides.ai.ageIndex; })()"
+ },
+ {
+  "wait": 16000
+ },
+ {
+  "shot": "age3"
+ },
+ {
+  "eval": "(()=>{const s=window.__aowGame.scene.getScene('battle'); for (const side of ['player','ai']) { s.sim.sides[side].gold=1e7; s.sim.advanceAge(side); s.sim.sides[side].gold=300*Math.pow(2.2,3); } return s.sim.sides.player.ageIndex+'/'+s.sim.sides.ai.ageIndex; })()"
+ },
+ {
+  "wait": 16000
+ },
+ {
+  "shot": "age4"
+ },
+ {
+  "eval": "(()=>{const s=window.__aowGame.scene.getScene('battle'); for (const side of ['player','ai']) { s.sim.sides[side].gold=1e7; s.sim.advanceAge(side); s.sim.sides[side].gold=300*Math.pow(2.2,4); } return s.sim.sides.player.ageIndex+'/'+s.sim.sides.ai.ageIndex; })()"
+ },
+ {
+  "wait": 16000
+ },
+ {
+  "shot": "age5"
+ },
+ {
+  "eval": "(()=>{const s=window.__aowGame.scene.getScene('battle'); s.sim.bases.ai.hp=s.sim.bases.ai.maxHp*0.25; s.sim.bases.player.hp=s.sim.bases.player.maxHp*0.5; return 'dmg'})()"
+ },
+ {
+  "wait": 3000
+ },
+ {
+  "shot": "damaged"
+ }
+]

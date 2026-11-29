@@ -26,6 +26,7 @@ interface UnitView {
   hasTeam: boolean;
   lastHitAtMs: number;
   flashUntilMs: number;
+  nextFlashAtMs: number;
   spectral: boolean;
   spectralKind: 'echo' | 'garrison' | null;
   facing: number;
@@ -100,7 +101,7 @@ export class UnitRenderer {
     const aura = scene.add.image(0, 0, 'fx_glow').setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
     const view: UnitView = {
       uid: 0, unitId: 'militia_swordsman', side: 'player', base, team, barBg, barFill, barShield, pip, aura,
-      state: 'idle', anims: {}, anchorX: 0.5, anchorY: 1, hasTeam: false, lastHitAtMs: -9999, flashUntilMs: 0,
+      state: 'idle', anims: {}, anchorX: 0.5, anchorY: 1, hasTeam: false, lastHitAtMs: -9999, flashUntilMs: 0, nextFlashAtMs: 0,
       spectral: false, spectralKind: null, facing: 1, x: 0, y: 0, heightPx: 90, bodyWidth: 40, flying: false, large: false,
       stepTimer: 0, active: false,
     };
@@ -129,6 +130,7 @@ export class UnitRenderer {
     view.state = 'idle';
     view.lastHitAtMs = -9999;
     view.flashUntilMs = 0;
+    view.nextFlashAtMs = 0;
     view.spectral = unit.spectral;
     view.spectralKind = unit.spectralKind;
     view.facing = unit.facing;
@@ -251,9 +253,16 @@ export class UnitRenderer {
           return;
         }
         view.lastHitAtMs = this.clockMs;
-        view.flashUntilMs = this.clockMs + 70;
+        const target = sim.units.find((u) => u.uid === event.uid);
+        const share = target ? (event.amount + event.absorbed) / target.maxHp : 0.1;
+        // Brief white flash only for meaningful hits, and never more than ~3 times a second,
+        // so a busy front line does not read as a row of white silhouettes.
+        if ((share >= 0.08 || event.critical) && this.clockMs >= view.nextFlashAtMs) {
+          view.flashUntilMs = this.clockMs + 55;
+          view.nextFlashAtMs = this.clockMs + 320;
+        }
         const hy = view.y - view.heightPx * (view.flying ? 0.2 : 0.55);
-        const heavy = event.amount + event.absorbed > 120 || event.critical;
+        const heavy = share >= 0.15 || event.critical;
         if (event.absorbed > 0 && event.amount <= 0) {
           this.fx.flash('fx_ring', view.x, hy, { tint: 0xbfe7ff, scaleFrom: 0.35, scaleTo: 0.8, duration: 200 });
         } else {

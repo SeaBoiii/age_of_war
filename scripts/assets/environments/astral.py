@@ -71,7 +71,7 @@ def build_mid():
         x = rng.uniform(-32, 32)
         ek.floating_island(f'mid_isle{k}', (x, rng.uniform(9, 14), rng.uniform(4, 7)), rng.uniform(0.9, 1.6), dark,
                            aow.make_material('isle_moss', '#6a7fd6', rough=0.8, kind='foliage', variation=0.2, bump=0.2), rng=rng)
-    for k in range(5):
+    for k in range(0):
         x = rng.uniform(-30, 30)
         ek.torus(f'halo_ring{k}', 1.4, 0.06, (x, rng.uniform(8, 12), rng.uniform(5, 8)), star, None, rotation=(rng.uniform(40, 80), 0, rng.uniform(0, 90)),
                  major_segments=28, minor_segments=5)

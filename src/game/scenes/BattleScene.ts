@@ -214,6 +214,8 @@ export class BattleScene extends Phaser.Scene {
     this.fortresses.reset(this.sim);
     this.battlefield.reset(this.sim);
     this.cameras.main.resetFX();
+    // The painted battlefield is 2112px wide (96px margin each side); cinematic pans and zooms must stay inside it.
+    this.cameras.main.setBounds(-90, -30, WORLD_WIDTH + 180, WORLD_HEIGHT + 60);
     this.cameras.main.setZoom(this.quality.resolutionScale);
     this.cameras.main.centerOn(WORLD_WIDTH / 2, WORLD_HEIGHT / 2);
     this.tweens.timeScale = 1;

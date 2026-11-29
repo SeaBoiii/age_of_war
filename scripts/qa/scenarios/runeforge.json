@@ -1,0 +1,39 @@
+[
+ {
+  "waitFor": "window.__aowBridge && window.__aowBridge.getState().loading.ready",
+  "timeout": 30000
+ },
+ {
+  "wait": 3000
+ },
+ {
+  "eval": "window.__aowBridge.dispatch({type:'set_debug_ai_vs_ai',value:true}); window.__aowBridge.dispatch({type:'start_match'}); 'ok'"
+ },
+ {
+  "wait": 3000
+ },
+ {
+  "eval": "(()=>{const s=window.__aowGame.scene.getScene('battle'); for (let i=0;i<3;i++) for (const side of ['player','ai']) { s.sim.sides[side].gold=1e7; s.sim.advanceAge(side); } for (const side of ['player','ai']) s.sim.sides[side].gold=900; return s.sim.sides.player.ageIndex+'/'+s.sim.sides.ai.ageIndex; })()"
+ },
+ {
+  "wait": 22000
+ },
+ {
+  "shot": "runeforge"
+ },
+ {
+  "eval": "(()=>{const s=window.__aowGame.scene.getScene('battle'); s.sim.bases.ai.hp=0; return 'kill'})()"
+ },
+ {
+  "wait": 1500
+ },
+ {
+  "shot": "collapse"
+ },
+ {
+  "wait": 3500
+ },
+ {
+  "shot": "results"
+ }
+]
