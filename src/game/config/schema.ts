@@ -206,7 +206,17 @@ export interface RawGameConfigMeta {
   minUnitSpacingPx: number;
   flyingHeightPx: number;
   doctrineAges: number[];
-  lateGame: { startSec: number; stackEverySec: number; fortressDamageBonusPerStack: number; turretDamagePenaltyPerStack: number; maxStacks: number };
+  lateGame: {
+    startSec: number;
+    stackEverySec: number;
+    fortressDamageBonusPerStack: number;
+    turretDamagePenaltyPerStack: number;
+    /** Unit-vs-unit damage bonus per stack, so evenly matched armies cannot hold forever. */
+    unitDamageBonusPerStack?: number;
+    /** Shield, barrier and regeneration penalty per stack (floored at 20%). */
+    sustainPenaltyPerStack?: number;
+    maxStacks: number;
+  };
   lastStand: { hpThreshold: number; cooldownSec: number; defenders: number; lifetimeSec: number };
   fortressDamageByClass: Record<RawUnitClass, number>;
   turretDamageVsClass: Partial<Record<RawUnitClass, number>>;

@@ -244,6 +244,34 @@ describe('victory and determinism', () => {
     expect(events.some((e) => e.type === 'match_finished')).toBe(true);
   });
 
+  it('late-game Siege Fervor erodes shields and sharpens blades so healer walls break', () => {
+    const sim = newSim();
+    const late = GAME_CONFIG.meta.lateGame;
+    expect(sim.fervorSustainMultiplier()).toBe(1);
+    expect(sim.fervorUnitDamageMultiplier()).toBe(1);
+    sim.fervorStacks = 5;
+    expect(sim.fervorSustainMultiplier()).toBeCloseTo(1 - 5 * late.sustainPenaltyPerStack);
+    expect(sim.fervorUnitDamageMultiplier()).toBeCloseTo(1 + 5 * late.unitDamageBonusPerStack);
+    sim.fervorStacks = 1000;
+    expect(sim.fervorSustainMultiplier()).toBe(0.2);
+  });
+
+  it('never stalls: strong AI pairings always finish within 20 minutes', () => {
+    for (let index = 0; index < 12; index += 1) {
+      const seed = 190264 + index * 7919;
+      const sim = new MatchSim({ seed, difficulty: 'veteran', challenge: { id: 'test', playerIncomeMult: GAME_CONFIG.difficulties.nightmare.incomeMultiplier } });
+      const p = new AiController(sim, 'player', GAME_CONFIG.difficulties.nightmare, {}, seed * 7 + 1);
+      const a = new AiController(sim, 'ai', GAME_CONFIG.difficulties.veteran, {}, seed * 13 + 5);
+      while (!sim.finished && sim.timeMs < 1_200_000) {
+        p.update(1000 / 30);
+        a.update(1000 / 30);
+        sim.step(1000 / 30);
+        sim.drainEvents();
+      }
+      expect(sim.finished, `seed ${seed} stalled`).toBe(true);
+    }
+  });
+
   it('replays identically for the same seed and AI', () => {
     const play = () => {
       const sim = new MatchSim({ seed: 99, difficulty: 'normal' });

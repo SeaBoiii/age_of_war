@@ -283,7 +283,7 @@ function printAggregate(label: string, agg: Aggregate): void {
 
 function printTargets(agg: Aggregate): void {
   const checks: Array<[string, boolean, string]> = [
-    ['First clash within 15-25s', agg.firstCombatSec.mean >= 10 && agg.firstCombatSec.mean <= 25, `${agg.firstCombatSec.mean.toFixed(1)}s`],
+    ['First clash 10-25s (AI spawns instantly; brief ~15-25s)', agg.firstCombatSec.mean >= 10 && agg.firstCombatSec.mean <= 25, `${agg.firstCombatSec.mean.toFixed(1)}s`],
     ['Median match 6-12 minutes', agg.durationSec.p50 >= 360 && agg.durationSec.p50 <= 720, `${(agg.durationSec.p50 / 60).toFixed(2)} min`],
     ['Few stalemates (<5% timeouts)', agg.timeoutRate < 0.05, pct(agg.timeoutRate)],
     ['Mirror balance within 40-60%', agg.playerWinRate >= 0.4 && agg.playerWinRate <= 0.6, pct(agg.playerWinRate)],

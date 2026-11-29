@@ -597,6 +597,16 @@ export class MatchSim {
     return Math.max(0.4, 1 - this.fervorStacks * this.config.meta.lateGame.turretDamagePenaltyPerStack);
   }
 
+  /** Siege Fervor sharpens every blade: armies that cannot out-sustain each other must trade. */
+  public fervorUnitDamageMultiplier(): number {
+    return 1 + this.fervorStacks * this.config.meta.lateGame.unitDamageBonusPerStack;
+  }
+
+  /** Siege Fervor erodes shields, barriers and regeneration so a healer wall cannot hold forever. */
+  public fervorSustainMultiplier(): number {
+    return Math.max(0.2, 1 - this.fervorStacks * this.config.meta.lateGame.sustainPenaltyPerStack);
+  }
+
   private updateFervor(): void {
     const late = this.config.meta.lateGame;
     if (this.timeMs < late.startMs) {
@@ -882,7 +892,7 @@ export class MatchSim {
     this.updateStatuses(unit);
 
     if (def.abilities.regen && this.timeMs - unit.lastDamagedAtMs >= def.abilities.regen.afterMs && unit.hp < unit.maxHp) {
-      unit.hp = Math.min(unit.maxHp, unit.hp + unit.maxHp * def.abilities.regen.percentPerSec * (deltaMs / 1000));
+      unit.hp = Math.min(unit.maxHp, unit.hp + unit.maxHp * def.abilities.regen.percentPerSec * this.fervorSustainMultiplier() * (deltaMs / 1000));
     }
 
     this.updateUnitAbilities(unit, deltaMs);
@@ -960,7 +970,7 @@ export class MatchSim {
           }
         }
         if (best) {
-          const amount = abilities.barrierPulse.amount * unit.damageMult;
+          const amount = abilities.barrierPulse.amount * unit.damageMult * this.fervorSustainMultiplier();
           best.shield = Math.min(abilities.barrierPulse.maxShield * unit.damageMult, best.shield + amount);
           best.shieldExpiresAtMs = Math.max(best.shieldExpiresAtMs, this.timeMs + 9000);
           this.emit({ type: 'unit_shielded', uid: best.uid, side: best.side, amount, source: 'barrier' });
@@ -1242,6 +1252,7 @@ export class MatchSim {
   }
 
   private grantShield(unit: SimUnit, amount: number, expiresAtMs: number, source: 'barrier' | 'aegis' | 'relic'): void {
+    amount *= this.fervorSustainMultiplier();
     unit.shield = Math.min(unit.maxHp * MAX_SHIELD_RATIO, unit.shield + amount);
     unit.shieldExpiresAtMs = Math.max(unit.shieldExpiresAtMs, expiresAtMs);
     this.emit({ type: 'unit_shielded', uid: unit.uid, side: unit.side, amount, source });
@@ -1275,6 +1286,9 @@ export class MatchSim {
       return;
     }
     let damage = rawDamage * this.counterMultiplier(attacker, target);
+    if (attacker.unitClass !== 'turret' && attacker.unitClass !== 'ability') {
+      damage *= this.fervorUnitDamageMultiplier();
+    }
     if (target.hexUntilMs > this.timeMs) {
       damage *= target.hexDamageTakenMult;
     }

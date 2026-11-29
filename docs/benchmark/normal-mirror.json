@@ -1,0 +1,88 @@
+{
+  "config": "2.0.0",
+  "options": {
+    "matches": 200,
+    "seed": 777,
+    "durationSec": 1200,
+    "stepMs": 33.333333333333336,
+    "startAge": 1,
+    "playerDifficulty": "normal",
+    "aiDifficulty": "normal",
+    "suite": false,
+    "json": false,
+    "outPath": "docs/benchmark/normal-mirror.json",
+    "verbose": false
+  },
+  "report": {
+    "normal_vs_normal": {
+      "matches": 200,
+      "playerWinRate": 0.54,
+      "aiWinRate": 0.46,
+      "drawRate": 0,
+      "timeoutRate": 0,
+      "durationSec": {
+        "mean": 443.5179999999354,
+        "p10": 333.8999999999888,
+        "p50": 447.0333333332562,
+        "p90": 535.8333333332248
+      },
+      "firstCombatSec": {
+        "mean": 13.917666666666728,
+        "p90": 14.233333333333414
+      },
+      "finalAge": {
+        "player": 2.545,
+        "ai": 2.36
+      },
+      "meanAgeReachedSec": [
+        {
+          "age": 2,
+          "player": 211.88672839507035,
+          "ai": 221.31123188406787,
+          "reachedRate": 0.5
+        },
+        {
+          "age": 3,
+          "player": 305.19809523809437,
+          "ai": 314.0022222222181,
+          "reachedRate": 0.4875
+        },
+        {
+          "age": 4,
+          "player": 383.2724637680758,
+          "ai": 391.5855721392591,
+          "reachedRate": 0.34
+        },
+        {
+          "age": 5,
+          "player": 463.50370370362714,
+          "ai": 451.84927536223967,
+          "reachedRate": 0.125
+        }
+      ],
+      "kills": {
+        "player": 119.245,
+        "ai": 113.12
+      },
+      "deployed": {
+        "player": 117.19,
+        "ai": 122
+      },
+      "abilitiesPerMatch": {
+        "player": 19.215,
+        "ai": 18.23
+      },
+      "relicShare": {
+        "player": 0.3898189985483932,
+        "ai": 0.3322439290975129
+      },
+      "peakUnits": {
+        "mean": 24.025,
+        "max": 30
+      },
+      "leadChanges": 1.09,
+      "lastStandsPerMatch": 1.26
+    }
+  },
+  "elapsedSec": 11.189
+}

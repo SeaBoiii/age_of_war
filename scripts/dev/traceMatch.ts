@@ -1,14 +1,27 @@
-/** Trace a single AI-vs-AI match: npx tsx scripts/dev/traceMatch.ts <seed> [everySec] */
+/**
+ * Trace a single AI-vs-AI match exactly as the benchmark plays it:
+ *   npx tsx scripts/dev/traceMatch.ts <seed> [everySec] [playerDifficulty] [aiDifficulty]
+ */
 import { GAME_CONFIG } from '../../src/game/config/resolveConfig';
 import { MatchSim } from '../../src/game/sim/MatchSim';
 import { AiController } from '../../src/game/sim/ai/AiController';
+import { DIFFICULTY_IDS, type DifficultyId } from '../../src/game/types';
 
 const seed = Number(process.argv[2] ?? 1);
 const every = Number(process.argv[3] ?? 30) * 1000;
-const sim = new MatchSim({ seed, difficulty: 'normal', challenge: { id: 'trace', playerIncomeMult: 1 } });
-const p = new AiController(sim, 'player', GAME_CONFIG.difficulties.normal, {}, seed * 7 + 1, (m) => logs.push(`P ${m}`));
-const a = new AiController(sim, 'ai', GAME_CONFIG.difficulties.normal, {}, seed * 13 + 5, (m) => logs.push(`A ${m}`));
+const readDifficulty = (value: string | undefined): DifficultyId =>
+  value && (DIFFICULTY_IDS as string[]).includes(value) ? (value as DifficultyId) : 'normal';
+const playerDifficulty = readDifficulty(process.argv[4]);
+const aiDifficulty = readDifficulty(process.argv[5]);
+
 const logs: string[] = [];
+const sim = new MatchSim({
+  seed,
+  difficulty: aiDifficulty,
+  challenge: { id: 'trace', playerIncomeMult: GAME_CONFIG.difficulties[playerDifficulty].incomeMultiplier },
+});
+const p = new AiController(sim, 'player', GAME_CONFIG.difficulties[playerDifficulty], {}, seed * 7 + 1, (m) => logs.push(`P ${m}`));
+const a = new AiController(sim, 'ai', GAME_CONFIG.difficulties[aiDifficulty], {}, seed * 13 + 5, (m) => logs.push(`A ${m}`));
 let next = every;
 while (!sim.finished && sim.timeMs < 1200000) {
   p.update(1000 / 30);

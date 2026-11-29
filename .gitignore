@@ -26,3 +26,5 @@ dist-ssr
 # Asset pipeline scratch output (intermediate renders)
 assets-build/
 *.blend1
+__pycache__/
+*.pyc

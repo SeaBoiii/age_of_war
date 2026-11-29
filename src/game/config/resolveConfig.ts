@@ -402,6 +402,8 @@ export function resolveGameConfig(raw: RawGameConfig): ResolvedGameConfig {
         stackEveryMs: meta.lateGame.stackEverySec * 1000,
         fortressDamageBonusPerStack: meta.lateGame.fortressDamageBonusPerStack,
         turretDamagePenaltyPerStack: meta.lateGame.turretDamagePenaltyPerStack ?? 0,
+        unitDamageBonusPerStack: meta.lateGame.unitDamageBonusPerStack ?? 0,
+        sustainPenaltyPerStack: meta.lateGame.sustainPenaltyPerStack ?? 0,
         maxStacks: meta.lateGame.maxStacks,
       },
       lastStand: {

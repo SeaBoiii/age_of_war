@@ -12,6 +12,7 @@
  *   { "click": [x, y] }                       mouse click at CSS pixel coordinates
  *   { "shot": "name" }                        save a PNG screenshot
  *   { "viewport": [w, h, dpr?, mobile?] }     resize the emulated viewport
+ *   { "throttle": 4 }                         slow the CPU N times (phone-class perf checks)
  */
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
@@ -167,6 +168,8 @@ async function main() {
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+    } else if (step.throttle) {
+      await send('Emulation.setCPUThrottlingRate', { rate: Number(step.throttle) });
     } else if (step.viewport) {
       const [w, h, dpr = 1, mobile = false] = step.viewport;
       await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile });

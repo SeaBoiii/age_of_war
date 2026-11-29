@@ -1,0 +1,295 @@
+{
+  "config": "2.0.0",
+  "options": {
+    "matches": 120,
+    "seed": 777,
+    "durationSec": 1200,
+    "stepMs": 33.333333333333336,
+    "startAge": 1,
+    "playerDifficulty": "normal",
+    "aiDifficulty": "normal",
+    "suite": true,
+    "json": false,
+    "outPath": "docs/benchmark/difficulty-ladder.json",
+    "verbose": false
+  },
+  "report": {
+    "normal_vs_normal": {
+      "matches": 120,
+      "playerWinRate": 0.525,
+      "aiWinRate": 0.475,
+      "drawRate": 0,
+      "timeoutRate": 0,
+      "durationSec": {
+        "mean": 448.9272222221563,
+        "p10": 340.59999999998485,
+        "p50": 447.0333333332562,
+        "p90": 537.7999999998937
+      },
+      "firstCombatSec": {
+        "mean": 13.920555555555627,
+        "p90": 14.233333333333414
+      },
+      "finalAge": {
+        "player": 2.5166666666666666,
+        "ai": 2.408333333333333
+      },
+      "meanAgeReachedSec": [
+        {
+          "age": 2,
+          "player": 213.27037037037866,
+          "ai": 222.6824561403618,
+          "reachedRate": 0.5
+        },
+        {
+          "age": 3,
+          "player": 306.44590163934396,
+          "ai": 317.013939393935,
+          "reachedRate": 0.48333333333333334
+        },
+        {
+          "age": 4,
+          "player": 391.19430894304503,
+          "ai": 390.8790697673976,
+          "reachedRate": 0.35
+        },
+        {
+          "age": 5,
+          "player": 471.71568627442963,
+          "ai": 449.7380952380176,
+          "reachedRate": 0.12916666666666668
+        }
+      ],
+      "kills": {
+        "player": 119.475,
+        "ai": 115.71666666666667
+      },
+      "deployed": {
+        "player": 119.49166666666666,
+        "ai": 122.53333333333333
+      },
+      "abilitiesPerMatch": {
+        "player": 19.225,
+        "ai": 18.641666666666666
+      },
+      "relicShare": {
+        "player": 0.38041379011583404,
+        "ai": 0.3446055071066399
+      },
+      "peakUnits": {
+        "mean": 24.008333333333333,
+        "max": 30
+      },
+      "leadChanges": 1.075,
+      "lastStandsPerMatch": 1.2833333333333334
+    },
+    "normal_vs_casual": {
+      "matches": 120,
+      "playerWinRate": 0.575,
+      "aiWinRate": 0.425,
+      "drawRate": 0,
+      "timeoutRate": 0,
+      "durationSec": {
+        "mean": 385.6230555555251,
+        "p10": 251.7333333333608,
+        "p50": 373.83333333329887,
+        "p90": 529.0999999998836
+      },
+      "firstCombatSec": {
+        "mean": 13.96166666666674,
+        "p90": 14.466666666666752
+      },
+      "finalAge": {
+        "player": 2.2,
+        "ai": 1.9916666666666667
+      },
+      "meanAgeReachedSec": [
+        {
+          "age": 2,
+          "player": 161.7198067632883,
+          "ai": 250.96993464053318,
+          "reachedRate": 0.5
+        },
+        {
+          "age": 3,
+          "player": 262.9467836257412,
+          "ai": 359.0625850339897,
+          "reachedRate": 0.44166666666666665
+        },
+        {
+          "age": 4,
+          "player": 317.7844444444424,
+          "ai": 434.72407407400414,
+          "reachedRate": 0.1375
+        },
+        {
+          "age": 5,
+          "player": 400.15555555550577,
+          "ai": 498.9999999998927,
+          "reachedRate": 0.016666666666666666
+        }
+      ],
+      "kills": {
+        "player": 84.75833333333334,
+        "ai": 101.55
+      },
+      "deployed": {
+        "player": 105.45,
+        "ai": 87.03333333333333
+      },
+      "abilitiesPerMatch": {
+        "player": 13.933333333333334,
+        "ai": 13.3
+      },
+      "relicShare": {
+        "player": 0.4659615134364436,
+        "ai": 0.32701074840115285
+      },
+      "peakUnits": {
+        "mean": 21.091666666666665,
+        "max": 29
+      },
+      "leadChanges": 0.7166666666666667,
+      "lastStandsPerMatch": 1.3
+    },
+    "veteran_vs_normal": {
+      "matches": 120,
+      "playerWinRate": 0.7083333333333334,
+      "aiWinRate": 0.2916666666666667,
+      "drawRate": 0,
+      "timeoutRate": 0,
+      "durationSec": {
+        "mean": 411.78416666662525,
+        "p10": 277.6000000000215,
+        "p50": 395.8999999999527,
+        "p90": 552.8666666665779
+      },
+      "firstCombatSec": {
+        "mean": 13.89750000000007,
+        "p90": 14.166666666666746
+      },
+      "finalAge": {
+        "player": 2.9583333333333335,
+        "ai": 1.8416666666666666
+      },
+      "meanAgeReachedSec": [
+        {
+          "age": 2,
+          "player": 197.07921568627842,
+          "ai": 240.557142857151,
+          "reachedRate": 0.5
+        },
+        {
+          "age": 3,
+          "player": 271.95764705883164,
+          "ai": 328.89901960783254,
+          "reachedRate": 0.49583333333333335
+        },
+        {
+          "age": 4,
+          "player": 355.0977272727038,
+          "ai": 414.5060606060147,
+          "reachedRate": 0.275
+        },
+        {
+          "age": 5,
+          "player": 438.45873015866147,
+          "ai": 434.7166666666,
+          "reachedRate": 0.12916666666666668
+        }
+      ],
+      "kills": {
+        "player": 125.69166666666666,
+        "ai": 103.6
+      },
+      "deployed": {
+        "player": 110.31666666666666,
+        "ai": 125.05
+      },
+      "abilitiesPerMatch": {
+        "player": 20.45,
+        "ai": 16.683333333333334
+      },
+      "relicShare": {
+        "player": 0.4951820463162725,
+        "ai": 0.18863208561005979
+      },
+      "peakUnits": {
+        "mean": 24.308333333333334,
+        "max": 30
+      },
+      "leadChanges": 1.1166666666666667,
+      "lastStandsPerMatch": 1.125
+    },
+    "nightmare_vs_veteran": {
+      "matches": 120,
+      "playerWinRate": 0.6333333333333333,
+      "aiWinRate": 0.36666666666666664,
+      "drawRate": 0,
+      "timeoutRate": 0,
+      "durationSec": {
+        "mean": 398.61638888885074,
+        "p10": 273.1666666666908,
+        "p50": 393.7666666666206,
+        "p90": 529.7999999998844
+      },
+      "firstCombatSec": {
+        "mean": 13.979444444444507,
+        "p90": 14.066666666666745
+      },
+      "finalAge": {
+        "player": 2.9166666666666665,
+        "ai": 2.0416666666666665
+      },
+      "meanAgeReachedSec": [
+        {
+          "age": 2,
+          "player": 206.41341991342307,
+          "ai": 240.54710144928183,
+          "reachedRate": 0.5125
+        },
+        {
+          "age": 3,
+          "player": 260.89956140351126,
+          "ai": 302.26439393939296,
+          "reachedRate": 0.5
+        },
+        {
+          "age": 4,
+          "player": 337.1072916666531,
+          "ai": 381.23611111107545,
+          "reachedRate": 0.36666666666666664
+        },
+        {
+          "age": 5,
+          "player": 432.53846153840044,
+          "ai": 445.3090909090287,
+          "reachedRate": 0.1
+        }
+      ],
+      "kills": {
+        "player": 120.54166666666667,
+        "ai": 112.71666666666667
+      },
+      "deployed": {
+        "player": 115.73333333333333,
+        "ai": 121.475
+      },
+      "abilitiesPerMatch": {
+        "player": 19.433333333333334,
+        "ai": 18.641666666666666
+      },
+      "relicShare": {
+        "player": 0.36837571843073685,
+        "ai": 0.24635471301736656
+      },
+      "peakUnits": {
+        "mean": 26.591666666666665,
+        "max": 30
+      },
+      "leadChanges": 1.8916666666666666,
+      "lastStandsPerMatch": 1.0166666666666666
+    }
+  },
+  "elapsedSec": 24.491
+}

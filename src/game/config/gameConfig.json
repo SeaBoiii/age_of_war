@@ -16,7 +16,7 @@
     "minUnitSpacingPx": 4,
     "flyingHeightPx": 118,
     "doctrineAges": [1, 3],
-    "lateGame": { "startSec": 420, "stackEverySec": 60, "fortressDamageBonusPerStack": 0.22, "turretDamagePenaltyPerStack": 0.06, "maxStacks": 10 },
+    "lateGame": { "startSec": 420, "stackEverySec": 60, "fortressDamageBonusPerStack": 0.22, "turretDamagePenaltyPerStack": 0.06, "unitDamageBonusPerStack": 0.06, "sustainPenaltyPerStack": 0.08, "maxStacks": 10 },
     "lastStand": { "hpThreshold": 0.35, "cooldownSec": 60, "defenders": 2, "lifetimeSec": 30 },
     "fortressDamageByClass": {
       "light": 0.9,
@@ -174,13 +174,13 @@
     {
       "id": "veteran",
       "displayName": "Veteran",
-      "description": "Sharp counters, disciplined age timing and well-timed commands. No resource bonus.",
+      "description": "Sharp counters, disciplined age timing and well-timed commands, plus a documented +6% income bonus.",
       "decisionIntervalMs": 850,
       "mistakeChance": 0.04,
       "counterAwareness": 0.9,
       "abilityUseChance": 0.9,
       "abilityReactionMs": 650,
-      "incomeMultiplier": 1.0,
+      "incomeMultiplier": 1.06,
       "bankingDiscipline": 0.9,
       "relicAwareness": 0.9
     },
@@ -188,7 +188,7 @@
       "id": "nightmare",
       "displayName": "Nightmare",
       "description": "Near-optimal decisions and instant reactions, plus a documented +12% income bonus.",
-      "decisionIntervalMs": 600,
+      "decisionIntervalMs": 850,
       "mistakeChance": 0,
       "counterAwareness": 1.0,
       "abilityUseChance": 1.0,

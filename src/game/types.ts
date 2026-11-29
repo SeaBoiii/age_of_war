@@ -251,7 +251,15 @@ export interface GameMeta {
   minUnitSpacingPx: number;
   flyingHeightPx: number;
   doctrineAges: number[];
-  lateGame: { startMs: number; stackEveryMs: number; fortressDamageBonusPerStack: number; turretDamagePenaltyPerStack: number; maxStacks: number };
+  lateGame: {
+    startMs: number;
+    stackEveryMs: number;
+    fortressDamageBonusPerStack: number;
+    turretDamagePenaltyPerStack: number;
+    unitDamageBonusPerStack: number;
+    sustainPenaltyPerStack: number;
+    maxStacks: number;
+  };
   lastStand: { hpThreshold: number; cooldownMs: number; defenders: number; lifetimeMs: number };
   fortressDamageByClass: Record<UnitClass, number>;
   turretDamageVsClass: Record<UnitClass, number>;
