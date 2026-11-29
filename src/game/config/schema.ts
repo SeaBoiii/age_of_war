@@ -201,6 +201,8 @@ export interface RawDifficultyConfig {
   incomeMultiplier: number;
   bankingDiscipline: number;
   relicAwareness: number;
+  /** How eagerly the AI grows its turret wall (1 = one more turret per age on top of two). */
+  fortifyDrive?: number;
 }
 
 export interface RawGameConfigMeta {
@@ -215,6 +217,8 @@ export interface RawGameConfigMeta {
   /** Global multipliers for every turret's damage and reach (balance knobs). */
   turretDamageScale?: number;
   turretRangeScale?: number;
+  /** Multiplier on every turret Mk II/III upgrade price. */
+  turretUpgradeCostScale?: number;
   worldWidth: number;
   laneY: number;
   playerBaseX: number;

@@ -88,6 +88,7 @@ describe('bridge flow', () => {
         winner: 'player', durationMs: 300_000, difficulty: 'normal', challenge: null, unitsDeployed: 30, enemiesDefeated: 40, unitsLost: 12,
         damageDealt: 9000, fortressDamage: 3000, highestAge: 2, relicShare: 0.6, favouriteUnit: 'militia_swordsman', mostEffectiveUnit: 'pike_guard',
         echoUsed: 4, abilitiesUsed: { rally: 1, aegis: 1, ancestral_echo: 1, chrono_strike: 1 }, goldEarned: 5000, doctrines: ['vanguard'],
+        turrets: { built: 4, kills: 31, damage: 4200, maxFielded: 5, bestLevel: 2, types: ['ballista', 'stone_thrower'], final: [] },
       },
       encountered: ['wolf_rider'],
       usedLastStand: false,
@@ -98,7 +99,9 @@ describe('bridge flow', () => {
     expect(state.summary?.rewards.xp).toBeGreaterThan(0);
     expect(state.progress.stats.wins).toBe(1);
     expect(state.progress.codex.discovered).toContain('wolf_rider');
-    expect(state.summary?.rewards.achievements).toEqual(expect.arrayContaining(['first_victory', 'relic_keeper', 'untouched', 'swift_conquest']));
+    expect(state.summary?.rewards.achievements).toEqual(expect.arrayContaining(['first_victory', 'relic_keeper', 'untouched', 'swift_conquest', 'master_engineer', 'iron_rain']));
+    expect(state.progress.stats.turretKills).toBe(31);
+    expect(state.progress.codex.turrets).toEqual(['ballista', 'stone_thrower']);
   });
 });
 

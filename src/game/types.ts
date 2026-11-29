@@ -25,6 +25,11 @@ export const UNIT_IDS = [
   'portal_knight',
   'starcaller',
   'void_reaper',
+  'firepot_thrower',
+  'spellblade',
+  'spirit_shaman',
+  'gyrocopter',
+  'comet_lancer',
 ] as const;
 export type UnitId = (typeof UNIT_IDS)[number];
 
@@ -259,6 +264,7 @@ export interface DifficultyDefinition {
   incomeMultiplier: number;
   bankingDiscipline: number;
   relicAwareness: number;
+  fortifyDrive: number;
 }
 
 export interface GameMeta {

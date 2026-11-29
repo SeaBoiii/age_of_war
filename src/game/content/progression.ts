@@ -58,6 +58,9 @@ export const ACHIEVEMENTS: Record<AchievementId, { name: string; description: st
   swift_conquest: { name: 'Swift Conquest', description: 'Win in under seven minutes.' },
   doctrinaire: { name: 'Doctrinaire', description: 'Adopt all three doctrines across your battles.' },
   challenger: { name: 'Challenger', description: 'Win any challenge mode.' },
+  master_engineer: { name: 'Master Engineer', description: 'Field five turrets on your walls at the same time.' },
+  iron_rain: { name: 'Iron Rain', description: 'Your turrets defeat 30 enemies in a single battle.' },
+  arsenal: { name: 'Arsenal of Ages', description: 'Build eight different turret designs across your battles.' },
 };
 
 export const PALETTE_UNLOCKS: Array<{ id: FactionPaletteId; level: number; shards: number }> = [

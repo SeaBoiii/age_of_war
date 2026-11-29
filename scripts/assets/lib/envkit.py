@@ -237,12 +237,12 @@ def tree_conifer(name, location, height=4.0, mat_leaf=None, mat_trunk=None, pare
     mat_leaf = mat_leaf or aow.preset('leaf')
     mat_trunk = mat_trunk or aow.preset('bark')
     root = empty(name, location=location, parent=parent, rotation=(0, 0, rng.uniform(0, 360)))
-    cylinder(name + '_trunk', height * 0.05, height * 0.35, (0, 0, height * 0.17), mat_trunk, root, segments=8, bevel=0)
+    cylinder(name + '_trunk', height * 0.05, height * 0.35, (0, 0, height * 0.17), mat_trunk, root, segments=14, bevel=0)
     for k in range(tiers):
         t = k / tiers
         r = height * (0.33 - 0.22 * t)
         cylinder(name + f'_tier{k}', r, height * 0.38, (0, 0, height * (0.28 + 0.2 * k)), mat_leaf, root, radius_top=r * 0.15,
-                 segments=10, bevel=0, smooth=False)
+                 segments=18, bevel=0, smooth=False)
     return root
 
 
@@ -251,14 +251,14 @@ def tree_round(name, location, height=4.5, mat_leaf=None, mat_trunk=None, parent
     mat_leaf = mat_leaf or aow.preset('leaf')
     mat_trunk = mat_trunk or aow.preset('bark')
     root = empty(name, location=location, parent=parent)
-    cylinder(name + '_trunk', height * 0.07, height * 0.55, (0, 0, height * 0.27), mat_trunk, root, radius_top=height * 0.045, segments=8, bevel=0)
+    cylinder(name + '_trunk', height * 0.07, height * 0.55, (0, 0, height * 0.27), mat_trunk, root, radius_top=height * 0.045, segments=14, bevel=0)
     crown_z = height * 0.68
     for k in range(blobs):
         a = rng.uniform(0, math.tau)
         rr = rng.uniform(0.0, height * 0.18)
         r = height * rng.uniform(0.17, 0.27)
         sphere(name + f'_crown{k}', r, (math.cos(a) * rr, math.sin(a) * rr, crown_z + rng.uniform(-0.1, 0.25) * height),
-               mat_leaf, root, scale=(1, 1, 0.85), segments=10, rings=7)
+               mat_leaf, root, scale=(1, 1, 0.85), segments=18, rings=11)
     return root
 
 
@@ -269,7 +269,7 @@ def bush(name, location, size=0.8, mat=None, parent=None, rng=None, blobs=4):
     for k in range(blobs):
         r = size * rng.uniform(0.35, 0.55)
         sphere(name + f'_b{k}', r, (rng.uniform(-size * 0.5, size * 0.5), rng.uniform(-0.2, 0.2), r * 0.7), mat, root,
-               scale=(1.1, 1, 0.85), segments=10, rings=7)
+               scale=(1.1, 1, 0.85), segments=18, rings=11)
     return root
 
 
@@ -342,8 +342,8 @@ def cottage(name, location, width=2.4, depth=1.8, height=1.5, wall=None, roof=No
 
 def windmill(name, location, parent=None, with_blades=True):
     root = empty(name, location=location, parent=parent)
-    cylinder(name + '_tower', 1.0, 4.2, (0, 0, 2.1), aow.preset('plaster'), root, radius_top=0.7, segments=12, bevel=0.03)
-    cylinder(name + '_cap', 0.85, 1.1, (0, 0, 4.7), aow.preset('roof_red'), root, radius_top=0.05, segments=12, bevel=0.02, smooth=False)
+    cylinder(name + '_tower', 1.0, 4.2, (0, 0, 2.1), aow.preset('plaster'), root, radius_top=0.7, segments=21, bevel=0.03)
+    cylinder(name + '_cap', 0.85, 1.1, (0, 0, 4.7), aow.preset('roof_red'), root, radius_top=0.05, segments=21, bevel=0.02, smooth=False)
     box(name + '_door', (0.5, 0.1, 0.9), (0, -0.95, 0.45), aow.preset('wood_dark'), root, bevel=0.02)
     if with_blades:
         windmill_blades(name + '_blades', (0, -0.95, 4.1), parent=root)
@@ -352,7 +352,7 @@ def windmill(name, location, parent=None, with_blades=True):
 
 def windmill_blades(name, location, parent=None):
     root = empty(name, location=location, parent=parent)
-    sphere(name + '_hub', 0.22, (0, 0, 0), aow.preset('wood_dark'), root, segments=10, rings=6)
+    sphere(name + '_hub', 0.22, (0, 0, 0), aow.preset('wood_dark'), root, segments=18, rings=10)
     for k in range(4):
         arm = empty(name + f'_arm{k}', parent=root, rotation=(0, k * 90 + 20, 0))
         box(name + f'_spar{k}', (0.1, 0.06, 2.6), (0, 0, 1.3), aow.preset('wood'), arm, bevel=0.01)
@@ -380,7 +380,7 @@ def grass_tuft(name, location, height=0.45, mat=None, parent=None, rng=None, bla
         a = rng.uniform(-35, 35)
         h = height * rng.uniform(0.6, 1.1)
         blade = empty(name + f'_bl{k}', location=(rng.uniform(-0.15, 0.15), rng.uniform(-0.05, 0.05), 0), parent=root, rotation=(rng.uniform(-10, 10), a, 0))
-        cylinder(name + f'_blm{k}', 0.035, h, (0, 0, h / 2), mat, blade, radius_top=0.002, segments=4, bevel=0, smooth=False)
+        cylinder(name + f'_blm{k}', 0.035, h, (0, 0, h / 2), mat, blade, radius_top=0.002, segments=7, bevel=0, smooth=False)
     return root
 
 
@@ -390,9 +390,9 @@ def flower_patch(name, location, colors, parent=None, rng=None, count=5):
     for k in range(count):
         x, y = rng.uniform(-0.3, 0.3), rng.uniform(-0.1, 0.1)
         h = rng.uniform(0.2, 0.38)
-        cylinder(name + f'_stem{k}', 0.012, h, (x, y, h / 2), aow.preset('leaf'), root, segments=4, bevel=0)
+        cylinder(name + f'_stem{k}', 0.012, h, (x, y, h / 2), aow.preset('leaf'), root, segments=7, bevel=0)
         mat = aow.make_material('flower_' + colors[k % len(colors)], colors[k % len(colors)], rough=0.6, variation=0.05, bump=0)
-        sphere(name + f'_head{k}', 0.05, (x, y, h), mat, root, scale=(1, 1, 0.6), segments=8, rings=5)
+        sphere(name + f'_head{k}', 0.05, (x, y, h), mat, root, scale=(1, 1, 0.6), segments=14, rings=8)
     return root
 
 
@@ -405,7 +405,7 @@ def cloud(name, location, size=3.0, parent=None, rng=None, mat=None, puffs=9):
         x = (t - 0.5) * size * 1.6
         r = size * (0.28 + 0.22 * math.sin(math.pi * t)) * rng.uniform(0.8, 1.15)
         sphere(name + f'_p{k}', r, (x, rng.uniform(-0.3, 0.3), r * 0.55 + rng.uniform(0, 0.25) * size * math.sin(math.pi * t)), mat, root,
-               scale=(1.15, 0.8, 0.9), segments=14, rings=9)
+               scale=(1.15, 0.8, 0.9), segments=24, rings=14)
     box(name + '_flat', (size * 1.7, size * 0.5, size * 0.15), (0, 0, size * 0.08), mat, root, bevel=size * 0.07)
     return root
 
@@ -419,7 +419,7 @@ def column(name, location, height, mat, parent=None, broken=False, rng=None, rad
     root = empty(name, location=location, parent=parent, rotation=(rng.uniform(-3, 3), rng.uniform(-3, 3), 0))
     box(name + '_base', (radius * 3, radius * 3, 0.3), (0, 0, 0.15), mat, root, bevel=0.04)
     h = height * (rng.uniform(0.35, 0.7) if broken else 1.0)
-    cylinder(name + '_shaft', radius, h, (0, 0, 0.3 + h / 2), mat, root, segments=12, bevel=0.02)
+    cylinder(name + '_shaft', radius, h, (0, 0, 0.3 + h / 2), mat, root, segments=21, bevel=0.02)
     if not broken:
         box(name + '_cap', (radius * 3, radius * 3, 0.28), (0, 0, 0.3 + h + 0.14), mat, root, bevel=0.04)
     else:
@@ -448,8 +448,8 @@ def arch(name, location, width, height, mat, parent=None, broken=False):
 def mushroom(name, location, size, cap_mat, stem_mat=None, parent=None):
     stem_mat = stem_mat or aow.preset('bone')
     root = empty(name, location=location, parent=parent)
-    cylinder(name + '_stem', size * 0.14, size * 0.7, (0, 0, size * 0.35), stem_mat, root, radius_top=size * 0.1, segments=10, bevel=0)
-    sphere(name + '_cap', size * 0.4, (0, 0, size * 0.7), cap_mat, root, scale=(1, 1, 0.55), segments=14, rings=8)
+    cylinder(name + '_stem', size * 0.14, size * 0.7, (0, 0, size * 0.35), stem_mat, root, radius_top=size * 0.1, segments=18, bevel=0)
+    sphere(name + '_cap', size * 0.4, (0, 0, size * 0.7), cap_mat, root, scale=(1, 1, 0.55), segments=24, rings=13)
     return root
 
 
@@ -459,7 +459,7 @@ def crystal_cluster(name, location, size, mat, parent=None, rng=None, count=6):
     for k in range(count):
         h = size * rng.uniform(0.5, 1.2)
         cylinder(name + f'_c{k}', size * rng.uniform(0.12, 0.2), h, (rng.uniform(-0.2, 0.2) * size, rng.uniform(-0.2, 0.2) * size, h * 0.45), mat, root,
-                 rotation=(rng.uniform(-25, 25), rng.uniform(-25, 25), rng.uniform(0, 60)), radius_top=0.005, segments=6, bevel=0, smooth=False)
+                 rotation=(rng.uniform(-25, 25), rng.uniform(-25, 25), rng.uniform(0, 60)), radius_top=0.005, segments=10, bevel=0, smooth=False)
     return root
 
 
@@ -467,7 +467,7 @@ def mountain(name, location, radius, height, mat, parent=None, seed=0.0, snow=No
     root = empty(name, location=location, parent=parent)
     mesh = bpy.data.meshes.new(name)
     bm = bmesh.new()
-    bmesh.ops.create_cone(bm, cap_ends=False, segments=28, radius1=radius, radius2=radius * 0.06, depth=height)
+    bmesh.ops.create_cone(bm, cap_ends=False, segments=48, radius1=radius, radius2=radius * 0.06, depth=height)
     for v in bm.verts:
         n = noise.noise(Vector((v.co.x * 0.35 + seed, v.co.y * 0.35, v.co.z * 0.35)))
         v.co.x *= 1 + 0.2 * n
@@ -484,16 +484,16 @@ def mountain(name, location, radius, height, mat, parent=None, seed=0.0, snow=No
     obj.parent = root
     bpy.context.scene.collection.objects.link(obj)
     if snow is not None:
-        cylinder(name + '_cap', radius * 0.28, height * 0.22, (0, 0, height * 0.86), snow, root, radius_top=radius * 0.05, segments=20, bevel=0,
+        cylinder(name + '_cap', radius * 0.28, height * 0.22, (0, 0, height * 0.86), snow, root, radius_top=radius * 0.05, segments=35, bevel=0,
                  smooth=False)
     if lava is not None:
-        cylinder(name + '_crater', radius * 0.12, height * 0.06, (0, 0, height * 0.96), lava, root, segments=16, bevel=0)
+        cylinder(name + '_crater', radius * 0.12, height * 0.06, (0, 0, height * 0.96), lava, root, segments=28, bevel=0)
     return root
 
 
 def chimney(name, location, height, mat, parent=None, band=None):
     root = empty(name, location=location, parent=parent)
-    cylinder(name + '_body', 0.5, height, (0, 0, height / 2), mat, root, radius_top=0.4, segments=12, bevel=0.02)
+    cylinder(name + '_body', 0.5, height, (0, 0, height / 2), mat, root, radius_top=0.4, segments=21, bevel=0.02)
     if band is not None:
         for k in range(3):
             torus(name + f'_band{k}', 0.47 - k * 0.03, 0.05, (0, 0, height * (0.3 + 0.25 * k)), band, root, major_segments=16, minor_segments=5)
@@ -504,8 +504,8 @@ def floating_island(name, location, radius, mat_rock, mat_top, parent=None, rng=
     rng = rng or random.Random(17)
     root = empty(name, location=location, parent=parent)
     lathe(name + '_rock', [(0.0, -radius * 1.2), (radius * 0.5, -radius * 0.8), (radius, -radius * 0.15), (radius * 1.05, 0.0), (0.0, 0.05)],
-          (0, 0, 0), mat_rock, root, segments=14, scale=(1.0, 0.7, 1.0))
-    cylinder(name + '_top', radius * 1.02, radius * 0.12, (0, 0, 0.02), mat_top, root, segments=14, bevel=radius * 0.04, scale=(1.0, 0.7, 1.0))
+          (0, 0, 0), mat_rock, root, segments=24, scale=(1.0, 0.7, 1.0))
+    cylinder(name + '_top', radius * 1.02, radius * 0.12, (0, 0, 0.02), mat_top, root, segments=24, bevel=radius * 0.04, scale=(1.0, 0.7, 1.0))
     return root
 
 
@@ -514,7 +514,7 @@ def torus(name, major, minor, location=(0, 0, 0), material=None, parent=None, ro
     return aow.torus(name, major, minor, location, material, parent, rotation, major_segments, minor_segments, scale)
 
 
-def lathe(name, profile, location, material, parent=None, segments=20, scale=(1, 1, 1)):
+def lathe(name, profile, location, material, parent=None, segments=35, scale=(1, 1, 1)):
     return aow.lathe(name, profile, location, material, parent, segments=segments, scale=scale)
 
 
@@ -522,5 +522,5 @@ def star_field(name, count, x_range, z_range, y, mat, rng=None, size=(0.08, 0.22
     rng = rng or random.Random(19)
     root = empty(name)
     for k in range(count):
-        sphere(name + f'_s{k}', rng.uniform(*size), (rng.uniform(*x_range), y, rng.uniform(*z_range)), mat, root, segments=6, rings=4)
+        sphere(name + f'_s{k}', rng.uniform(*size), (rng.uniform(*x_range), y, rng.uniform(*z_range)), mat, root, segments=10, rings=6)
     return root

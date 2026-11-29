@@ -16,13 +16,13 @@ def build_knight():
     h = hu.build_humanoid('Knight', {'scale': 1.12, 'skirt_len': 0.34, 'torso': (0.42, 0.3, 0.46), 'shoulder_width': 0.26}, mats)
     r = h.dims['head_radius']
     gear.breastplate(h.attach['chest'], h.dims['torso'], plate, trim=aow.preset('gold'))
-    sphere('k_star', 0.05, (0.26, 0, 0.0), aow.preset('star_glow'), h.attach['chest'], scale=(0.4, 1, 1), segments=8, rings=6)
+    sphere('k_star', 0.05, (0.26, 0, 0.0), aow.preset('star_glow'), h.attach['chest'], scale=(0.4, 1, 1), segments=14, rings=10)
     for side in ('L', 'R'):
         gear.pauldron(h.attach['shoulder_' + side], 0.14, plate, 'pauldron_' + side, trim=aow.preset('gold'))
         box(f'k_greave_{side}', (0.15, 0.15, 0.3), (0.02, 0, -0.16), plate, h.rig.joints['shin_' + side], bevel=0.03)
     # Great helm with a star crest and glowing visor.
     helm = empty('helm', location=(0, 0, r * 0.95), parent=h.attach['head'])
-    sphere('helm_dome', r * 1.18, (0, 0, r * 0.05), plate, helm, scale=(1.05, 1.0, 1.05), segments=18, rings=12)
+    sphere('helm_dome', r * 1.18, (0, 0, r * 0.05), plate, helm, scale=(1.05, 1.0, 1.05), segments=32, rings=19)
     box('helm_visor', (0.04, r * 1.2, r * 0.14), (r * 1.1, 0, -r * 0.05), aow.preset('star_glow'), helm, bevel=0.006)
     crest = [(-0.02, 0.0), (0.04, 0.32), (-0.18, 0.12)]
     extrude_profile('helm_crest', crest, 0.03, (0, 0, r * 1.0), aow.preset('gold'), helm, bevel=0.006)
@@ -52,18 +52,18 @@ def build_starcaller():
     r = h.dims['head_radius']
     rng = random.Random(5)
     # Long hair, a floating halo of starlight, and constellations stitched into the robe.
-    sphere('long_hair', r * 1.0, (-r * 0.45, 0, r * 0.55), aow.preset('hair_white'), h.attach['head'], scale=(0.8, 0.95, 1.4), segments=14, rings=8)
+    sphere('long_hair', r * 1.0, (-r * 0.45, 0, r * 0.55), aow.preset('hair_white'), h.attach['head'], scale=(0.8, 0.95, 1.4), segments=24, rings=13)
     torus('halo', r * 1.25, r * 0.08, (-r * 0.25, 0, r * 2.1), aow.preset('star_glow'), h.attach['head'], rotation=(0, -15, 0), major_segments=28,
           minor_segments=6)
     for k in range(9):
         sphere(f'robe_star{k}', 0.018, (rng.uniform(-0.15, 0.17), -0.16, rng.uniform(-0.45, 0.05)), aow.preset('star_glow'), h.attach['hips'],
-               segments=6, rings=4)
+               segments=10, rings=6)
     box('stole', (0.06, 0.12, 0.6), (0.18, -0.06, 0.15), team, h.attach['spine'], bevel=0.02)
     box('stole2', (0.06, 0.12, 0.6), (0.18, 0.06, 0.15), team, h.attach['spine'], bevel=0.02)
     aow.box('mantle', (0.42, 0.34, 0.14), (-0.02, 0, 0.17), aow.preset('astral_dark'), h.attach['chest'], bevel=0.05, taper=(0.7, 0.8))
     gear.staff(h.attach['hand_R'], length=1.75, shaft_mat=aow.preset('astral_dark'), crystal_mat=aow.preset('star_glow'), head='orb', back=0.55,
                ornament_mat=aow.preset('gold'))
-    sphere('hand_star', 0.06, (0.08, 0, 0), aow.preset('star_glow'), h.attach['hand_L'], segments=8, rings=6)
+    sphere('hand_star', 0.06, (0.08, 0, 0), aow.preset('star_glow'), h.attach['hand_L'], segments=14, rings=10)
     aow.ground_shadow(0.4, 0.22)
     return h
 
@@ -80,11 +80,11 @@ def anims_starcaller():
 
 def scythe(parent, name='scythe'):
     root = empty(name, parent=parent, rotation=(0, -20, 0))
-    cylinder(name + '_pole', 0.03, 1.9, (0.35, 0, 0), aow.preset('void'), root, rotation=(0, 90, 0), segments=10, bevel=0)
+    cylinder(name + '_pole', 0.03, 1.9, (0.35, 0, 0), aow.preset('void'), root, rotation=(0, 90, 0), segments=18, bevel=0)
     blade = [(1.25, 0.04), (1.3, -0.05), (0.95, -0.38), (0.55, -0.55), (0.75, -0.36), (1.0, -0.12)]
     extrude_profile(name + '_blade', blade, 0.03, (0, 0, 0), aow.preset('void_glow'), root, bevel=0.006)
-    cylinder(name + '_collar', 0.05, 0.12, (1.25, 0, 0), aow.preset('astral_dark'), root, rotation=(0, 90, 0), segments=10, bevel=0.005)
-    sphere(name + '_pommel', 0.06, (-0.6, 0, 0), aow.preset('void_glow'), root, segments=8, rings=6)
+    cylinder(name + '_collar', 0.05, 0.12, (1.25, 0, 0), aow.preset('astral_dark'), root, rotation=(0, 90, 0), segments=18, bevel=0.005)
+    sphere(name + '_pommel', 0.06, (-0.6, 0, 0), aow.preset('void_glow'), root, segments=14, rings=10)
     return root
 
 
@@ -96,9 +96,9 @@ def build_reaper():
     h = hu.build_humanoid('Reaper', {'scale': 1.22, 'skirt_len': 0.72, 'torso': (0.38, 0.28, 0.5), 'arm_radius': 0.06}, mats)
     r = h.dims['head_radius']
     gear.hood(h.attach['head'], r * 1.1, cloth=cloak, trim=None)
-    sphere('veil', r * 0.95, (r * 0.3, 0, r * 0.9), aow.preset('void'), h.attach['head'], scale=(0.75, 0.95, 1.05), segments=14, rings=8)
+    sphere('veil', r * 0.95, (r * 0.3, 0, r * 0.9), aow.preset('void'), h.attach['head'], scale=(0.75, 0.95, 1.05), segments=24, rings=13)
     for side in (-1, 1):
-        sphere(f'r_eye{side}', r * 0.13, (r * 0.95, side * r * 0.3, r * 1.0), aow.preset('void_glow'), h.attach['head'], segments=8, rings=6)
+        sphere(f'r_eye{side}', r * 0.13, (r * 0.95, side * r * 0.3, r * 1.0), aow.preset('void_glow'), h.attach['head'], segments=14, rings=10)
     for side in ('L', 'R'):
         gear.pauldron(h.attach['shoulder_' + side], 0.13, aow.preset('astral_dark'), 'pauldron_' + side, trim=aow.preset('void_glow'))
     box('sigil', (0.05, 0.18, 0.2), (0.21, 0, 0.0), team, h.attach['chest'], bevel=0.02)

@@ -181,7 +181,7 @@ function resolveUnit(raw: RawUnitConfig, age: RawAgeConfig, bountyRatio: number,
   };
 }
 
-function resolveTurret(raw: RawTurretConfig, ageId: string, ageIndex: number, line: number, scale = { damage: 1, range: 1 }): TurretDefinition {
+function resolveTurret(raw: RawTurretConfig, ageId: string, ageIndex: number, line: number, scale = { damage: 1, range: 1, upgradeCost: 1 }): TurretDefinition {
   const where = `${ageId}.turrets.${raw.id}`;
   assert(raw.levels.length === 3, `${where} must define exactly 3 levels (Mk I-III)`);
   assert(raw.levels[0]!.cost === null, `${where} Mk I must have cost null`);
@@ -196,7 +196,7 @@ function resolveTurret(raw: RawTurretConfig, ageId: string, ageIndex: number, li
     return {
       label: level.label,
       fullLabel: `${raw.displayName} ${level.label}`,
-      upgradeCost: next ? (next.cost as number) : null,
+      upgradeCost: next ? Math.max(1, Math.round(((next.cost as number) * scale.upgradeCost) / 5) * 5) : null,
       damage: positive(level.damage, `${ageId}.turret.levels[${index}].damage`) * scale.damage,
       attackIntervalMs: rateToIntervalMs(level.attackRate),
       range: Math.round(positive(level.rangePx, `${ageId}.turret.levels[${index}].rangePx`) * scale.range),
@@ -338,7 +338,11 @@ export function resolveGameConfig(raw: RawGameConfig): ResolvedGameConfig {
       unitRoster: roster,
       turrets: (() => {
         assert(Array.isArray(age.turrets) && age.turrets.length >= 3, `${age.id} must offer at least three turret types`);
-        const scale = { damage: Math.max(0.1, raw.meta.turretDamageScale ?? 1), range: Math.max(0.5, raw.meta.turretRangeScale ?? 1) };
+        const scale = {
+          damage: Math.max(0.1, raw.meta.turretDamageScale ?? 1),
+          range: Math.max(0.5, raw.meta.turretRangeScale ?? 1),
+          upgradeCost: Math.max(0.1, raw.meta.turretUpgradeCostScale ?? 1),
+        };
         return age.turrets.map((turret, line) => resolveTurret(turret, age.id, index, line, scale));
       })(),
       turretSlots: resolveSlots(age.id, raw.meta.turretSlots.max),
@@ -426,6 +430,7 @@ export function resolveGameConfig(raw: RawGameConfig): ResolvedGameConfig {
       incomeMultiplier: d.incomeMultiplier,
       bankingDiscipline: d.bankingDiscipline,
       relicAwareness: d.relicAwareness,
+      fortifyDrive: d.fortifyDrive ?? 1,
     };
   }
   for (const id of DIFFICULTY_IDS) {

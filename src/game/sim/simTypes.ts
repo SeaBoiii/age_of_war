@@ -176,6 +176,12 @@ export interface SideStats {
   turretKills: number;
   turretDamage: number;
   slotsUnlocked: number;
+  /** Most turrets standing on the walls at the same time. */
+  maxTurretsFielded: number;
+  /** Distinct turret designs this side built (not counting the free built-in turret). */
+  turretTypesBuilt: string[];
+  /** Highest turret level reached (0 = Mk I). */
+  bestTurretLevel: number;
   lastStands: number;
 }
 

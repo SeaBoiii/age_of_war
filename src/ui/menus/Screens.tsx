@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { GAME_CONFIG } from '../../game/config/resolveConfig';
 import { ACHIEVEMENTS, CHALLENGES, VARIANT_UNLOCKS, isChallengeUnlocked, xpIntoLevel } from '../../game/content/progression';
-import { DIFFICULTY_IDS, type AbilityId, type DifficultyId } from '../../game/types';
+import { DIFFICULTY_IDS, UNIT_IDS, type AbilityId, type DifficultyId } from '../../game/types';
 import { AGE_THEME, FACTION_PALETTES } from '../../game/view/theme';
 import { AudioEngine } from '../../audio/AudioEngine';
 import { gameBridge } from '../../state/gameBridge';
@@ -28,6 +28,7 @@ import {
   TrophyIcon,
 } from '../icons';
 import { portraitUrl } from '../assetUrl';
+import { TurretPortrait } from '../hud/Fortifications';
 import { Corners, OrnateDivider, Ribbon, RingGauge } from '../ornaments';
 import { SettingsPanel } from './Panels';
 import { factionInfo } from '../faction';
@@ -164,7 +165,6 @@ export function MainMenu({ state }: { state: GameUiState }) {
     setSetup((v) => (v === which ? null : which));
   };
   const setupPanel = setup === 'watch' ? <WatchSetup state={state} onBack={() => setSetup(null)} /> : <BattleSetup state={state} onBack={() => setSetup(null)} />;
-  const unitTotal = GAME_CONFIG.ages.reduce((sum, age) => sum + age.unitRoster.length, 0);
   const honours = Object.keys(state.progress.achievements).length;
   const open = (panel: 'howto' | 'codex' | 'progress' | 'settings') => () => {
     tap();
@@ -175,7 +175,7 @@ export function MainMenu({ state }: { state: GameUiState }) {
       <MenuPlaque primary active={setup === 'battle'} icon={<PlayIcon />} label="Play" hint={setup === 'battle' ? 'Choose your opponent' : 'Muster an army and march'} onClick={toggle('battle')} />
       <MenuPlaque active={setup === 'watch'} icon={<EyeIcon />} label="Watch a Battle" hint="Two AI commanders fight it out" onClick={toggle('watch')} />
       <MenuPlaque icon={<BookIcon />} label="How to Play" hint="Lanes, ages, Echo and the relic" onClick={open('howto')} />
-      <MenuPlaque icon={<CodexIcon />} label="Unit Codex" hint={`${state.progress.codex.discovered.length} of ${unitTotal} units chronicled`} onClick={open('codex')} />
+      <MenuPlaque icon={<CodexIcon />} label="Codex" hint={`${state.progress.codex.discovered.length} of ${UNIT_IDS.length} warriors, ${Object.keys(GAME_CONFIG.turrets).length} turrets`} onClick={open('codex')} />
       <MenuPlaque icon={<TrophyIcon />} label="Chronicle" hint={`Level ${level.level} - ${honours} of ${Object.keys(ACHIEVEMENTS).length} honours`} onClick={open('progress')} />
       <MenuPlaque icon={<SettingsIcon />} label="Settings" hint="Audio, graphics and accessibility" onClick={open('settings')} />
     </nav>
@@ -187,7 +187,7 @@ export function MainMenu({ state }: { state: GameUiState }) {
         <aside className="flex min-h-0 flex-col justify-between gap-[1.8cqh] px-[max(16px,3.6cqw)] py-[4cqh]">
           <header className="rise-in">
             <CrestTrack highest={state.progress.highestAgeReached} />
-            <h1 className="title-metal mt-[1.4cqh] whitespace-nowrap leading-[0.95]" style={{ fontSize: 'max(30px, min(7.6cqh, 8.6cqw))' }}>Age of War</h1>
+            <h1 className="title-metal brand-mark mt-[1.4cqh] whitespace-nowrap leading-[0.95]" style={{ fontSize: 'max(30px, min(7.6cqh, 8.6cqw))' }}>Age of War</h1>
             <div className="mt-[1.2cqh] flex flex-wrap items-center gap-x-[1.4cqh] gap-y-1">
               <Ribbon tone="bronze" style={{ fontSize: cq(12, 2.3), letterSpacing: '0.34em' }}>Echoes</Ribbon>
               <span className="italic text-[var(--ink-soft)]" style={{ fontSize: cq(12, 2.1) }}>Chronicles of Ascension</span>
@@ -631,6 +631,26 @@ function PlayResults({ state }: { state: GameUiState }) {
                 <div className="mt-[0.8cqh] text-[var(--ink-soft)]">Doctrines: {summary.doctrines.map((d) => GAME_CONFIG.doctrines[d].name).join(', ')}</div>
               )}
             </div>
+            <div className="frame-inset p-[1.3cqh]">
+              <div className="engraved-label" style={{ fontSize: cq(9, 1.35) }}>
+                Fortifications - {summary.turrets.kills} turret kills, {summary.turrets.damage.toLocaleString()} damage
+              </div>
+              <div className="mt-[0.8cqh] flex flex-wrap items-center gap-[0.8cqh]">
+                {summary.turrets.final.map((t, i) => {
+                  const def = t ? GAME_CONFIG.turrets[t.typeId] : undefined;
+                  return (
+                    <span key={i} className={`result-turret ${def ? '' : 'empty'}`} title={def ? `${def.name} Mk ${['I', 'II', 'III'][t!.level]}` : 'Empty or locked slot'}
+                      style={def ? { ['--age' as string]: AGE_THEME[def.age].css } : undefined}>
+                      {def ? <TurretPortrait turretId={def.id} role={def.role} size="100%" /> : null}
+                      {def && <span className="result-turret-mk">{['I', 'II', 'III'][t!.level]}</span>}
+                    </span>
+                  );
+                })}
+                <span className="text-[var(--ink-soft)]">
+                  {summary.turrets.built} built - up to {summary.turrets.maxFielded} on the walls
+                </span>
+              </div>
+            </div>
           </div>
           <div className="frame-inset grid content-start gap-[1.3cqh] p-[2cqh]">
             <div className="flex items-center justify-between">
@@ -700,7 +720,7 @@ export function LoadingScreen({ state }: { state: GameUiState }) {
     <div className="loading-root absolute inset-0 z-50 flex flex-col items-center justify-center gap-[2.4cqh] px-6 text-center">
       <CrestTrack highest={Math.min(4, Math.floor(ratio * 5))} size="6cqh" />
       <div>
-        <div className="title-metal leading-none" style={{ fontSize: cq(26, 7) }}>Age of War</div>
+        <div className="title-metal brand-mark leading-none" style={{ fontSize: cq(26, 7) }}>Age of War</div>
         <Ribbon tone="bronze" className="mt-[1cqh]" style={{ fontSize: cq(11, 2), letterSpacing: '0.34em' }}>Echoes</Ribbon>
       </div>
       <div className="w-[min(80vw,46cqw)]">

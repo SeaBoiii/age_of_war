@@ -1,5 +1,6 @@
 """
-Build fortress (5 damage stages), turret (Mk I-III mount/head/fire) and relic sprites for each age.
+Build fortress (5 damage stages), turrets (three types per age, Mk I-III mount/head/fire),
+turret platform towers for the extra fortress slots, relic sprites and turret portraits for each age.
 
   blender -b --factory-startup -P scripts/assets/build_structures.py -- --age hearth
   blender -b --factory-startup -P scripts/assets/build_structures.py -- --all
@@ -15,9 +16,63 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+import json  # noqa: E402
+import math  # noqa: E402
+import numpy as np  # noqa: E402
 from lib import aow  # noqa: E402
+from lib import turret_kits as tk  # noqa: E402
 
 AGES = ['hearth', 'arcane', 'beast', 'runeforge', 'astral']
+
+# The three turret types of every age (ids match src/game/config/gameConfig.json). None = the
+# age module's own marksman head (TURRET['head']).
+AGE_TURRETS = {
+    'hearth': [('ballista', None), ('stone_thrower', tk.stone_thrower), ('volley_loft', tk.volley_loft)],
+    'arcane': [('runed_ballista', None), ('ember_font', tk.ember_font), ('frost_spire', tk.frost_spire)],
+    'beast': [('thunder_harpoon', None), ('boulder_sling', tk.boulder_sling), ('thorn_spitter', tk.thorn_spitter)],
+    'runeforge': [('runecannon', None), ('rocket_battery', tk.rocket_battery), ('storm_coil', tk.storm_coil)],
+    'astral': [('starfall_prism', None), ('nova_mortar', tk.nova_mortar), ('void_lance', tk.void_lance)],
+}
+
+MOUNT_DROP_PX = 30  # the mount pedestal reaches this far below the turret pivot
+
+
+def slot_layout(age):
+    path = os.path.join(aow.repo_root(), 'src', 'game', 'config', 'fortressSlots.json')
+    with open(path, encoding='utf-8') as fh:
+        return json.load(fh)[age]
+
+
+def turret_portrait(tmp, mount_item, head_item, out_path, size=160):
+    """Composite the Mk III mount and head renders around their shared pivot into a UI portrait."""
+    mount = aow.load_rgba(mount_item['path'])
+    head = aow.load_rgba(head_item['path'])
+    canvas = np.zeros((400, 400, 4), dtype=np.float32)
+    pivot = (180, 220)
+
+    def paste(arr, anchor):
+        h, w = arr.shape[:2]
+        x0 = int(pivot[0] - anchor[0])
+        y0 = int(pivot[1] - anchor[1])
+        region = canvas[y0:y0 + h, x0:x0 + w]
+        a = arr[:, :, 3:4]
+        region[:, :, :3] = arr[:, :, :3] * a + region[:, :, :3] * (1 - a)
+        region[:, :, 3:4] = a + region[:, :, 3:4] * (1 - a)
+
+    paste(mount, mount_item['anchor'])
+    paste(head, head_item['anchor'])
+    x0, y0, x1, y1 = aow.trim_box(canvas)
+    crop = canvas[y0:y1, x0:x1]
+    h, w = crop.shape[:2]
+    side = max(h, w) + 16
+    square = np.zeros((side, side, 4), dtype=np.float32)
+    oy, ox = (side - h) // 2, (side - w) // 2
+    square[oy:oy + h, ox:ox + w] = crop
+    # Nearest-neighbour-free resize via simple box sampling.
+    idx = (np.arange(size) * side / size).astype(int)
+    small = square[idx][:, idx]
+    small = aow.add_outline(small, radius=1.2)
+    aow.save_rgba(small, out_path, 'WEBP', 90)
 
 
 def setup(width, height, anchor, samples=24, world=(0.55, 0.6, 0.7)):
@@ -57,12 +112,33 @@ def build_age(age):
                                  save_blend=os.path.join(blend_dir, f'{age}_fortress_stage{stage}.blend') if stage in (0, 4) else None))
 
     turret = module.TURRET
+    mounts = []
     for level in range(3):
-        items.append(render_item(tmp, f'mount_{level}', turret['mount_frame'], turret['mount_anchor'], lambda lv=level: turret['mount'](lv)))
-        items.append(render_item(tmp, f'head_{level}', turret['head_frame'], turret['head_anchor'], lambda lv=level: turret['head'](lv, False),
-                                 save_blend=os.path.join(blend_dir, f'{age}_turret_mk{level + 1}.blend')))
-        items.append(render_item(tmp, f'head_{level}_fire', turret['head_frame'], turret['head_anchor'],
-                                 lambda lv=level: turret['head'](lv, True)))
+        mounts.append(render_item(tmp, f'mount_{level}', turret['mount_frame'], turret['mount_anchor'], lambda lv=level: turret['mount'](lv)))
+    items.extend(mounts)
+    portrait_dir = os.path.join(root, 'public', 'assets', 'ui', 'turrets')
+    os.makedirs(portrait_dir, exist_ok=True)
+    for turret_id, head_fn in AGE_TURRETS[age]:
+        head = head_fn or turret['head']
+        heads = []
+        for level in range(3):
+            heads.append(render_item(tmp, f'{turret_id}_head_{level}', turret['head_frame'], turret['head_anchor'], lambda lv=level, fn=head: fn(lv, False),
+                                     save_blend=os.path.join(blend_dir, f'{age}_{turret_id}_mk{level + 1}.blend') if level == 2 else None))
+            items.append(render_item(tmp, f'{turret_id}_head_{level}_fire', turret['head_frame'], turret['head_anchor'],
+                                     lambda lv=level, fn=head: fn(lv, True)))
+        items.extend(heads)
+        turret_portrait(tmp, mounts[2], heads[2], os.path.join(portrait_dir, turret_id + '.webp'))
+
+    # Platform towers for fortress slots 2-5 (slot 1 sits on the fortress itself).
+    cos_e = math.cos(math.radians(aow.CAMERA_ELEVATION_DEG))
+    for slot, pos in enumerate(slot_layout(age)):
+        if slot == 0:
+            continue
+        deck_px = max(40, pos['h'] - MOUNT_DROP_PX)
+        deck_m = deck_px / (aow.PX_PER_M * cos_e)
+        frame = (170, int(deck_px + 90))
+        anchor = (85, int(deck_px + 52))
+        items.append(render_item(tmp, f'platform_{slot}', frame, anchor, lambda d=deck_m, k=slot: tk.platform_tower(age, d, seed=k)))
 
     relic = module.RELIC
     items.append(render_item(tmp, 'relic', relic['frame'], relic['anchor'], relic['build'],

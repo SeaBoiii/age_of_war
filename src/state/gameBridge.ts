@@ -258,6 +258,14 @@ export class GameBridge {
     progress.stats.totalKills += summary.enemiesDefeated;
     progress.stats.totalPlayTimeMs += summary.durationMs;
     progress.stats.longestMatchMs = Math.max(progress.stats.longestMatchMs, summary.durationMs);
+    progress.stats.turretsBuilt += summary.turrets.built;
+    progress.stats.turretKills += summary.turrets.kills;
+    progress.stats.mostTurretsFielded = Math.max(progress.stats.mostTurretsFielded, summary.turrets.maxFielded);
+    for (const id of summary.turrets.types) {
+      if (!progress.codex.turrets.includes(id)) {
+        progress.codex.turrets.push(id);
+      }
+    }
     if (won) {
       progress.stats.fastestWinMs = progress.stats.fastestWinMs === null ? summary.durationMs : Math.min(progress.stats.fastestWinMs, summary.durationMs);
       const rank = (d: string | null) => (d ? DIFFICULTY_IDS.indexOf(d as never) : -1);
@@ -314,6 +322,9 @@ export class GameBridge {
     award('swift_conquest', won && summary.durationMs < 7 * 60 * 1000);
     award('doctrinaire', ['vanguard', 'arcane', 'siege'].every((d) => progress.doctrinesUsed.includes(d as DoctrineId)));
     award('challenger', won && summary.challenge !== null);
+    award('master_engineer', summary.turrets.maxFielded >= 5);
+    award('iron_rain', summary.turrets.kills >= 30);
+    award('arsenal', progress.codex.turrets.length >= 8);
 
     const fullSummary: MatchSummary = {
       ...summary,

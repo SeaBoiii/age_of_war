@@ -74,30 +74,34 @@ def build_humanoid(name='Hero', dims=None, mats=None, turn=TURN_TO_CAMERA_DEG):
     hips = empty('hips', location=(0, 0, d['hip_height']), parent=body)
     rig.add('hips', hips)
     px, py, pz = d['pelvis']
-    box('pelvis', (px, py, pz), (0, 0, 0.02), m['pants'], hips, bevel=0.04)
+    aow.soften(box('pelvis', (px, py, pz), (0, 0, 0.02), m['pants'], hips, bevel=0.04))
 
     # Legs (L = far side +Y, R = near side -Y)
     for side, sy in (('L', 1), ('R', -1)):
         thigh = empty('thigh_' + side, location=(0, sy * d['leg_gap'], -0.02), parent=hips)
         rig.add('thigh_' + side, thigh)
-        cylinder('thigh_mesh_' + side, d['leg_radius'], d['thigh'], (0, 0, -d['thigh'] / 2), m['pants'], thigh,
-                 radius_top=d['leg_radius'] * 1.12, segments=12, bevel=0)
+        aow.limb('thigh_mesh_' + side, d['leg_radius'], d['leg_radius'] * 1.14, d['thigh'], (0, 0, -d['thigh'] / 2), m['pants'], thigh, bulge=0.1)
         shin = empty('shin_' + side, location=(0, 0, -d['thigh']), parent=thigh)
         rig.add('shin_' + side, shin)
-        sphere('knee_' + side, d['leg_radius'] * 0.98, (0, 0, 0), m['pants'], shin, segments=12, rings=8)
-        cylinder('shin_mesh_' + side, d['leg_radius'] * 0.8, d['shin'], (0, 0, -d['shin'] / 2), m['boots'], shin,
-                 radius_top=d['leg_radius'] * 0.95, segments=12, bevel=0)
+        sphere('knee_' + side, d['leg_radius'] * 0.98, (0, 0, 0), m['pants'], shin, segments=21, rings=13)
+        aow.limb('shin_mesh_' + side, d['leg_radius'] * 0.78, d['leg_radius'] * 0.96, d['shin'], (0, 0, -d['shin'] / 2), m['boots'], shin, bulge=0.16)
+        # Folded boot cuff below the knee.
+        aow.torus('bootcuff_' + side, d['leg_radius'] * 0.98, d['leg_radius'] * 0.16, (0, 0, -d['shin'] * 0.28), m['boots'], shin)
         foot = empty('foot_' + side, location=(0, 0, -d['shin']), parent=shin)
         rig.add('foot_' + side, foot)
         bx, by, bz = d['boot']
-        box('boot_' + side, (bx, by, bz), (bx * 0.22, 0, -bz * 0.25), m['boots'], foot, bevel=0.035)
+        aow.soften(box('boot_' + side, (bx, by, bz), (bx * 0.22, 0, -bz * 0.25), m['boots'], foot, bevel=0.035, taper=(0.92, 0.95)))
+        box('sole_' + side, (bx * 1.04, by * 1.02, bz * 0.22), (bx * 0.22, 0, -bz * 0.72), aow.preset('leather_dark'), foot, bevel=0.012)
 
     # Spine / torso
     spine = empty('spine', location=(0, 0, 0.08), parent=hips)
     rig.add('spine', spine)
     tx, ty, tz = d['torso']
     torso_mat = m.get('tunic', m['shirt'])
-    box('torso', (tx, ty, tz), (0, 0, tz / 2), torso_mat, spine, bevel=0.05, taper=d['torso_taper'])
+    aow.soften(box('torso', (tx, ty, tz), (0, 0, tz / 2), torso_mat, spine, bevel=0.05, taper=d['torso_taper']))
+    # Chest volume and a collar so the torso reads as a body rather than a crate.
+    sphere('pecs', tx * 0.36, (tx * 0.16, 0, tz * 0.72), torso_mat, spine, scale=(0.75, 1.45, 0.75))
+    aow.torus('collar', 0.072, 0.022, (0, 0, tz * 1.0), m['shirt'], spine)
     chest = empty('chest', location=(0, 0, tz * 0.55), parent=spine)
     rig.add('chest', chest)
     box('belt', (tx * 1.04, ty * 1.06, 0.075), (0, 0, 0.02), m['belt'], spine, bevel=0.015)
@@ -108,37 +112,50 @@ def build_humanoid(name='Hero', dims=None, mats=None, turn=TURN_TO_CAMERA_DEG):
 
     neck = empty('neck', location=(0, 0, tz * 0.45 + 0.02), parent=chest)
     rig.add('neck', neck)
-    cylinder('neck_mesh', 0.055, d['neck'] + 0.04, (0, 0, 0.02), m['skin'], neck, segments=10, bevel=0)
+    cylinder('neck_mesh', 0.055, d['neck'] + 0.04, (0, 0, 0.02), m['skin'], neck, segments=18, bevel=0)
     head = empty('head', location=(0, 0, d['neck'] + 0.02), parent=neck)
     rig.add('head', head)
     hr = d['head_radius']
-    sphere('skull', hr, (0.0, 0, hr * 0.95), m['skin'], head, scale=(1.0, 0.92, 1.08), segments=20, rings=14)
+    sphere('skull', hr, (0.0, 0, hr * 0.95), m['skin'], head, scale=(1.0, 0.92, 1.08), segments=35, rings=22)
     # Face features: nose, brow, eyes (on +X side, the face).
-    sphere('nose', hr * 0.22, (hr * 0.95, 0, hr * 0.85), m['skin'], head, scale=(1.1, 0.8, 1.0), segments=10, rings=6)
+    sphere('nose', hr * 0.22, (hr * 0.95, 0, hr * 0.85), m['skin'], head, scale=(1.1, 0.8, 1.0), segments=18, rings=10)
+    sphere('chin', hr * 0.42, (hr * 0.62, 0, hr * 0.42), m['skin'], head, scale=(0.9, 1.25, 0.7))
     eye_mat = aow.preset('black')
+    white_mat = aow.preset('eye_white')
+    brow_mat = m.get('hair') or aow.preset('hair_brown')
+    box('mouth', (0.01, hr * 0.42, hr * 0.06), (hr * 0.9, 0, hr * 0.56), aow.preset('leather_dark'), head, bevel=0.004)
     for side, sy in (('L', 1), ('R', -1)):
-        sphere('eye_' + side, hr * 0.1, (hr * 0.82, sy * hr * 0.38, hr * 1.08), eye_mat, head, segments=8, rings=6)
-        sphere('ear_' + side, hr * 0.22, (0.0, sy * hr * 0.9, hr * 0.95), m['skin'], head, scale=(0.6, 0.4, 1.0), segments=8, rings=6)
+        sphere('eyewhite_' + side, hr * 0.14, (hr * 0.8, sy * hr * 0.37, hr * 1.08), white_mat, head, scale=(0.6, 1.0, 0.8))
+        sphere('eye_' + side, hr * 0.085, (hr * 0.88, sy * hr * 0.37, hr * 1.08), eye_mat, head, segments=14, rings=10)
+        box('brow_' + side, (hr * 0.12, hr * 0.32, hr * 0.07), (hr * 0.86, sy * hr * 0.36, hr * 1.3), brow_mat, head,
+            rotation=(sy * -8, -12, 0), bevel=0.006)
+        sphere('ear_' + side, hr * 0.22, (0.0, sy * hr * 0.9, hr * 0.95), m['skin'], head, scale=(0.6, 0.4, 1.0), segments=14, rings=10)
     if m.get('hair') is not None:
-        sphere('hair', hr * 1.04, (-hr * 0.12, 0, hr * 1.12), m['hair'], head, scale=(0.95, 0.95, 0.85), segments=18, rings=10)
+        sphere('hair', hr * 1.04, (-hr * 0.12, 0, hr * 1.12), m['hair'], head, scale=(0.95, 0.95, 0.85), segments=32, rings=16)
 
     # Arms
     for side, sy in (('L', 1), ('R', -1)):
         shoulder = empty('shoulder_' + side, location=(0, sy * d['shoulder_width'], d['shoulder_height'] - tz * 0.55), parent=chest)
         rig.add('shoulder_' + side, shoulder)
-        sphere('deltoid_' + side, d['arm_radius'] * 1.35, (0, 0, -0.02), torso_mat, shoulder, segments=12, rings=8)
+        sphere('deltoid_' + side, d['arm_radius'] * 1.35, (0, 0, -0.02), torso_mat, shoulder, segments=21, rings=13)
         upper = empty('upperarm_' + side, location=(0, 0, 0), parent=shoulder)
         rig.add('upperarm_' + side, upper)
-        cylinder('upperarm_mesh_' + side, d['arm_radius'], d['upper_arm'], (0, 0, -d['upper_arm'] / 2), m['shirt'], upper,
-                 radius_top=d['arm_radius'] * 1.1, segments=10, bevel=0)
+        aow.limb('upperarm_mesh_' + side, d['arm_radius'], d['arm_radius'] * 1.12, d['upper_arm'], (0, 0, -d['upper_arm'] / 2), m['shirt'], upper, bulge=0.14)
         fore = empty('forearm_' + side, location=(0, 0, -d['upper_arm']), parent=upper)
         rig.add('forearm_' + side, fore)
-        sphere('elbow_' + side, d['arm_radius'] * 0.95, (0, 0, 0), m['shirt'], fore, segments=10, rings=6)
-        cylinder('forearm_mesh_' + side, d['arm_radius'] * 0.85, d['forearm'], (0, 0, -d['forearm'] / 2),
-                 m.get('gloves', m['skin']), fore, radius_top=d['arm_radius'] * 0.95, segments=10, bevel=0)
+        sphere('elbow_' + side, d['arm_radius'] * 0.95, (0, 0, 0), m['shirt'], fore, segments=18, rings=10)
+        aow.limb('forearm_mesh_' + side, d['arm_radius'] * 0.78, d['arm_radius'] * 0.98, d['forearm'], (0, 0, -d['forearm'] / 2),
+                 m.get('gloves', m['skin']), fore, bulge=0.16)
+        aow.torus('cuff_' + side, d['arm_radius'] * 0.86, d['arm_radius'] * 0.2, (0, 0, -d['forearm'] * 0.78), m.get('gloves', m['shirt']), fore)
         hand = empty('hand_' + side, location=(0, 0, -d['forearm'] - d['hand_radius'] * 0.6), parent=fore)
         rig.add('hand_' + side, hand)
-        sphere('fist_' + side, d['hand_radius'], (0, 0, 0), m.get('gloves', m['skin']), hand, scale=(1.1, 0.9, 1.0), segments=10, rings=8)
+        sphere('fist_' + side, d['hand_radius'], (0, 0, 0), m.get('gloves', m['skin']), hand, scale=(1.1, 0.9, 1.0), segments=18, rings=13)
+        sphere('thumb_' + side, d['hand_radius'] * 0.42, (d['hand_radius'] * 0.55, -sy * d['hand_radius'] * 0.55, d['hand_radius'] * 0.25),
+               m.get('gloves', m['skin']), hand, scale=(1.4, 0.8, 0.8))
+        for k in range(3):
+            # Knuckle ridge so the fist reads as a gripping hand.
+            sphere(f'knuckle_{side}{k}', d['hand_radius'] * 0.3, (d['hand_radius'] * 0.82, (k - 1) * d['hand_radius'] * 0.45, -d['hand_radius'] * 0.1),
+                   m.get('gloves', m['skin']), hand)
 
     attach = {
         'head': head,

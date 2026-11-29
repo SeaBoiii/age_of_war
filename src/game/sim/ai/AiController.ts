@@ -288,6 +288,13 @@ export class AiController {
     return raw * mult;
   }
 
+  /** Turrets this commander wants on its walls: the wall grows with each later age, scaled by its fortify drive. */
+  private desiredTurrets(ageIndex: number, baseHpRatio: number): number {
+    const drive = this.difficulty.fortifyDrive;
+    const wanted = Math.round(ageIndex * drive) + (baseHpRatio < 0.6 ? 1 : 0);
+    return Math.max(1, Math.min(this.sim.config.meta.turretSlots.max, wanted));
+  }
+
   private planFortification(enemy: ClassComposition): FortifyPlan | null {
     const sim = this.sim;
     const side = this.side;
@@ -346,6 +353,15 @@ export class AiController {
     }
     // Prefer the best gain per gold among affordable moves; otherwise the best value overall.
     const ranked = candidates.sort((a, b) => b.gain / b.cost - a.gain / a.cost);
+    // An under-built wall grows first: more turrets before better turrets.
+    const desired = this.desiredTurrets(sim.sides[side].ageIndex, base.hp / base.maxHp);
+    const standing = base.turrets.filter(Boolean).length;
+    if (standing < desired) {
+      const expand = ranked.find((c) => (c.op === 'build' || c.op === 'unlock') && c.cost <= gold);
+      if (expand) {
+        return expand;
+      }
+    }
     return ranked.find((c) => c.cost <= gold) ?? ranked[0]!;
   }
 
@@ -525,12 +541,13 @@ export class AiController {
         score += s.enemyTurretPower > s.turretPower * 1.4 ? 10 : 0;
         score -= plan?.op === 'unlock' ? 8 : 0;
         // A growing fortress is part of every plan: aim for about one more turret per age.
-        const desiredTurrets = Math.min(5, 1 + s.ageIndex + (s.baseHpRatio < 0.7 ? 1 : 0));
+        const desiredTurrets = this.desiredTurrets(s.ageIndex, s.baseHpRatio);
         const deficit = Math.max(0, desiredTurrets - s.turretCount);
-        score += (plan?.op === 'build' || plan?.op === 'unlock' ? deficit * 30 : 0) * this.personality.defenseFocus;
+        const expands = plan?.op === 'build' || plan?.op === 'unlock';
+        score += (expands ? deficit * 34 : 0) * this.personality.defenseFocus;
         score += plan?.op === 'replace' ? 22 : plan?.op === 'upgrade' ? 12 : 0;
-        // Saving for the next age comes first unless the walls are under threat.
-        score -= bank && !s.underPressure ? 95 : 0;
+        // Saving for the next age comes first unless the walls are under threat or badly under-built.
+        score -= bank && !s.underPressure ? (expands && deficit >= 1 ? 40 : 95) : 0;
         if (s.advanceCost !== null && s.gold >= s.advanceCost * 0.8 && !s.underPressure) {
           score -= 50;
         }

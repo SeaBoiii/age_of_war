@@ -29,7 +29,7 @@ from lib import aow  # noqa: E402
 def load_registry():
     registry = {}
     import importlib
-    for module_name in ('units.hearth', 'units.arcane', 'units.beast', 'units.runeforge', 'units.astral'):
+    for module_name in ('units.hearth', 'units.arcane', 'units.beast', 'units.runeforge', 'units.astral', 'units.vanguard'):
         try:
             module = importlib.import_module(module_name)
         except ModuleNotFoundError:

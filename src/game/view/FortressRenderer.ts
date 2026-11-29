@@ -30,6 +30,8 @@ interface FortressView {
   team: Phaser.GameObjects.Image;
   turrets: Array<TurretView | null>;
   sockets: Phaser.GameObjects.Image[];
+  /** Platform towers raised for unlocked slots 2-5, by slot index. */
+  platforms: Map<number, Phaser.GameObjects.Image>;
   pennant: Phaser.GameObjects.Rope;
   pennantPoints: Phaser.Math.Vector2[];
   smoke: Phaser.GameObjects.Particles.ParticleEmitter;
@@ -170,6 +172,9 @@ export class FortressRenderer {
     for (const socket of view.sockets) {
       socket.destroy();
     }
+    for (const platform of view.platforms.values()) {
+      platform.destroy();
+    }
     view.pennant.destroy();
     view.smoke.destroy();
     view.fire.destroy();
@@ -209,7 +214,7 @@ export class FortressRenderer {
     }).setDepth(FX_DEPTH.fortressFx + 1);
 
     const view: FortressView = {
-      side, ageIndex, stage: 0, base, team, turrets: sim.bases[side].turrets.map(() => null), sockets: [], pennant, pennantPoints, smoke, fire,
+      side, ageIndex, stage: 0, base, team, turrets: sim.bases[side].turrets.map(() => null), sockets: [], platforms: new Map(), pennant, pennantPoints, smoke, fire,
       hitFlashUntil: 0, destroyed: false,
     };
     this.views[side] = view;
@@ -240,6 +245,7 @@ export class FortressRenderer {
   private syncTurrets(view: FortressView, sim: MatchSim, celebrate: boolean): void {
     const base = sim.bases[view.side];
     const hidden = view.stage >= 4;
+    this.syncPlatforms(view, sim, celebrate);
     base.turrets.forEach((turret, slot) => {
       const current = view.turrets[slot] ?? null;
       if (!turret) {
@@ -278,18 +284,54 @@ export class FortressRenderer {
     }
   }
 
+  /** Platform towers rise on unlocked slots 2-5 (slot 1 sits on the fortress itself). */
+  private syncPlatforms(view: FortressView, sim: MatchSim, celebrate: boolean): void {
+    const base = sim.bases[view.side];
+    const key = this.ageKey(view.ageIndex);
+    const dir = sideDirection(view.side);
+    for (let slot = 1; slot < base.turrets.length; slot += 1) {
+      const wanted = slot < base.slotsUnlocked && view.stage < 4;
+      const existing = view.platforms.get(slot);
+      if (!wanted) {
+        existing?.destroy();
+        view.platforms.delete(slot);
+        continue;
+      }
+      if (existing) {
+        continue;
+      }
+      const frame = `platform_${slot}`;
+      if (!this.scene.textures.exists(key) || !this.scene.textures.get(key).has(frame)) {
+        continue;
+      }
+      const mount = sim.getTurretMount(view.side, slot);
+      const forward = sim.getTurretSlots(view.side)[slot]!.x > 0;
+      const image = this.scene.add.image(mount.x, sim.config.meta.laneY, key).setScale(dir, 1)
+        .setDepth(forward ? FX_DEPTH.fortress + 0.4 : FX_DEPTH.fortress - 0.6);
+      this.setFrame(image, key, frame);
+      view.platforms.set(slot, image);
+      if (celebrate) {
+        // The tower rises out of the ground.
+        image.setScale(dir, 0.05);
+        this.scene.tweens.add({ targets: image, scaleY: 1, duration: 650, ease: 'Back.easeOut' });
+        this.fx.burst('debris', mount.x, sim.config.meta.laneY - 10, 14, 0x8a7a66, 1.1);
+        this.fx.burst('smoke', mount.x, sim.config.meta.laneY - 20, 8, 0x8a827a);
+      }
+    }
+  }
+
   private createTurretView(view: FortressView, sim: MatchSim, turret: SimTurret): TurretView | null {
     const key = this.ageKey(turret.ageIndex);
     if (!this.scene.textures.exists(key)) {
       return null;
     }
     const texture = this.scene.textures.get(key);
-    const prefix = texture.has(`${turret.typeId}_mount_0`) ? `${turret.typeId}_` : '';
+    const prefix = texture.has(`${turret.typeId}_head_0`) ? `${turret.typeId}_` : '';
     const mountPos = sim.getTurretMount(view.side, turret.slot);
     const dir = sideDirection(view.side);
     const mount = this.scene.add.image(mountPos.x, mountPos.y, key).setDepth(FX_DEPTH.turret + turret.slot * 0.01).setScale(dir, 1);
     const head = this.scene.add.image(mountPos.x, mountPos.y, key).setDepth(FX_DEPTH.turret + 1 + turret.slot * 0.01);
-    this.setFrame(mount, key, `${prefix}mount_${turret.level}`);
+    this.setFrame(mount, key, `mount_${turret.level}`);
     this.setFrame(head, key, `${prefix}head_${turret.level}`);
     if (!prefix) {
       // Placeholder until the type's own art is rendered: tint by role so types stay distinguishable.
@@ -389,7 +431,7 @@ export class FortressRenderer {
     const x = sim.getBaseX(side);
     const y = sim.config.meta.laneY;
     if (old) {
-      const ghosts: Phaser.GameObjects.Image[] = [old.base, old.team, ...old.sockets];
+      const ghosts: Phaser.GameObjects.Image[] = [old.base, old.team, ...old.sockets, ...old.platforms.values()];
       for (const turret of old.turrets) {
         if (turret) {
           ghosts.push(turret.mount, turret.head);
@@ -405,7 +447,7 @@ export class FortressRenderer {
     const fresh = this.views[side];
     const theme = AGE_THEME[AGE_IDS[sim.sides[side].ageIndex]!];
     if (fresh) {
-      const images: Phaser.GameObjects.Image[] = [fresh.base, fresh.team, ...fresh.sockets];
+      const images: Phaser.GameObjects.Image[] = [fresh.base, fresh.team, ...fresh.sockets, ...fresh.platforms.values()];
       for (const turret of fresh.turrets) {
         if (turret) {
           images.push(turret.mount, turret.head);

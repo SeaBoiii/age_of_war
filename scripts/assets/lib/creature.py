@@ -28,43 +28,43 @@ def build_wolf(fur=None, belly=None, team=None, turn=-22):
     root = empty('Wolf_root', rotation=(0, 0, turn))
     rig = Rig(root)
     body = rig.add('w_body', empty('w_body', location=(0, 0, 0.86), parent=root))
-    sphere('w_torso', 1.0, (0, 0, 0), fur, body, scale=(0.72, 0.3, 0.3), segments=20, rings=12)
-    sphere('w_chest', 0.36, (0.38, 0, 0.04), fur, body, scale=(1.0, 0.95, 1.05), segments=16, rings=10)
-    sphere('w_belly', 0.3, (0.05, 0, -0.12), belly, body, scale=(1.6, 0.85, 0.6), segments=14, rings=8)
-    sphere('w_haunch', 0.3, (-0.42, 0, 0.02), fur, body, scale=(1.05, 1.0, 1.0), segments=14, rings=10)
+    sphere('w_torso', 1.0, (0, 0, 0), fur, body, scale=(0.72, 0.3, 0.3), segments=35, rings=19)
+    sphere('w_chest', 0.36, (0.38, 0, 0.04), fur, body, scale=(1.0, 0.95, 1.05), segments=28, rings=16)
+    sphere('w_belly', 0.3, (0.05, 0, -0.12), belly, body, scale=(1.6, 0.85, 0.6), segments=24, rings=13)
+    sphere('w_haunch', 0.3, (-0.42, 0, 0.02), fur, body, scale=(1.05, 1.0, 1.0), segments=24, rings=16)
     # Ruff of fur around the neck.
     for k in range(5):
         a = (k - 2) * 0.5
         cylinder(f'w_ruff{k}', 0.1, 0.32, (0.5, math.sin(a) * 0.22, 0.12 + math.cos(a) * 0.08), aow.preset('fur_dark'), body,
-                 rotation=(math.degrees(a) * 0.6, 55, 0), radius_top=0.01, segments=6, bevel=0, smooth=False)
+                 rotation=(math.degrees(a) * 0.6, 55, 0), radius_top=0.01, segments=10, bevel=0, smooth=False)
     # Saddle + faction blanket.
     saddle = empty('w_saddle', location=(0.02, 0, 0.28), parent=body)
     rig.add('w_saddle', saddle)
     box('w_blanket', (0.56, 0.66, 0.06), (0, 0, -0.02), team or aow.preset('cloth_brown'), saddle, bevel=0.02, taper=(1.0, 0.9))
     box('w_seat', (0.4, 0.34, 0.1), (0, 0, 0.04), aow.preset('leather_dark'), saddle, bevel=0.04)
     neck = rig.add('w_neck', empty('w_neck', location=(0.55, 0, 0.1), parent=body, rotation=(0, -24, 0)))
-    cylinder('w_neck_mesh', 0.17, 0.42, (0.17, 0, 0.0), fur, neck, rotation=(0, 70, 0), radius_top=0.13, segments=12, bevel=0)
+    cylinder('w_neck_mesh', 0.17, 0.42, (0.17, 0, 0.0), fur, neck, rotation=(0, 70, 0), radius_top=0.13, segments=21, bevel=0)
     head = rig.add('w_head', empty('w_head', location=(0.36, 0, 0.06), parent=neck, rotation=(0, 24, 0)))
-    sphere('w_skull', 0.2, (0, 0, 0), fur, head, scale=(1.1, 0.95, 0.9), segments=16, rings=10)
-    cylinder('w_snout', 0.11, 0.32, (0.24, 0, -0.04), fur, head, rotation=(0, 90, 0), radius_top=0.06, segments=12, bevel=0)
-    sphere('w_nose', 0.045, (0.41, 0, -0.03), aow.preset('black'), head, segments=8, rings=6)
+    sphere('w_skull', 0.2, (0, 0, 0), fur, head, scale=(1.1, 0.95, 0.9), segments=28, rings=16)
+    cylinder('w_snout', 0.11, 0.32, (0.24, 0, -0.04), fur, head, rotation=(0, 90, 0), radius_top=0.06, segments=21, bevel=0)
+    sphere('w_nose', 0.045, (0.41, 0, -0.03), aow.preset('black'), head, segments=14, rings=10)
     jaw = rig.add('w_jaw', empty('w_jaw', location=(0.08, 0, -0.1), parent=head))
-    cylinder('w_jaw_mesh', 0.07, 0.28, (0.15, 0, -0.01), belly, jaw, rotation=(0, 90, 0), radius_top=0.045, segments=10, bevel=0)
+    cylinder('w_jaw_mesh', 0.07, 0.28, (0.15, 0, -0.01), belly, jaw, rotation=(0, 90, 0), radius_top=0.045, segments=18, bevel=0)
     for k in range(3):
-        cylinder(f'w_fang{k}', 0.014, 0.05, (0.22 + k * 0.05, -0.04, -0.02), aow.preset('bone'), jaw, radius_top=0.002, segments=5, bevel=0)
+        cylinder(f'w_fang{k}', 0.014, 0.05, (0.22 + k * 0.05, -0.04, -0.02), aow.preset('bone'), jaw, radius_top=0.002, segments=9, bevel=0)
     for side in (-1, 1):
-        cylinder(f'w_ear{side}', 0.06, 0.16, (-0.06, side * 0.1, 0.17), fur, head, rotation=(side * -15, -10, 0), radius_top=0.005, segments=6,
+        cylinder(f'w_ear{side}', 0.06, 0.16, (-0.06, side * 0.1, 0.17), fur, head, rotation=(side * -15, -10, 0), radius_top=0.005, segments=10,
                  bevel=0, smooth=False)
-        sphere(f'w_eye{side}', 0.028, (0.15, side * 0.1, 0.05), aow.preset('eye_glow'), head, segments=8, rings=6)
+        sphere(f'w_eye{side}', 0.028, (0.15, side * 0.1, 0.05), aow.preset('eye_glow'), head, segments=14, rings=10)
     tail = rig.add('w_tail', empty('w_tail', location=(-0.66, 0, 0.08), parent=body, rotation=(0, 30, 0)))
-    cylinder('w_tail1', 0.09, 0.32, (-0.15, 0, 0), fur, tail, rotation=(0, 90, 0), radius_top=0.08, segments=10, bevel=0)
+    cylinder('w_tail1', 0.09, 0.32, (-0.15, 0, 0), fur, tail, rotation=(0, 90, 0), radius_top=0.08, segments=18, bevel=0)
     tail2 = rig.add('w_tail2', empty('w_tail2', location=(-0.3, 0, 0), parent=tail, rotation=(0, 15, 0)))
-    cylinder('w_tail2_mesh', 0.08, 0.3, (-0.14, 0, 0), aow.preset('fur_dark'), tail2, rotation=(0, 90, 0), radius_top=0.02, segments=10, bevel=0)
+    cylinder('w_tail2_mesh', 0.08, 0.3, (-0.14, 0, 0), aow.preset('fur_dark'), tail2, rotation=(0, 90, 0), radius_top=0.02, segments=18, bevel=0)
     for name, x, y in (('fl', 0.42, -0.15), ('fr', 0.42, 0.15), ('bl', -0.44, -0.15), ('br', -0.44, 0.15)):
         upper = rig.add(f'w_{name}_up', empty(f'w_{name}_up', location=(x, y, -0.08), parent=body))
-        cylinder(f'w_{name}_up_m', 0.09 if name[0] == 'f' else 0.11, 0.42, (0, 0, -0.2), fur, upper, radius_top=0.12, segments=10, bevel=0)
+        cylinder(f'w_{name}_up_m', 0.09 if name[0] == 'f' else 0.11, 0.42, (0, 0, -0.2), fur, upper, radius_top=0.12, segments=18, bevel=0)
         lower = rig.add(f'w_{name}_lo', empty(f'w_{name}_lo', location=(0, 0, -0.4), parent=upper))
-        cylinder(f'w_{name}_lo_m', 0.055, 0.36, (0, 0, -0.17), fur, lower, radius_top=0.07, segments=8, bevel=0)
+        cylinder(f'w_{name}_lo_m', 0.055, 0.36, (0, 0, -0.17), fur, lower, radius_top=0.07, segments=14, bevel=0)
         paw = rig.add(f'w_{name}_paw', empty(f'w_{name}_paw', location=(0, 0, -0.35), parent=lower))
         box(f'w_{name}_paw_m', (0.16, 0.1, 0.07), (0.04, 0, -0.02), aow.preset('fur_dark'), paw, bevel=0.03)
     return Creature(rig, {'saddle': saddle, 'head': head, 'body': body})
@@ -83,14 +83,14 @@ def build_wolf_rider():
     r = rider.dims['head_radius']
     gear.beard(rider.attach['head'], r, aow.preset('hair_black'), length=1.0)
     # Wolf-pelt hood with ears.
-    sphere('pelt', r * 1.15, (-r * 0.2, 0, r * 1.25), aow.preset('fur_grey'), rider.attach['head'], scale=(1.1, 1.0, 0.75), segments=14, rings=8)
+    sphere('pelt', r * 1.15, (-r * 0.2, 0, r * 1.25), aow.preset('fur_grey'), rider.attach['head'], scale=(1.1, 1.0, 0.75), segments=24, rings=13)
     for side in (-1, 1):
         cylinder(f'pelt_ear{side}', 0.05, 0.13, (-0.02, side * 0.09, r * 1.75), aow.preset('fur_grey'), rider.attach['head'], radius_top=0.004,
-                 segments=6, bevel=0, smooth=False)
+                 segments=10, bevel=0, smooth=False)
     gear.pauldron(rider.attach['shoulder_R'], 0.1, aow.preset('fur_dark'), 'r_pauldron_R')
     gear.pauldron(rider.attach['shoulder_L'], 0.1, aow.preset('fur_dark'), 'r_pauldron_L')
     axe = empty('axe', parent=rider.attach['hand_R'])
-    cylinder('axe_handle', 0.026, 0.78, (0.26, 0, 0), aow.preset('wood_dark'), axe, rotation=(0, 90, 0), segments=8, bevel=0)
+    cylinder('axe_handle', 0.026, 0.78, (0.26, 0, 0), aow.preset('wood_dark'), axe, rotation=(0, 90, 0), segments=14, bevel=0)
     blade = [(0.5, 0.02), (0.72, 0.2), (0.78, 0.0), (0.72, -0.2), (0.5, -0.02)]
     extrude_profile('axe_blade', [(x, z) for (x, z) in blade], 0.025, (0, 0, 0), aow.preset('steel'), axe, bevel=0.005)
     _merge_rigs(wolf.rig, rider.rig)
@@ -204,46 +204,46 @@ def build_wyvern(team=None):
     rig = Rig(root)
     # The origin is the unit's position in the air; the body hangs around it.
     body = rig.add('y_body', empty('y_body', location=(0, 0, 0.35), parent=root))
-    sphere('y_torso', 1.0, (0, 0, 0), scale_mat, body, scale=(0.62, 0.3, 0.3), segments=18, rings=12)
-    sphere('y_chest', 0.3, (0.28, 0, -0.03), belly, body, scale=(1.1, 0.9, 0.95), segments=14, rings=10)
+    sphere('y_torso', 1.0, (0, 0, 0), scale_mat, body, scale=(0.62, 0.3, 0.3), segments=32, rings=19)
+    sphere('y_chest', 0.3, (0.28, 0, -0.03), belly, body, scale=(1.1, 0.9, 0.95), segments=24, rings=16)
     for k in range(5):
-        cylinder(f'y_spine_ridge{k}', 0.05, 0.14, (0.3 - k * 0.16, 0, 0.28), horn, body, radius_top=0.004, rotation=(0, -20, 0), segments=5,
+        cylinder(f'y_spine_ridge{k}', 0.05, 0.14, (0.3 - k * 0.16, 0, 0.28), horn, body, radius_top=0.004, rotation=(0, -20, 0), segments=9,
                  bevel=0, smooth=False)
     if team is not None:
         box('y_harness', (0.36, 0.64, 0.08), (0.05, 0, 0.18), team, body, bevel=0.02)
     neck1 = rig.add('y_neck1', empty('y_neck1', location=(0.5, 0, 0.05), parent=body, rotation=(0, -35, 0)))
-    cylinder('y_neck1_m', 0.14, 0.4, (0.18, 0, 0), scale_mat, neck1, rotation=(0, 90, 0), radius_top=0.11, segments=12, bevel=0)
+    cylinder('y_neck1_m', 0.14, 0.4, (0.18, 0, 0), scale_mat, neck1, rotation=(0, 90, 0), radius_top=0.11, segments=21, bevel=0)
     neck2 = rig.add('y_neck2', empty('y_neck2', location=(0.38, 0, 0), parent=neck1, rotation=(0, 15, 0)))
-    cylinder('y_neck2_m', 0.11, 0.36, (0.16, 0, 0), scale_mat, neck2, rotation=(0, 90, 0), radius_top=0.09, segments=12, bevel=0)
+    cylinder('y_neck2_m', 0.11, 0.36, (0.16, 0, 0), scale_mat, neck2, rotation=(0, 90, 0), radius_top=0.09, segments=21, bevel=0)
     head = rig.add('y_head', empty('y_head', location=(0.34, 0, 0.02), parent=neck2, rotation=(0, 25, 0)))
-    sphere('y_skull', 0.15, (0.05, 0, 0.02), scale_mat, head, scale=(1.3, 0.85, 0.85), segments=14, rings=10)
-    cylinder('y_snout', 0.09, 0.3, (0.27, 0, 0.0), scale_mat, head, rotation=(0, 90, 0), radius_top=0.05, segments=10, bevel=0)
+    sphere('y_skull', 0.15, (0.05, 0, 0.02), scale_mat, head, scale=(1.3, 0.85, 0.85), segments=24, rings=16)
+    cylinder('y_snout', 0.09, 0.3, (0.27, 0, 0.0), scale_mat, head, rotation=(0, 90, 0), radius_top=0.05, segments=18, bevel=0)
     jaw = rig.add('y_jaw', empty('y_jaw', location=(0.1, 0, -0.07), parent=head))
-    cylinder('y_jaw_m', 0.055, 0.28, (0.15, 0, 0), belly, jaw, rotation=(0, 90, 0), radius_top=0.035, segments=10, bevel=0)
+    cylinder('y_jaw_m', 0.055, 0.28, (0.15, 0, 0), belly, jaw, rotation=(0, 90, 0), radius_top=0.035, segments=18, bevel=0)
     for side in (-1, 1):
-        cylinder(f'y_horn{side}', 0.04, 0.26, (-0.1, side * 0.07, 0.12), horn, head, rotation=(0, -60, side * 15), radius_top=0.004, segments=6,
+        cylinder(f'y_horn{side}', 0.04, 0.26, (-0.1, side * 0.07, 0.12), horn, head, rotation=(0, -60, side * 15), radius_top=0.004, segments=10,
                  bevel=0, smooth=False)
-        sphere(f'y_eye{side}', 0.025, (0.12, side * 0.08, 0.07), aow.preset('eye_glow'), head, segments=8, rings=6)
-    sphere('y_mouth_glow', 0.04, (0.36, 0, -0.04), aow.preset('ember'), head, segments=8, rings=6)
+        sphere(f'y_eye{side}', 0.025, (0.12, side * 0.08, 0.07), aow.preset('eye_glow'), head, segments=14, rings=10)
+    sphere('y_mouth_glow', 0.04, (0.36, 0, -0.04), aow.preset('ember'), head, segments=14, rings=10)
     tail = rig.add('y_tail1', empty('y_tail1', location=(-0.56, 0, 0.0), parent=body, rotation=(0, 12, 0)))
-    cylinder('y_tail1_m', 0.13, 0.5, (-0.24, 0, 0), scale_mat, tail, rotation=(0, 90, 0), radius_top=0.09, segments=10, bevel=0)
+    cylinder('y_tail1_m', 0.13, 0.5, (-0.24, 0, 0), scale_mat, tail, rotation=(0, 90, 0), radius_top=0.09, segments=18, bevel=0)
     tail2 = rig.add('y_tail2', empty('y_tail2', location=(-0.48, 0, 0), parent=tail, rotation=(0, -10, 0)))
-    cylinder('y_tail2_m', 0.09, 0.5, (-0.24, 0, 0), scale_mat, tail2, rotation=(0, 90, 0), radius_top=0.04, segments=10, bevel=0)
+    cylinder('y_tail2_m', 0.09, 0.5, (-0.24, 0, 0), scale_mat, tail2, rotation=(0, 90, 0), radius_top=0.04, segments=18, bevel=0)
     tail3 = rig.add('y_tail3', empty('y_tail3', location=(-0.48, 0, 0), parent=tail2, rotation=(0, -10, 0)))
     tail_tip = [(0.0, 0.03), (-0.3, 0.14), (-0.42, 0.0), (-0.3, -0.14), (0.0, -0.03)]
     _membrane('y_tail_spade', tail3, tail_tip, horn, 0.03)
     for side, y in (('L', 0.18), ('R', -0.18)):
         wing = rig.add(f'y_wing_{side}', empty(f'y_wing_{side}', location=(0.12, y, 0.2), parent=body))
         arm = rig.add(f'y_warm_{side}', empty(f'y_warm_{side}', location=(0, 0, 0), parent=wing))
-        cylinder(f'y_wbone_{side}', 0.05, 1.15, (0.08, 0, 0.52), scale_mat, arm, rotation=(0, 10, 0), radius_top=0.03, segments=8, bevel=0)
+        cylinder(f'y_wbone_{side}', 0.05, 1.15, (0.08, 0, 0.52), scale_mat, arm, rotation=(0, 10, 0), radius_top=0.03, segments=14, bevel=0)
         tip = rig.add(f'y_wtip_{side}', empty(f'y_wtip_{side}', location=(0.18, 0, 1.08), parent=arm))
-        cylinder(f'y_wbone2_{side}', 0.03, 1.0, (-0.18, 0, 0.42), scale_mat, tip, rotation=(0, -25, 0), radius_top=0.012, segments=8, bevel=0)
-        sphere(f'y_wclaw_{side}', 0.045, (0, 0, 0), horn, tip, segments=8, rings=6)
+        cylinder(f'y_wbone2_{side}', 0.03, 1.0, (-0.18, 0, 0.42), scale_mat, tip, rotation=(0, -25, 0), radius_top=0.012, segments=14, bevel=0)
+        sphere(f'y_wclaw_{side}', 0.045, (0, 0, 0), horn, tip, segments=14, rings=10)
         _membrane(f'y_wmem1_{side}', arm, [(0.09, 0.0), (0.26, 1.12), (-0.8, 0.65), (-0.95, 0.0)], wing_mat)
         _membrane(f'y_wmem2_{side}', tip, [(0.0, 0.0), (-0.4, 0.9), (-0.8, 0.42), (-1.05, -1.08)], wing_mat)
     for side, y in (('L', 0.12), ('R', -0.12)):
         leg = rig.add(f'y_leg_{side}', empty(f'y_leg_{side}', location=(-0.15, y, -0.2), parent=body, rotation=(0, 40, 0)))
-        cylinder(f'y_leg_m_{side}', 0.06, 0.32, (0, 0, -0.15), scale_mat, leg, radius_top=0.08, segments=8, bevel=0)
+        cylinder(f'y_leg_m_{side}', 0.06, 0.32, (0, 0, -0.15), scale_mat, leg, radius_top=0.08, segments=14, bevel=0)
         box(f'y_claw_{side}', (0.16, 0.1, 0.06), (0.02, 0, -0.32), horn, leg, bevel=0.02)
     return Creature(rig, {'body': body, 'head': head})
 

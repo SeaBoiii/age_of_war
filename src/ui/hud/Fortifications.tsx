@@ -7,17 +7,13 @@ import { gameBridge } from '../../state/gameBridge';
 import type { BattleHud, GameUiState, TurretOptionHud, TurretSlotHud } from '../../state/types';
 import { AgeEmblem, CloseIcon, GoldIcon, LockIcon, TurretRoleGlyph } from '../icons';
 import { turretIconUrl } from '../assetUrl';
+import { TURRET_ROLE_COLORS } from '../turretStyle';
 import { Corners } from '../ornaments';
 
 const px = (n: number) => `calc(var(--u) * ${n})`;
 const fs = (min: number, n: number) => `max(${min}px, calc(var(--u) * ${n}))`;
 const ROMAN = ['I', 'II', 'III'];
 
-const ROLE_COLORS: Record<TurretRole, string> = {
-  marksman: '#ffd36b',
-  barrage: '#ff9a5a',
-  rapid: '#8fdcff',
-};
 
 function tap(): void {
   AudioEngine.instance.unlock();
@@ -29,7 +25,7 @@ export function TurretPortrait({ turretId, role, size }: { turretId: string; rol
   const [failed, setFailed] = useState(false);
   if (failed) {
     return (
-      <span className="grid place-items-center" style={{ width: size, height: size, color: ROLE_COLORS[role] }}>
+      <span className="grid place-items-center" style={{ width: size, height: size, color: TURRET_ROLE_COLORS[role] }}>
         <TurretRoleGlyph role={role} size="62%" />
       </span>
     );
@@ -71,7 +67,7 @@ function SlotCard({ slot, hud, selected }: { slot: TurretSlotHud; hud: BattleHud
       <span className="slot-index">{slot.slot + 1}</span>
       {turret ? (
         <>
-          <TurretPortrait turretId={turret.typeId} role={turret.role} size={px(6.4)} />
+          <span className="slot-turret"><TurretPortrait turretId={turret.typeId} role={turret.role} size="100%" /></span>
           <span className="absolute bottom-[calc(var(--u)*0.5)] left-1/2 -translate-x-1/2"><MkPips level={turret.level} size={0.7} /></span>
           {turret.outdated && (
             <span className="absolute right-[calc(var(--u)*0.4)] top-[calc(var(--u)*0.4)]" title={`Built in the ${GAME_CONFIG.ages[turret.ageIndex]!.fullName}`}>
@@ -97,7 +93,7 @@ function SlotCard({ slot, hud, selected }: { slot: TurretSlotHud; hud: BattleHud
 }
 
 function OptionCard({ option, slot }: { option: TurretOptionHud; slot: number }) {
-  const color = ROLE_COLORS[option.role];
+  const color = TURRET_ROLE_COLORS[option.role];
   return (
     <button
       type="button"
@@ -157,7 +153,7 @@ function SlotDetail({ slot, hud }: { slot: TurretSlotHud; hud: BattleHud }) {
     );
   }
   const t = slot.turret;
-  const color = ROLE_COLORS[t.role];
+  const color = TURRET_ROLE_COLORS[t.role];
   const canUpgrade = t.upgradeCost !== null && hud.gold >= t.upgradeCost;
   return (
     <div className="flex flex-wrap items-center gap-[calc(var(--u)*1.6)]" style={{ ['--role' as string]: color }}>

@@ -8,24 +8,24 @@ from lib.aow import box, sphere, cylinder, empty, torus
 
 def mace(parent, mat_head=None, mat_handle=None, glow=None):
     root = empty('mace', parent=parent)
-    cylinder('mace_handle', 0.028, 0.62, (0.22, 0, 0), mat_handle or aow.preset('wood_dark'), root, rotation=(0, 90, 0), segments=8, bevel=0)
-    sphere('mace_head', 0.1, (0.55, 0, 0), mat_head or aow.preset('steel'), root, segments=12, rings=8)
+    cylinder('mace_handle', 0.028, 0.62, (0.22, 0, 0), mat_handle or aow.preset('wood_dark'), root, rotation=(0, 90, 0), segments=14, bevel=0)
+    sphere('mace_head', 0.1, (0.55, 0, 0), mat_head or aow.preset('steel'), root, segments=21, rings=13)
     for k in range(6):
         a = k * math.pi / 3
         cylinder(f'mace_spike{k}', 0.03, 0.12, (0.55, math.cos(a) * 0.1, math.sin(a) * 0.1), mat_head or aow.preset('steel'), root,
-                 rotation=(math.degrees(-a) + 90 if False else 0, 0, 0), radius_top=0.003, segments=6, bevel=0)
+                 rotation=(math.degrees(-a) + 90 if False else 0, 0, 0), radius_top=0.003, segments=10, bevel=0)
     if glow is not None:
-        sphere('mace_glow', 0.05, (0.55, -0.06, 0), glow, root, segments=8, rings=6)
+        sphere('mace_glow', 0.05, (0.55, -0.06, 0), glow, root, segments=14, rings=10)
     return root
 
 
 def wizard_hat(head, radius, mat, band=None, name='hat'):
     root = empty(name, location=(0, 0, radius * 1.45), parent=head, rotation=(0, -12, 0))
-    cylinder(name + '_brim', radius * 2.0, radius * 0.12, (0, 0, 0), mat, root, radius_top=radius * 1.9, segments=24, bevel=0.01)
-    cylinder(name + '_cone', radius * 1.0, radius * 2.6, (0, 0, radius * 1.25), mat, root, radius_top=radius * 0.08, segments=16, bevel=0,
+    cylinder(name + '_brim', radius * 2.0, radius * 0.12, (0, 0, 0), mat, root, radius_top=radius * 1.9, segments=42, bevel=0.01)
+    cylinder(name + '_cone', radius * 1.0, radius * 2.6, (0, 0, radius * 1.25), mat, root, radius_top=radius * 0.08, segments=28, bevel=0,
              rotation=(0, -8, 0))
     if band is not None:
-        cylinder(name + '_band', radius * 1.02, radius * 0.22, (0, 0, radius * 0.2), band, root, segments=16, bevel=0)
+        cylinder(name + '_band', radius * 1.02, radius * 0.22, (0, 0, radius * 0.2), band, root, segments=28, bevel=0)
     return root
 
 
@@ -125,9 +125,9 @@ def build_hexer():
     r = h.dims['head_radius']
     hood = gear.hood(h.attach['head'], r * 1.05, cloth=robe, trim=team)
     # Shadowed face with glowing eyes.
-    sphere('veil', r * 0.9, (r * 0.35, 0, r * 0.9), aow.preset('void'), h.attach['head'], scale=(0.7, 0.95, 1.0), segments=14, rings=8)
+    sphere('veil', r * 0.9, (r * 0.35, 0, r * 0.9), aow.preset('void'), h.attach['head'], scale=(0.7, 0.95, 1.0), segments=24, rings=13)
     for side in (-1, 1):
-        sphere(f'hex_eye{side}', r * 0.12, (r * 0.92, side * r * 0.32, r * 1.0), aow.preset('fel_glow'), h.attach['head'], segments=8, rings=6)
+        sphere(f'hex_eye{side}', r * 0.12, (r * 0.92, side * r * 0.32, r * 1.0), aow.preset('fel_glow'), h.attach['head'], segments=14, rings=10)
     del hood
     aow.box('mantle', (0.46, 0.38, 0.16), (-0.03, 0, 0.16), team, h.attach['chest'], bevel=0.05, taper=(0.7, 0.8))
     gear.staff(h.attach['hand_R'], length=1.6, crystal_mat=aow.preset('fel_glow'), head='crook', back=0.5)
@@ -137,7 +137,7 @@ def build_hexer():
         box(f'talisman{k}', (0.06, 0.01, 0.1), (math.cos(a) * 0.16, math.sin(a) * 0.16, 0.05), aow.preset('bone'), h.attach['hand_L'],
             rotation=(0, 0, math.degrees(a)), bevel=0.005)
         sphere(f'talisman_glow{k}', 0.02, (math.cos(a) * 0.16, math.sin(a) * 0.16 - 0.01, 0.05), aow.preset('fel_glow'), h.attach['hand_L'],
-               segments=6, rings=4)
+               segments=10, rings=6)
     aow.ground_shadow(0.4, 0.22)
     return h
 

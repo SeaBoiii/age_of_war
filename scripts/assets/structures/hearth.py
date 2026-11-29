@@ -54,8 +54,8 @@ def build_fortress(stage):
         if dmg.keep(0.7):
             tilt = dmg.tilt(0.6)
             post = empty(f'gatepost_{side}', location=(gx, 0, 0), parent=gate, rotation=tilt)
-            cylinder(f'gatepost_mesh_{side}', 0.2, 3.3, (0, 0, 1.65), st.pick(dmg, aow.preset('wood_dark')), post, segments=10, bevel=0.01, smooth=False)
-            cylinder(f'gatepost_tip_{side}', 0.2, 0.42, (0, 0, 3.5), st.pick(dmg, aow.preset('wood_dark')), post, radius_top=0.01, segments=10,
+            cylinder(f'gatepost_mesh_{side}', 0.2, 3.3, (0, 0, 1.65), st.pick(dmg, aow.preset('wood_dark')), post, segments=18, bevel=0.01, smooth=False)
+            cylinder(f'gatepost_tip_{side}', 0.2, 0.42, (0, 0, 3.5), st.pick(dmg, aow.preset('wood_dark')), post, radius_top=0.01, segments=18,
                      bevel=0, smooth=False)
     if dmg.keep(1.2):
         box('gate_lintel', (1.3, 0.3, 0.3), (0, 0, 2.95), st.pick(dmg, wood), gate, rotation=dmg.tilt(0.5), bevel=0.03)
@@ -68,15 +68,15 @@ def build_fortress(stage):
             box(f'gt_post{k}', (0.12, 0.12, 0.9), (gx, -0.4, 0.5), aow.preset('wood_dark'), tower, bevel=0.02)
         box('gt_rail', (1.3, 0.08, 0.1), (0, -0.44, 0.45), aow.preset('wood'), tower, bevel=0.02)
         roof = st.pick(dmg, aow.preset('roof_red'))
-        cylinder('gt_roof', 0.95, 1.05, (0, 0, 1.45), roof, tower, radius_top=0.02, segments=8, bevel=0.02, smooth=False)
-        sphere('gt_finial', 0.07, (0, 0, 2.0), aow.preset('gold'), tower, segments=8, rings=6)
+        cylinder('gt_roof', 0.95, 1.05, (0, 0, 1.45), roof, tower, radius_top=0.02, segments=14, bevel=0.02, smooth=False)
+        sphere('gt_finial', 0.07, (0, 0, 2.0), aow.preset('gold'), tower, segments=14, rings=10)
     # Painted shields hung on the palisade (faction colour).
     for k, x in enumerate((-3.2, -2.2, -0.2)):
         if dmg.keep(1.1):
             sh = empty(f'wall_shield{k}', location=(x, 0.32, 1.35), parent=root, rotation=(90, 0, 0))
-            cylinder(f'wall_shield_face{k}', 0.26, 0.05, (0, 0, 0), team if k != 1 else aow.preset('wood'), sh, segments=20, bevel=0.01, smooth=False)
+            cylinder(f'wall_shield_face{k}', 0.26, 0.05, (0, 0, 0), team if k != 1 else aow.preset('wood'), sh, segments=35, bevel=0.01, smooth=False)
             torus(f'wall_shield_rim{k}', 0.26, 0.02, (0, 0, 0), aow.preset('iron'), sh, major_segments=20, minor_segments=4)
-            sphere(f'wall_shield_boss{k}', 0.06, (0, 0, -0.03), aow.preset('iron'), sh, scale=(1, 1, 0.6), segments=8, rings=6)
+            sphere(f'wall_shield_boss{k}', 0.06, (0, 0, -0.03), aow.preset('iron'), sh, scale=(1, 1, 0.6), segments=14, rings=10)
     if dmg.keep(0.9):
         # Open gate doors swung back.
         box('gate_door', (0.08, 0.7, 2.2), (-0.38, 0.4, 1.15), st.pick(dmg, wood), gate, rotation=(0, 0, 18), bevel=0.02)
@@ -96,7 +96,7 @@ def build_fortress(stage):
     # Barrels and crates for scale.
     for k, (x, y) in enumerate(((-3.2, 0.0), (-2.75, -0.1), (0.55, 0.0))):
         if dmg.keep(0.9):
-            cylinder(f'barrel{k}', 0.22, 0.5, (x, y, 0.25), st.pick(dmg, aow.preset('wood_light')), root, segments=12, bevel=0.02)
+            cylinder(f'barrel{k}', 0.22, 0.5, (x, y, 0.25), st.pick(dmg, aow.preset('wood_light')), root, segments=21, bevel=0.02)
             torus(f'barrel_hoop{k}', 0.225, 0.015, (x, y, 0.4), aow.preset('dark_iron'), root, major_segments=16, minor_segments=4)
     if dmg.stage >= 2:
         st.rubble(root, (0.2, 0.2), (2.5, 0.4), 6 + dmg.stage * 4, dmg, stone, name='debris', size=(0.12, 0.3))
@@ -111,13 +111,13 @@ def _ballista_mount(level):
     trim = [aow.preset('iron'), aow.preset('iron'), aow.preset('gold')][level]
     box('pedestal', (0.9 + 0.1 * level, 0.8, 0.42), (0, 0, -0.36), stone, root, bevel=0.05, taper=(0.82, 0.85))
     box('yoke_base', (0.55, 0.5, 0.12), (0, 0, -0.1), wood, root, bevel=0.03)
-    cylinder('turntable', 0.3, 0.1, (0, 0, -0.03), trim, root, segments=18, bevel=0.015)
+    cylinder('turntable', 0.3, 0.1, (0, 0, -0.03), trim, root, segments=32, bevel=0.015)
     if level >= 1:
         for side in (-1, 1):
             box(f'brace{side}', (0.12, 0.1, 0.42), (side * 0.38, -0.05, -0.33), aow.preset('dark_iron'), root, rotation=(0, side * 14, 0), bevel=0.02)
     if level >= 2:
         for k in range(5):
-            sphere(f'stud{k}', 0.04, (-0.4 + k * 0.2, -0.41, -0.3), aow.preset('gold'), root, segments=8, rings=6)
+            sphere(f'stud{k}', 0.04, (-0.4 + k * 0.2, -0.41, -0.3), aow.preset('gold'), root, segments=14, rings=10)
         box('mount_banner', (0.34, 0.03, 0.28), (0, -0.42, -0.34), aow.team_material('banner'), root, bevel=0.01)
     return root
 
@@ -131,7 +131,7 @@ def _ballista_head(level, fired):
     stock_len = 1.55 + 0.15 * level
     for side in (-1, 1):
         box(f'yoke{side}', (0.22, 0.06, 0.34), (0, side * 0.2, -0.08), metal, root, bevel=0.015)
-    cylinder('trunnion', 0.07, 0.48, (0, 0, 0), metal, root, rotation=(90, 0, 0), segments=12, bevel=0.01)
+    cylinder('trunnion', 0.07, 0.48, (0, 0, 0), metal, root, rotation=(90, 0, 0), segments=21, bevel=0.01)
     box('stock', (stock_len, 0.3, 0.24), (stock_len * 0.15, 0, 0.02), wood, root, bevel=0.04, taper=(0.9, 0.9))
     box('rail', (stock_len * 0.95, 0.1, 0.06), (stock_len * 0.18, 0, 0.16), metal, root, bevel=0.012)
     for k in range(2 + level):
@@ -139,11 +139,11 @@ def _ballista_head(level, fired):
     front = stock_len * 0.62
     box('frame', (0.28, 0.4, 0.62 + 0.08 * level), (front, 0, 0.02), wood, root, bevel=0.04)
     for side in (-1, 1):
-        cylinder(f'spring{side}', 0.11 + 0.015 * level, 0.3, (front, 0, side * 0.16), aow.preset('rope'), root, rotation=(90, 0, 0), segments=12,
+        cylinder(f'spring{side}', 0.11 + 0.015 * level, 0.3, (front, 0, side * 0.16), aow.preset('rope'), root, rotation=(90, 0, 0), segments=21,
                  bevel=0)
     if level >= 1:
         box('mantlet', (0.07, 0.46, 0.5), (front + 0.2, 0, -0.18), aow.preset('dark_iron'), root, bevel=0.02)
-        sphere('mantlet_boss', 0.07, (front + 0.25, 0, -0.18), metal, root, scale=(0.6, 1, 1), segments=10, rings=6)
+        sphere('mantlet_boss', 0.07, (front + 0.25, 0, -0.18), metal, root, scale=(0.6, 1, 1), segments=18, rings=10)
     arm_len = 0.72 + 0.1 * level
     bend = -16 if fired else 24
     tips = []
@@ -152,7 +152,7 @@ def _ballista_head(level, fired):
         for side in (-1, 1):
             arm = empty(f'arm{s_i}_{side}', location=(front - 0.04, dy, side * 0.28), parent=root, rotation=(0, side * bend, 0))
             box(f'arm_mesh{s_i}_{side}', (0.14, 0.11, arm_len), (-0.06, 0, side * arm_len / 2), wood, arm, bevel=0.03)
-            sphere(f'arm_cap{s_i}_{side}', 0.075, (-0.08, 0, side * arm_len), metal, arm, segments=12, rings=8)
+            sphere(f'arm_cap{s_i}_{side}', 0.075, (-0.08, 0, side * arm_len), metal, arm, segments=21, rings=13)
             tip_local = Vector((-0.08, 0, side * arm_len))
             rot = Matrix.Rotation(math.radians(side * bend), 3, 'Y')
             tips.append(Vector((front - 0.04, dy, side * 0.28)) + rot @ tip_local)
@@ -160,27 +160,27 @@ def _ballista_head(level, fired):
     for k, tip in enumerate(tips):
         mid = (tip + nock) / 2
         delta = nock - tip
-        string = cylinder(f'string{k}', 0.014, delta.length, tuple(mid), aow.preset('cloth_cream'), root, segments=6, bevel=0)
+        string = cylinder(f'string{k}', 0.014, delta.length, tuple(mid), aow.preset('cloth_cream'), root, segments=10, bevel=0)
         string.rotation_mode = 'QUATERNION'
         string.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(delta.normalized())
     if not fired:
-        cylinder('bolt_shaft', 0.035, 1.35, (0.5, 0, 0.24), aow.preset('wood_light'), root, rotation=(0, 90, 0), segments=8, bevel=0)
-        cylinder('bolt_head', 0.075, 0.3, (1.3, 0, 0.24), aow.preset('steel'), root, radius_top=0.003, rotation=(0, 90, 0), segments=8, bevel=0)
+        cylinder('bolt_shaft', 0.035, 1.35, (0.5, 0, 0.24), aow.preset('wood_light'), root, rotation=(0, 90, 0), segments=14, bevel=0)
+        cylinder('bolt_head', 0.075, 0.3, (1.3, 0, 0.24), aow.preset('steel'), root, radius_top=0.003, rotation=(0, 90, 0), segments=14, bevel=0)
         for k in (-1, 1):
             box(f'bolt_fletch{k}', (0.24, 0.012, 0.1), (-0.08, 0, 0.24 + k * 0.05), aow.preset('cloth_cream'), root, bevel=0)
-    cylinder('winch', 0.16 + 0.02 * level, 0.42, (-stock_len * 0.3, 0, 0.0), metal, root, rotation=(90, 0, 0), segments=14, bevel=0.01)
+    cylinder('winch', 0.16 + 0.02 * level, 0.42, (-stock_len * 0.3, 0, 0.0), metal, root, rotation=(90, 0, 0), segments=24, bevel=0.01)
     for k in range(4 + 2 * level):
         a = k * 360 / (4 + 2 * level)
         box(f'winch_spoke{k}', (0.04, 0.04, 0.46), (-stock_len * 0.3, -0.24, 0.0), wood, root, rotation=(0, a, 0), bevel=0.005)
     if level >= 2:
         box('magazine', (0.7, 0.24, 0.3), (0.15, 0, 0.42), aow.preset('wood_dark'), root, bevel=0.04)
         for k in range(3):
-            cylinder(f'mag_bolt{k}', 0.03, 0.74, (0.15, -0.13, 0.36 + k * 0.08), aow.preset('wood_light'), root, rotation=(0, 90, 0), segments=6,
+            cylinder(f'mag_bolt{k}', 0.03, 0.74, (0.15, -0.13, 0.36 + k * 0.08), aow.preset('wood_light'), root, rotation=(0, 90, 0), segments=10,
                      bevel=0)
             cylinder(f'mag_tip{k}', 0.045, 0.14, (0.57, -0.13, 0.36 + k * 0.08), aow.preset('steel'), root, radius_top=0.003, rotation=(0, 90, 0),
-                     segments=6, bevel=0)
+                     segments=10, bevel=0)
         box('crest', (0.3, 0.05, 0.3), (front, -0.23, 0.3), aow.preset('gold'), root, bevel=0.03)
-        sphere('crest_gem', 0.07, (front, -0.27, 0.32), aow.preset('ember'), root, segments=10, rings=6)
+        sphere('crest_gem', 0.07, (front, -0.27, 0.32), aow.preset('ember'), root, segments=18, rings=10)
     return root
 
 
@@ -207,10 +207,10 @@ def build_relic_crystal():
     root.scale = (1.5, 1.5, 1.5)
     crystal = aow.make_material('relic_amber', '#d9772a', rough=0.15, kind='magic', emission='#ffb347', emission_strength=4.0, variation=0.05,
                                 bump=0, coat=1.0)
-    sphere('crystal', 0.28, (0, 0, 0.0), crystal, root, scale=(0.75, 0.75, 1.5), segments=6, rings=4)
+    sphere('crystal', 0.28, (0, 0, 0.0), crystal, root, scale=(0.75, 0.75, 1.5), segments=10, rings=6)
     for k in range(3):
         a = k * 2 * math.pi / 3
-        sphere(f'shard{k}', 0.1, (math.cos(a) * 0.26, math.sin(a) * 0.26, -0.15), crystal, root, scale=(0.6, 0.6, 1.4), segments=5, rings=3,
+        sphere(f'shard{k}', 0.1, (math.cos(a) * 0.26, math.sin(a) * 0.26, -0.15), crystal, root, scale=(0.6, 0.6, 1.4), segments=9, rings=5,
                rotation=(math.degrees(math.sin(a)) * 0.4, -math.degrees(math.cos(a)) * 0.4, 0))
     return root
 

@@ -7,8 +7,9 @@
     "maxQueue": 5,
     "populationCap": 14,
     "unitDamageScale": 1.3,
-    "turretDamageScale": 1.8,
+    "turretDamageScale": 1.95,
     "turretRangeScale": 1.0,
+    "turretUpgradeCostScale": 0.75,
     "worldWidth": 1920,
     "laneY": 800,
     "playerBaseX": 150,
@@ -18,7 +19,7 @@
     "minUnitSpacingPx": 4,
     "flyingHeightPx": 118,
     "doctrineAges": [1, 3],
-    "lateGame": { "startSec": 480, "stackEverySec": 60, "fortressDamageBonusPerStack": 0.22, "turretDamagePenaltyPerStack": 0.08, "unitDamageBonusPerStack": 0.06, "sustainPenaltyPerStack": 0.08, "incomeBonusPerStack": 0.08, "maxStacks": 14 },
+    "lateGame": { "startSec": 420, "stackEverySec": 60, "fortressDamageBonusPerStack": 0.22, "turretDamagePenaltyPerStack": 0.1, "unitDamageBonusPerStack": 0.06, "sustainPenaltyPerStack": 0.08, "incomeBonusPerStack": 0.08, "maxStacks": 14 },
     "lastStand": { "hpThreshold": 0.35, "cooldownSec": 60, "defenders": 2, "lifetimeSec": 30 },
     "catchUp": { "advanceDiscountWhenBehind": 0.3, "homeBountyBonus": 0.5, "homeZoneRatio": 0.34 },
     "fortressDamageByClass": {
@@ -32,7 +33,7 @@
       "magic": 0.8
     },
     "turretDamageVsClass": { "heavy": 0.9, "flying": 1.2, "cavalry": 1.1 },
-    "turretSlots": { "initial": 1, "max": 5, "unlockCosts": [150, 400, 900, 1800], "sellRefund": 0.5 }
+    "turretSlots": { "initial": 1, "max": 5, "unlockCosts": [120, 320, 720, 1500], "sellRefund": 0.5 }
   },
   "counters": {
     "light": { "ranged": 1.35, "siege": 1.4, "magic": 1.2, "heavy": 0.75, "flying": 0.55 },
@@ -160,7 +161,8 @@
       "abilityReactionMs": 2600,
       "incomeMultiplier": 0.85,
       "bankingDiscipline": 0.4,
-      "relicAwareness": 0.2
+      "relicAwareness": 0.2,
+      "fortifyDrive": 0.8
     },
     {
       "id": "normal",
@@ -173,7 +175,8 @@
       "abilityReactionMs": 1300,
       "incomeMultiplier": 1.0,
       "bankingDiscipline": 0.75,
-      "relicAwareness": 0.6
+      "relicAwareness": 0.6,
+      "fortifyDrive": 0.9
     },
     {
       "id": "veteran",
@@ -186,7 +189,8 @@
       "abilityReactionMs": 650,
       "incomeMultiplier": 1.06,
       "bankingDiscipline": 0.9,
-      "relicAwareness": 0.9
+      "relicAwareness": 0.9,
+      "fortifyDrive": 1.0
     },
     {
       "id": "nightmare",
@@ -199,7 +203,8 @@
       "abilityReactionMs": 300,
       "incomeMultiplier": 1.12,
       "bankingDiscipline": 1.0,
-      "relicAwareness": 1.0
+      "relicAwareness": 1.0,
+      "fortifyDrive": 1.0
     }
   ],
   "ages": [
@@ -316,6 +321,24 @@
           "bodyWidth": 42,
           "heightPx": 108,
           "tags": ["melee", "reach"]
+        },
+        {
+          "id": "firepot_thrower",
+          "displayName": "Firepot Thrower",
+          "role": "Siege grenadier - lobs blazing pots",
+          "class": "siege",
+          "cost": 55,
+          "spawnSec": 1.4,
+          "hp": 130,
+          "damage": 26,
+          "attackRate": 0.55,
+          "rangePx": 230,
+          "speed": 54,
+          "windupSec": 0.5,
+          "bodyWidth": 38,
+          "heightPx": 98,
+          "tags": ["ranged"],
+          "projectile": {"style": "bomb", "path": "arc", "speed": 520, "hitRadius": 20, "splashRadius": 48, "splashFalloff": 0.6}
         }
       ]
     },
@@ -436,6 +459,24 @@
           "tags": ["ranged"],
           "projectile": { "style": "hex", "path": "arc", "speed": 560, "hitRadius": 20, "splashRadius": 54, "splashFalloff": 1 },
           "abilities": { "hex": { "durationSec": 3, "attackSpeedMultiplier": 0.7, "moveSpeedMultiplier": 0.75, "damageTakenMultiplier": 1.15, "radius": 54 } }
+        },
+        {
+          "id": "spellblade",
+          "displayName": "Spellblade",
+          "role": "Rune duellist - every third strike is empowered",
+          "class": "light",
+          "cost": 75,
+          "spawnSec": 1.3,
+          "hp": 300,
+          "damage": 28,
+          "attackRate": 1.25,
+          "rangePx": 44,
+          "speed": 72,
+          "windupSec": 0.2,
+          "bodyWidth": 38,
+          "heightPx": 102,
+          "tags": ["melee"],
+          "abilities": {"procEveryN": {"n": 3, "damageMultiplier": 1.8}}
         }
       ]
     },
@@ -557,6 +598,25 @@
           "heightPx": 120,
           "tags": ["ranged", "flying"],
           "projectile": { "style": "firebolt", "path": "arc", "speed": 620, "hitRadius": 22, "splashRadius": 70, "splashFalloff": 0.6 }
+        },
+        {
+          "id": "spirit_shaman",
+          "displayName": "Spirit Shaman",
+          "role": "Entangling caster - hexes groups",
+          "class": "magic",
+          "cost": 140,
+          "spawnSec": 1.6,
+          "hp": 480,
+          "damage": 40,
+          "attackRate": 0.7,
+          "rangePx": 250,
+          "speed": 56,
+          "windupSec": 0.45,
+          "bodyWidth": 40,
+          "heightPx": 112,
+          "tags": ["ranged"],
+          "projectile": {"style": "hex", "path": "arc", "speed": 580, "hitRadius": 20, "splashRadius": 60, "splashFalloff": 0.7},
+          "abilities": {"hex": {"durationSec": 3, "attackSpeedMultiplier": 0.75, "moveSpeedMultiplier": 0.7, "damageTakenMultiplier": 1.12, "radius": 60}}
         }
       ]
     },
@@ -696,6 +756,24 @@
           "hidden": true,
           "projectile": { "style": "spark", "path": "direct", "speed": 1100, "hitRadius": 14 },
           "abilities": { "debuffImmune": true }
+        },
+        {
+          "id": "gyrocopter",
+          "displayName": "Gyrocopter",
+          "role": "Flying gunship - strafes from above",
+          "class": "flying",
+          "cost": 260,
+          "spawnSec": 1.8,
+          "hp": 900,
+          "damage": 52,
+          "attackRate": 1.4,
+          "rangePx": 220,
+          "speed": 92,
+          "windupSec": 0.18,
+          "bodyWidth": 70,
+          "heightPx": 110,
+          "tags": ["ranged", "flying"],
+          "projectile": {"style": "bullet", "path": "direct", "speed": 1100, "hitRadius": 16}
         }
       ]
     },
@@ -814,6 +892,24 @@
           "heightPx": 134,
           "tags": ["melee"],
           "abilities": { "execute": { "thresholdPct": 40, "damageMultiplier": 2.2 }, "lifesteal": { "ratio": 0.25 } }
+        },
+        {
+          "id": "comet_lancer",
+          "displayName": "Comet Lancer",
+          "role": "Star-sled cavalry - devastating opening charge",
+          "class": "cavalry",
+          "cost": 620,
+          "spawnSec": 1.7,
+          "hp": 3600,
+          "damage": 200,
+          "attackRate": 0.85,
+          "rangePx": 62,
+          "speed": 120,
+          "windupSec": 0.24,
+          "bodyWidth": 72,
+          "heightPx": 128,
+          "tags": ["melee", "mounted"],
+          "abilities": {"charge": {"idleSec": 2.5, "damageMultiplier": 2.4, "knockbackPx": 36}}
         }
       ]
     }

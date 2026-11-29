@@ -334,6 +334,15 @@ export class BattleScene extends Phaser.Scene {
         mostEffectiveUnit: effective,
         echoUsed,
         abilitiesUsed: { ...player.abilitiesUsed },
+        turrets: {
+          built: player.turretsBuilt,
+          kills: player.turretKills,
+          damage: Math.round(player.turretDamage),
+          maxFielded: player.maxTurretsFielded,
+          bestLevel: player.bestTurretLevel,
+          types: [...player.turretTypesBuilt],
+          final: this.sim.bases.player.turrets.map((t) => (t ? { typeId: t.typeId, level: t.level } : null)),
+        },
         goldEarned: Math.round(player.goldEarned),
         doctrines: [...this.sim.sides.player.doctrines],
         spectator: this.spectating

@@ -1,4 +1,5 @@
 ﻿import { AGE_COUNT } from '../game/constants/ages';
+import { GAME_CONFIG } from '../game/config/resolveConfig';
 import { DIFFICULTY_IDS, UNIT_IDS, type DifficultyId, type UnitId } from '../game/types';
 import { detectDefaultQuality } from '../game/view/quality';
 import { FACTION_PALETTES, type FactionPaletteId } from '../game/view/theme';
@@ -36,8 +37,11 @@ export function defaultProgress(): ProgressState {
       fastestWinMs: null,
       longestMatchMs: 0,
       highestDifficultyWon: null,
+      turretsBuilt: 0,
+      turretKills: 0,
+      mostTurretsFielded: 0,
     },
-    codex: { discovered: ['militia_swordsman', 'hedge_archer', 'pike_guard'], encountered: [] },
+    codex: { discovered: ['militia_swordsman', 'hedge_archer', 'pike_guard'], encountered: [], turrets: [] },
     achievements: {},
     doctrinesUsed: [],
     history: [],
@@ -66,6 +70,10 @@ function num(value: unknown, fallback: number, min = -Infinity, max = Infinity):
 
 function unitList(value: unknown): UnitId[] {
   return Array.isArray(value) ? (value.filter((v) => (UNIT_IDS as readonly string[]).includes(v)) as UnitId[]) : [];
+}
+
+function turretList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && v in GAME_CONFIG.turrets) : [];
 }
 
 function storage(): Storage | null {
@@ -137,10 +145,14 @@ export function sanitizeProgress(raw: unknown): ProgressState {
       highestDifficultyWon: DIFFICULTY_IDS.includes(p.stats?.highestDifficultyWon as DifficultyId)
         ? (p.stats!.highestDifficultyWon as DifficultyId)
         : null,
+      turretsBuilt: Math.floor(num(p.stats?.turretsBuilt, 0, 0)),
+      turretKills: Math.floor(num(p.stats?.turretKills, 0, 0)),
+      mostTurretsFielded: Math.floor(num(p.stats?.mostTurretsFielded, 0, 0, 5)),
     },
     codex: {
       discovered: discovered.length > 0 ? discovered : base.codex.discovered,
       encountered: unitList(p.codex?.encountered),
+      turrets: turretList(p.codex?.turrets),
     },
     achievements: typeof p.achievements === 'object' && p.achievements !== null ? { ...p.achievements } : {},
     doctrinesUsed: Array.isArray(p.doctrinesUsed) ? p.doctrinesUsed.filter((d) => d === 'vanguard' || d === 'arcane' || d === 'siege') : [],

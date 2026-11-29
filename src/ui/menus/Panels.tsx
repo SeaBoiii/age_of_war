@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { GAME_CONFIG } from '../../game/config/resolveConfig';
-import { CODEX, counterSummary } from '../../game/content/codex';
+import { CODEX, TURRET_CODEX, counterSummary } from '../../game/content/codex';
 import { ACHIEVEMENTS, CHALLENGES, PALETTE_UNLOCKS, VARIANT_UNLOCKS, xpIntoLevel } from '../../game/content/progression';
-import { AGE_IDS, UNIT_CLASS_LABELS, UNIT_IDS, type AbilityId, type UnitClass, type UnitId } from '../../game/types';
+import { AGE_IDS, TURRET_ROLE_LABELS, UNIT_CLASS_LABELS, UNIT_IDS, type AbilityId, type TurretDefinition, type UnitClass, type UnitId } from '../../game/types';
 import { AGE_THEME, ECHO_FLAVOUR, FACTION_PALETTES } from '../../game/view/theme';
 import type { QualityPreset } from '../../game/view/quality';
 import { AudioEngine } from '../../audio/AudioEngine';
 import { gameBridge } from '../../state/gameBridge';
 import type { AchievementId, GameUiState, Settings } from '../../state/types';
-import { AbilityGlyph, AgeEmblem, CheckIcon, ClassGlyph, EchoIcon, GoldIcon, LockIcon, RelicIcon, ShardIcon, TrophyIcon } from '../icons';
+import { AbilityGlyph, AgeEmblem, CheckIcon, ClassGlyph, EchoIcon, GoldIcon, HelmIcon, LockIcon, RelicIcon, ShardIcon, TrophyIcon, TurretRoleGlyph } from '../icons';
+import { TurretPortrait } from '../hud/Fortifications';
+import { TURRET_ROLE_COLORS } from '../turretStyle';
 import { portraitUrl } from '../assetUrl';
 import { Modal } from './Modal';
 
@@ -37,7 +39,7 @@ export function HowToPlay() {
           <p>Two strongholds face each other across a single lane. Recruit warriors, push the front line and destroy the enemy fortress before yours falls.</p>
           <h3 className="font-display mb-1 mt-3 font-bold text-[var(--bronze-hi)]">Gold</h3>
           <p className="flex flex-wrap items-center gap-1">
-            <GoldIcon /> Your treasury earns passive income that grows with each age, plus a bounty for every enemy you defeat. Spend it on units, turret upgrades and advancing your civilisation.
+            <GoldIcon /> Your treasury earns passive income that grows with each age, plus a bounty for every enemy you defeat. Spend it on units, turrets and advancing your civilisation.
           </p>
         </section>
         <section className="panel p-[2cqh]">
@@ -50,7 +52,7 @@ export function HowToPlay() {
               </div>
             ))}
           </div>
-          <p>Advancing unlocks a new roster, a stronger turret and a sturdier fortress. Each age changes your half of the battlefield. Upgrade your turret up to Mk III within an age.</p>
+          <p>Advancing unlocks a new roster, three new turret designs and a sturdier fortress, and reforges your built-in turret. Each age changes your half of the battlefield.</p>
         </section>
         <section className="panel p-[2cqh]">
           <h3 className="font-display mb-1 flex items-center gap-1 font-bold text-[var(--bronze-hi)]"><EchoIcon /> Echo commands</h3>
@@ -91,7 +93,7 @@ export function HowToPlay() {
         <section className="panel p-[2cqh] md:col-span-2">
           <h3 className="font-display mb-1 font-bold text-[var(--bronze-hi)]">Controls</h3>
           <div className="grid gap-1 sm:grid-cols-2">
-            <p><span className="kbd">1</span>-<span className="kbd">4</span> recruit units - <span className="kbd">E</span> advance age - <span className="kbd">T</span> upgrade turret</p>
+            <p><span className="kbd">1</span>-<span className="kbd">5</span> recruit units - <span className="kbd">E</span> advance age - <span className="kbd">T</span> turrets panel</p>
             <p><span className="kbd">Q</span> <span className="kbd">W</span> <span className="kbd">R</span> <span className="kbd">F</span> Echo commands - <span className="kbd">Esc</span> pause / cancel targeting</p>
             <p>Touch: tap cards and command buttons; tap the battlefield to aim a Chrono Strike.</p>
             <p>Mobile tip: landscape orientation gives the best view of the battlefield.</p>
@@ -106,7 +108,30 @@ export function HowToPlay() {
 // Codex
 // ---------------------------------------------------------------------------
 
+type CodexTab = 'warriors' | 'turrets';
+
 export function Codex({ state }: { state: GameUiState }) {
+  const [tab, setTab] = useState<CodexTab>('warriors');
+  const pick = (next: CodexTab) => {
+    AudioEngine.instance.ui('click');
+    setTab(next);
+  };
+  return (
+    <Modal title="Codex" onClose={close} wide>
+      <div className="codex-tabs" role="tablist" aria-label="Codex sections">
+        <button type="button" role="tab" aria-selected={tab === 'warriors'} onClick={() => pick('warriors')}>
+          <HelmIcon /> Warriors <span className="codex-count">{state.progress.codex.discovered.length}/{UNIT_IDS.length}</span>
+        </button>
+        <button type="button" role="tab" aria-selected={tab === 'turrets'} onClick={() => pick('turrets')}>
+          <TurretRoleGlyph role="marksman" /> Turrets <span className="codex-count">{state.progress.codex.turrets.length}/{Object.keys(GAME_CONFIG.turrets).length}</span>
+        </button>
+      </div>
+      {tab === 'warriors' ? <WarriorCodex state={state} /> : <TurretCodex state={state} />}
+    </Modal>
+  );
+}
+
+function WarriorCodex({ state }: { state: GameUiState }) {
   const discovered = new Set(state.progress.codex.discovered);
   const [selected, setSelected] = useState<UnitId>('militia_swordsman');
   const def = GAME_CONFIG.units[selected];
@@ -115,62 +140,150 @@ export function Codex({ state }: { state: GameUiState }) {
   const summary = counterSummary(def.unitClass);
   const theme = AGE_THEME[def.age];
   return (
-    <Modal title="Unit Codex" onClose={close} wide>
-      <div className="grid gap-[2cqh] md:grid-cols-[1.3fr_1fr]">
-        <div className="grid gap-[1.4cqh]">
-          {GAME_CONFIG.ages.map((age) => (
-            <div key={age.id}>
-              <div className="font-display mb-1 flex items-center gap-2 text-cq-sm font-bold" style={{ color: AGE_THEME[age.id].css }}>
-                <AgeEmblem age={age.id} size="1.6em" /> {age.fullName}
-                <span className="font-sans text-cq-xs font-normal italic text-[var(--ink-muted)]">{age.tagline}</span>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {UNIT_IDS.filter((id) => GAME_CONFIG.units[id].age === age.id).map((id) => {
-                  const isKnown = discovered.has(id);
-                  return (
-                    <button key={id} type="button" aria-pressed={selected === id}
-                      className={`relative h-[11cqh] w-[11cqh] overflow-hidden rounded-lg border bg-black/40 ${selected === id ? 'border-[var(--bronze-hi)] ring-2 ring-[var(--bronze)]' : 'border-[var(--line)]'}`}
-                      onClick={() => { AudioEngine.instance.ui('click'); setSelected(id); }}
-                      aria-label={isKnown ? GAME_CONFIG.units[id].name : 'Undiscovered unit'}>
-                      <div className="absolute inset-0 bg-cover" style={{ backgroundImage: `url(${portraitUrl(id)})`, backgroundSize: '125% auto', backgroundPosition: '50% 15%', filter: isKnown ? 'none' : 'brightness(0) opacity(0.55)' }} />
-                      {!isKnown && <LockIcon className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-[var(--ink-muted)]" size="1.6em" />}
-                    </button>
-                  );
-                })}
-              </div>
+    <div className="grid gap-[2cqh] md:grid-cols-[1.3fr_1fr]">
+      <div className="grid content-start gap-[1.4cqh]">
+        {GAME_CONFIG.ages.map((age) => (
+          <div key={age.id}>
+            <div className="font-display mb-1 flex items-center gap-2 text-cq-sm font-bold" style={{ color: AGE_THEME[age.id].css }}>
+              <AgeEmblem age={age.id} size="1.6em" /> {age.fullName}
+              <span className="font-sans text-cq-xs font-normal italic text-[var(--ink-muted)]">{age.tagline}</span>
             </div>
-          ))}
-        </div>
-        <div className="panel flex flex-col gap-2 p-[2cqh]">
-          <div className="relative h-[26cqh] overflow-hidden rounded-lg border border-[var(--line)]" style={{ background: `radial-gradient(circle at 50% 30%, ${theme.css}55, #0b0e14 70%)` }}>
-            <div className="absolute inset-0 bg-contain bg-center bg-no-repeat" style={{ backgroundImage: `url(${portraitUrl(selected)})`, filter: known ? 'none' : 'brightness(0) opacity(0.6)' }} />
+            <div className="flex flex-wrap gap-2">
+              {UNIT_IDS.filter((id) => GAME_CONFIG.units[id].age === age.id).map((id) => {
+                const isKnown = discovered.has(id);
+                return (
+                  <button key={id} type="button" aria-pressed={selected === id}
+                    className="codex-tile"
+                    style={{ ['--age' as string]: AGE_THEME[age.id].css }}
+                    onClick={() => { AudioEngine.instance.ui('click'); setSelected(id); }}
+                    aria-label={isKnown ? GAME_CONFIG.units[id].name : 'Undiscovered unit'}>
+                    <div className="absolute inset-0 bg-cover" style={{ backgroundImage: `url(${portraitUrl(id)})`, backgroundSize: '125% auto', backgroundPosition: '50% 15%', filter: isKnown ? 'none' : 'brightness(0) opacity(0.55)' }} />
+                    {!isKnown && <LockIcon className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-[var(--ink-muted)]" size="1.6em" />}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <div className="font-display text-cq-lg font-bold" style={{ color: theme.css }}>{known ? def.name : 'Unknown Warrior'}</div>
-          {known ? (
-            <>
-              <div className="text-cq-xs italic text-[var(--ink-muted)]">{entry.title}</div>
-              <div className="flex flex-wrap gap-1 text-cq-xs">
-                <span className="chip"><ClassGlyph unitClass={def.unitClass} /> {UNIT_CLASS_LABELS[def.unitClass]}</span>
-                <span className="chip"><GoldIcon /> {def.cost || 'Deployed'}</span>
-              </div>
-              <div className="grid grid-cols-4 gap-1 text-center text-cq-xs tabular-nums">
-                <div className="rounded bg-black/30 p-1">HP<br /><b>{def.maxHp}</b></div>
-                <div className="rounded bg-black/30 p-1">DPS<br /><b>{Math.round((def.damage * 1000) / def.attackIntervalMs)}</b></div>
-                <div className="rounded bg-black/30 p-1">Range<br /><b>{def.attackRange}</b></div>
-                <div className="rounded bg-black/30 p-1">Speed<br /><b>{def.moveSpeed}</b></div>
-              </div>
-              <p className="text-cq-sm text-[var(--ink)]">{entry.ability}</p>
-              <p className="text-cq-xs text-[var(--good)]">Strong vs: {summary.strongVs.map((c) => UNIT_CLASS_LABELS[c]).join(', ') || '-'}</p>
-              <p className="text-cq-xs text-[var(--bad)]">Weak vs: {summary.weakVs.map((c) => UNIT_CLASS_LABELS[c]).join(', ') || '-'}</p>
-              <p className="text-cq-sm italic leading-relaxed text-[var(--ink-soft)]">"{entry.lore}"</p>
-              <p className="text-cq-xs text-[var(--echo)]">Tactics: {entry.tip}</p>
-            </>
-          ) : (
-            <p className="text-cq-sm text-[var(--ink-muted)]">Face or field this unit in battle to reveal its Codex entry.</p>
-          )}
-        </div>
+        ))}
       </div>
-    </Modal>
+      <div className="panel flex flex-col gap-2 p-[2cqh]">
+        <div className="codex-hero" style={{ background: `radial-gradient(circle at 50% 30%, ${theme.css}55, #0b0e14 70%)` }}>
+          <div className="absolute inset-0 bg-contain bg-center bg-no-repeat" style={{ backgroundImage: `url(${portraitUrl(selected)})`, filter: known ? 'none' : 'brightness(0) opacity(0.6)' }} />
+        </div>
+        <div className="font-display text-cq-lg font-bold" style={{ color: theme.css }}>{known ? def.name : 'Unknown Warrior'}</div>
+        {known ? (
+          <>
+            <div className="text-cq-xs italic text-[var(--ink-muted)]">{entry.title}</div>
+            <div className="flex flex-wrap gap-1 text-cq-xs">
+              <span className="chip"><ClassGlyph unitClass={def.unitClass} /> {UNIT_CLASS_LABELS[def.unitClass]}</span>
+              <span className="chip"><GoldIcon /> {def.cost || 'Deployed'}</span>
+            </div>
+            <div className="grid grid-cols-4 gap-1 text-center text-cq-xs tabular-nums">
+              <div className="stat-cell">HP<b>{def.maxHp}</b></div>
+              <div className="stat-cell">DPS<b>{Math.round((def.damage * 1000) / def.attackIntervalMs)}</b></div>
+              <div className="stat-cell">Range<b>{def.attackRange}</b></div>
+              <div className="stat-cell">Speed<b>{def.moveSpeed}</b></div>
+            </div>
+            <p className="text-cq-sm text-[var(--ink)]">{entry.ability}</p>
+            <p className="text-cq-xs text-[var(--good)]">Strong vs: {summary.strongVs.map((c) => UNIT_CLASS_LABELS[c]).join(', ') || '-'}</p>
+            <p className="text-cq-xs text-[var(--bad)]">Weak vs: {summary.weakVs.map((c) => UNIT_CLASS_LABELS[c]).join(', ') || '-'}</p>
+            <p className="text-cq-sm italic leading-relaxed text-[var(--ink-soft)]">"{entry.lore}"</p>
+            <p className="text-cq-xs text-[var(--echo)]">Tactics: {entry.tip}</p>
+          </>
+        ) : (
+          <p className="text-cq-sm text-[var(--ink-muted)]">Face or field this unit in battle to reveal its Codex entry.</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const TARGETING_LABELS: Record<TurretDefinition['targeting'], string> = {
+  nearest: 'Nearest enemy',
+  cluster: 'Densest pack of enemies',
+  air: 'Flyers first, then the nearest enemy',
+};
+
+function turretSpecial(level: TurretDefinition['levels'][number]): string {
+  const parts: string[] = [];
+  if (level.pierce > 0) parts.push(`Pierce ${level.pierce}`);
+  if (level.splashRadius > 0) parts.push(`Splash ${level.splashRadius}`);
+  if (level.chain > 0) parts.push(`Chain ${level.chain}`);
+  if (level.knockbackPx > 0) parts.push('Knockback');
+  if (level.slow) parts.push(`Slow ${Math.round((1 - level.slow.moveSpeedMultiplier) * 100)}%`);
+  return parts.join(', ') || '-';
+}
+
+function TurretCodex({ state }: { state: GameUiState }) {
+  const built = new Set(state.progress.codex.turrets);
+  const [selected, setSelected] = useState<string>(GAME_CONFIG.ages[0]!.turrets[0]!.id);
+  const def = GAME_CONFIG.turrets[selected]!;
+  const entry = TURRET_CODEX[selected];
+  const theme = AGE_THEME[def.age];
+  const slots = GAME_CONFIG.meta.turretSlots;
+  return (
+    <div className="grid gap-[2cqh] md:grid-cols-[1.3fr_1fr]">
+      <div className="grid content-start gap-[1.4cqh]">
+        <p className="text-cq-xs text-[var(--ink-muted)]">
+          Every age offers {GAME_CONFIG.ages[0]!.turrets.length} turret designs, each upgradable to Mk III. Your fortress starts with {slots.initial} turret slot; unlock up to {slots.max} from the Turrets panel (<span className="kbd">T</span>). Selling refunds {Math.round(slots.sellRefund * 100)}% of the gold invested.
+        </p>
+        {GAME_CONFIG.ages.map((age) => (
+          <div key={age.id}>
+            <div className="font-display mb-1 flex items-center gap-2 text-cq-sm font-bold" style={{ color: AGE_THEME[age.id].css }}>
+              <AgeEmblem age={age.id} size="1.6em" /> {age.fullName}
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              {age.turrets.map((t) => (
+                <button key={t.id} type="button" aria-pressed={selected === t.id} className="codex-turret"
+                  style={{ ['--age' as string]: AGE_THEME[age.id].css, ['--role' as string]: TURRET_ROLE_COLORS[t.role] }}
+                  onClick={() => { AudioEngine.instance.ui('click'); setSelected(t.id); }}>
+                  <TurretPortrait turretId={t.id} role={t.role} size="3.4em" />
+                  <span className="codex-turret-text min-w-0">
+                    <span className="block font-display font-bold leading-tight text-[var(--ink)]">{t.name}</span>
+                    <span className="flex items-center gap-1 whitespace-nowrap text-[var(--role)]"><TurretRoleGlyph role={t.role} /> <span className="codex-turret-role">{TURRET_ROLE_LABELS[t.role]}</span></span>
+                  </span>
+                  {built.has(t.id) && <CheckIcon className="absolute right-[0.4em] top-[0.4em] text-[var(--good)]" />}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="panel flex flex-col gap-2 p-[2cqh]">
+        <div className="codex-hero grid place-items-center" style={{ background: `radial-gradient(circle at 50% 40%, ${theme.css}55, #0b0e14 72%)` }}>
+          <TurretPortrait turretId={def.id} role={def.role} size="min(24cqh, 100%)" />
+        </div>
+        <div className="font-display text-cq-lg font-bold" style={{ color: theme.css }}>{def.name}</div>
+        {entry && <div className="text-cq-xs italic text-[var(--ink-muted)]">{entry.title}</div>}
+        <div className="flex flex-wrap gap-1 text-cq-xs">
+          <span className="chip" style={{ color: TURRET_ROLE_COLORS[def.role] }}><TurretRoleGlyph role={def.role} /> {TURRET_ROLE_LABELS[def.role]}</span>
+          <span className="chip"><GoldIcon /> {def.buildCost}</span>
+          <span className="chip">{def.canHitFlying ? 'Hits flyers' : 'Ground only'}</span>
+          {built.has(def.id) && <span className="chip text-[var(--good)]"><CheckIcon /> Built</span>}
+        </div>
+        <p className="text-cq-sm text-[var(--ink)]">{def.description}</p>
+        <div className="text-cq-xs text-[var(--ink-soft)]">Targets: <b className="text-[var(--ink)]">{TARGETING_LABELS[def.targeting]}</b></div>
+        {Object.keys(def.bonusVs).length > 0 && (
+          <div className="text-cq-xs text-[var(--good)]">
+            Bonus vs: {(Object.entries(def.bonusVs) as Array<[UnitClass, number]>).map(([c, m]) => `${UNIT_CLASS_LABELS[c]} +${Math.round((m - 1) * 100)}%`).join(', ')}
+          </div>
+        )}
+        <table className="mk-table text-cq-xs tabular-nums">
+          <thead>
+            <tr><th scope="col"><span className="sr-only">Stat</span></th><th scope="col">Mk I</th><th scope="col">Mk II</th><th scope="col">Mk III</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">Damage</th>{def.levels.map((l, i) => <td key={i}>{Math.round(l.damage)}</td>)}</tr>
+            <tr><th scope="row">Shots/s</th>{def.levels.map((l, i) => <td key={i}>{(1000 / l.attackIntervalMs).toFixed(1)}</td>)}</tr>
+            <tr><th scope="row">Range</th>{def.levels.map((l, i) => <td key={i}>{Math.round(l.range)}</td>)}</tr>
+            <tr><th scope="row">Special</th>{def.levels.map((l, i) => <td key={i}>{turretSpecial(l)}</td>)}</tr>
+            <tr><th scope="row">Cost</th>{def.levels.map((_, i) => <td key={i}>{i === 0 ? def.buildCost : def.levels[i - 1]!.upgradeCost ?? '-'}</td>)}</tr>
+          </tbody>
+        </table>
+        {entry && <p className="text-cq-sm italic leading-relaxed text-[var(--ink-soft)]">"{entry.lore}"</p>}
+        {entry && <p className="text-cq-xs text-[var(--echo)]">Tactics: {entry.tip}</p>}
+      </div>
+    </div>
   );
 }
 
@@ -262,7 +375,7 @@ export function ProgressPanel({ state }: { state: GameUiState }) {
   const level = xpIntoLevel(p.xp);
   return (
     <Modal title="Chronicle" onClose={close} wide>
-      <div className="grid gap-[2cqh] md:grid-cols-3">
+      <div className="grid gap-[2cqh] md:grid-flow-row-dense md:grid-cols-3">
         <section className="panel p-[2cqh] md:col-span-1">
           <div className="font-display text-cq-lg font-bold text-[var(--bronze-hi)]">Commander Level {level.level}</div>
           <div className="meter mt-2 h-3"><div className="fill" style={{ width: `${(level.into / level.needed) * 100}%`, background: 'linear-gradient(90deg,#a8722a,#ffd36b)' }} /></div>
@@ -276,6 +389,32 @@ export function ProgressPanel({ state }: { state: GameUiState }) {
             <div>Highest age: <b>{GAME_CONFIG.ages[p.highestAgeReached]!.fullName}</b></div>
             <div>Hardest foe beaten: <b>{p.stats.highestDifficultyWon ? GAME_CONFIG.difficulties[p.stats.highestDifficultyWon].name : '-'}</b></div>
             <div>Codex: <b>{p.codex.discovered.length} / {UNIT_IDS.length}</b> units</div>
+          </div>
+        </section>
+        <section className="panel p-[2cqh] md:col-span-2">
+          <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="font-display font-bold text-[var(--bronze-hi)]">Fortifications</h3>
+            <span className="text-cq-xs text-[var(--ink-muted)]">{p.codex.turrets.length} / {Object.keys(GAME_CONFIG.turrets).length} turret designs built</span>
+          </div>
+          <div className="grid grid-cols-3 gap-2 text-center text-cq-xs tabular-nums">
+            <div className="stat-cell">Turrets built<b>{p.stats.turretsBuilt}</b></div>
+            <div className="stat-cell">Turret kills<b>{p.stats.turretKills}</b></div>
+            <div className="stat-cell">Most on the walls<b>{p.stats.mostTurretsFielded} / {GAME_CONFIG.meta.turretSlots.max}</b></div>
+          </div>
+          <div className="armoury mt-2">
+            {GAME_CONFIG.ages.map((age) => (
+              <div key={age.id} className="armoury-age" style={{ ['--age' as string]: AGE_THEME[age.id].css }}>
+                <AgeEmblem age={age.id} size="1.5em" />
+                {age.turrets.map((t) => {
+                  const owned = p.codex.turrets.includes(t.id);
+                  return (
+                    <span key={t.id} className={`armoury-cell ${owned ? 'owned' : ''}`} title={owned ? t.name : `${t.name} (not yet built)`}>
+                      <span style={{ filter: owned ? 'none' : 'grayscale(1) brightness(0.45)' }}><TurretPortrait turretId={t.id} role={t.role} size="2.3em" /></span>
+                    </span>
+                  );
+                })}
+              </div>
+            ))}
           </div>
         </section>
         <section className="panel p-[2cqh] md:col-span-2">

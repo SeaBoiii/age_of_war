@@ -79,6 +79,9 @@ function emptyStats(): SideStats {
     turretKills: 0,
     turretDamage: 0,
     slotsUnlocked: 1,
+    maxTurretsFielded: 1,
+    turretTypesBuilt: [],
+    bestTurretLevel: 0,
     lastStands: 0,
   };
 }
@@ -328,6 +331,10 @@ export class MatchSim {
     state.stats.goldSpent += def.buildCost;
     state.stats.turretsBuilt += 1;
     base.turrets[slot] = this.makeTurret(side, slot, def, def.buildCost);
+    if (!state.stats.turretTypesBuilt.includes(def.id)) {
+      state.stats.turretTypesBuilt.push(def.id);
+    }
+    state.stats.maxTurretsFielded = Math.max(state.stats.maxTurretsFielded, base.turrets.filter(Boolean).length);
     this.emit({ type: 'turret_built', side, slot, turretId: def.id, ageIndex: def.ageIndex });
     return 'ok';
   }
@@ -356,6 +363,7 @@ export class MatchSim {
     state.stats.turretUpgrades += 1;
     turret.level += 1;
     turret.invested += cost;
+    state.stats.bestTurretLevel = Math.max(state.stats.bestTurretLevel, turret.level);
     turret.cooldownMs = Math.min(turret.cooldownMs, 250);
     this.emit({ type: 'turret_upgraded', side, slot, turretId: turret.typeId, level: turret.level });
     return 'ok';

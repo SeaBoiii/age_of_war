@@ -56,6 +56,9 @@ def reset_scene():
     return scene
 
 
+RENDER_SAMPLE_SCALE = 2.0
+
+
 def setup_render(width, height, samples=24, transparent=True, engine='BLENDER_EEVEE'):
     scene = bpy.context.scene
     try:
@@ -79,10 +82,10 @@ def setup_render(width, height, samples=24, transparent=True, engine='BLENDER_EE
     scene.view_settings.gamma = 1.0
     if scene.render.engine == 'BLENDER_EEVEE':
         ee = scene.eevee
-        ee.taa_render_samples = samples
+        ee.taa_render_samples = max(samples, int(samples * RENDER_SAMPLE_SCALE))
         ee.use_shadows = True
-        ee.shadow_ray_count = 2
-        ee.shadow_step_count = 8
+        ee.shadow_ray_count = 3
+        ee.shadow_step_count = 12
         ee.use_raytracing = True
         try:
             ee.ray_tracing_method = 'SCREEN'
@@ -133,8 +136,9 @@ def setup_camera(width_px, height_px, anchor_px=None, elevation_deg=CAMERA_ELEVA
 
     if anchor_px is None:
         anchor_px = (width_px / 2, height_px - 12)
-    # Camera shift is expressed as a fraction of the larger render dimension.
-    largest = max(width_px, height_px)
+    # With a horizontal sensor fit, camera shift is a fraction of the render width
+    # (this matters for frames taller than they are wide, e.g. platform towers).
+    largest = width_px
     cam_data.shift_x = (width_px / 2 - anchor_px[0]) / largest
     cam_data.shift_y = (anchor_px[1] - height_px / 2) / largest
     return cam
@@ -210,42 +214,201 @@ def make_material(name, color, rough=0.6, metal=0.0, kind='plain', emission=None
         except Exception:
             pass
 
-    if variation > 0 or bump > 0:
-        tex_coord = nt.nodes.new('ShaderNodeTexCoord')
-        noise = nt.nodes.new('ShaderNodeTexNoise')
-        scale = {'wood': 6.0, 'bark': 4.0, 'stone': 3.5, 'metal': 9.0, 'cloth': 14.0, 'leather': 10.0,
-                 'skin': 5.0, 'foliage': 7.0, 'magic': 3.0}.get(kind, 6.0)
-        noise.inputs['Scale'].default_value = scale
-        noise.inputs['Detail'].default_value = 4.0
-        noise.inputs['Roughness'].default_value = 0.55
-        nt.links.new(tex_coord.outputs['Object'], noise.inputs['Vector'])
-        if kind in ('wood', 'bark'):
-            # Stretch noise along local Z for grain.
-            mapping = nt.nodes.new('ShaderNodeMapping')
-            mapping.inputs['Scale'].default_value = (4.0, 4.0, 0.6)
-            nt.links.new(tex_coord.outputs['Object'], mapping.inputs['Vector'])
-            nt.links.new(mapping.outputs['Vector'], noise.inputs['Vector'])
-        if variation > 0:
-            ramp = nt.nodes.new('ShaderNodeValToRGB')
-            dark = tuple(max(0.0, c * (1 - variation * 1.6)) for c in base)
-            light = tuple(min(1.0, c * (1 + variation)) for c in base)
-            ramp.color_ramp.elements[0].position = 0.35
-            ramp.color_ramp.elements[0].color = (*dark, 1)
-            ramp.color_ramp.elements[1].position = 0.68
-            ramp.color_ramp.elements[1].color = (*light, 1)
-            nt.links.new(noise.outputs['Fac'], ramp.inputs['Fac'])
-            nt.links.new(ramp.outputs['Color'], bsdf.inputs['Base Color'])
-        if bump > 0:
-            bump_node = nt.nodes.new('ShaderNodeBump')
-            bump_node.inputs['Strength'].default_value = bump
-            bump_node.inputs['Distance'].default_value = 0.02
-            nt.links.new(noise.outputs['Fac'], bump_node.inputs['Height'])
-            nt.links.new(bump_node.outputs['Normal'], bsdf.inputs['Normal'])
+    if variation > 0 or bump > 0 or kind not in ('plain', 'magic'):
+        _detail_texture(nt, bsdf, base, rough, kind, variation, bump, cavity=emission is None or emission_strength <= 0)
 
     mat['aow_team'] = bool(team)
     mat['aow_emissive'] = emission is not None and emission_strength > 0
     _MATERIAL_CACHE[key] = mat
     return mat
+
+
+# ---------------------------------------------------------------------------
+# Procedural surface detail (v2): kind-specific patterns + cavity darkening
+# ---------------------------------------------------------------------------
+
+DETAIL_QUALITY = 2  # 1 = legacy noise only, 2 = patterns + cavity occlusion
+
+
+def _socket(sockets, identifier):
+    for sock in sockets:
+        if sock.identifier == identifier:
+            return sock
+    raise KeyError(identifier)
+
+
+def _mix_color(nt, a, b, fac, blend='MULTIPLY'):
+    """Colour mix that works on Blender 4.x and 5.x (ShaderNodeMix in RGBA mode)."""
+    mix = nt.nodes.new('ShaderNodeMix')
+    mix.data_type = 'RGBA'
+    mix.blend_type = blend
+    if isinstance(fac, (int, float)):
+        _socket(mix.inputs, 'Factor_Float').default_value = fac
+    else:
+        nt.links.new(fac, _socket(mix.inputs, 'Factor_Float'))
+    for ident, src in (('A_Color', a), ('B_Color', b)):
+        if isinstance(src, tuple):
+            _socket(mix.inputs, ident).default_value = src
+        else:
+            nt.links.new(src, _socket(mix.inputs, ident))
+    return _socket(mix.outputs, 'Result_Color')
+
+
+def _math(nt, op, a, b=0.0, clamp=False):
+    node = nt.nodes.new('ShaderNodeMath')
+    node.operation = op
+    node.use_clamp = clamp
+    for idx, src in ((0, a), (1, b)):
+        if isinstance(src, (int, float)):
+            node.inputs[idx].default_value = src
+        else:
+            nt.links.new(src, node.inputs[idx])
+    return node.outputs[0]
+
+
+def _detail_texture(nt, bsdf, base, rough, kind, variation, bump, cavity=True):
+    tex_coord = nt.nodes.new('ShaderNodeTexCoord')
+    vec = tex_coord.outputs['Object']
+    noise = nt.nodes.new('ShaderNodeTexNoise')
+    scale = {'wood': 6.0, 'bark': 4.0, 'stone': 3.5, 'metal': 9.0, 'cloth': 14.0, 'leather': 10.0,
+             'skin': 5.0, 'foliage': 7.0, 'magic': 3.0}.get(kind, 6.0)
+    noise.inputs['Scale'].default_value = scale
+    noise.inputs['Detail'].default_value = 5.0
+    noise.inputs['Roughness'].default_value = 0.55
+    noise_vec = vec
+    if kind in ('wood', 'bark'):
+        mapping = nt.nodes.new('ShaderNodeMapping')
+        mapping.inputs['Scale'].default_value = (4.0, 4.0, 0.6)
+        nt.links.new(vec, mapping.inputs['Vector'])
+        noise_vec = mapping.outputs['Vector']
+    nt.links.new(noise_vec, noise.inputs['Vector'])
+    fac = noise.outputs['Fac']
+
+    # Colour mottling (as before).
+    color = None
+    if variation > 0:
+        ramp = nt.nodes.new('ShaderNodeValToRGB')
+        dark = tuple(max(0.0, c * (1 - variation * 1.6)) for c in base)
+        light = tuple(min(1.0, c * (1 + variation)) for c in base)
+        ramp.color_ramp.elements[0].position = 0.35
+        ramp.color_ramp.elements[0].color = (*dark, 1)
+        ramp.color_ramp.elements[1].position = 0.68
+        ramp.color_ramp.elements[1].color = (*light, 1)
+        nt.links.new(fac, ramp.inputs['Fac'])
+        color = ramp.outputs['Color']
+
+    height = fac
+    rough_out = None
+    if DETAIL_QUALITY >= 2:
+        pattern = None
+        pattern_strength = 0.0
+        if kind in ('wood', 'bark'):
+            # Growth bands distorted by the grain noise.
+            wave = nt.nodes.new('ShaderNodeTexWave')
+            wave.wave_type = 'BANDS'
+            try:
+                wave.bands_direction = 'Z'
+            except Exception:
+                pass
+            wave.inputs['Scale'].default_value = 3.0 if kind == 'bark' else 5.5
+            wave.inputs['Distortion'].default_value = 7.0
+            wave.inputs['Detail'].default_value = 3.0
+            nt.links.new(noise_vec, wave.inputs['Vector'])
+            pattern = wave.outputs['Fac']
+            pattern_strength = 0.28 if kind == 'wood' else 0.38
+        elif kind == 'metal':
+            # Brushed streaks and fine scratches that also roughen the surface.
+            streak_map = nt.nodes.new('ShaderNodeMapping')
+            streak_map.inputs['Scale'].default_value = (1.0, 60.0, 60.0)
+            nt.links.new(vec, streak_map.inputs['Vector'])
+            streak = nt.nodes.new('ShaderNodeTexNoise')
+            streak.inputs['Scale'].default_value = 3.0
+            streak.inputs['Detail'].default_value = 2.0
+            nt.links.new(streak_map.outputs['Vector'], streak.inputs['Vector'])
+            vor = nt.nodes.new('ShaderNodeTexVoronoi')
+            try:
+                vor.feature = 'DISTANCE_TO_EDGE'
+            except Exception:
+                pass
+            vor.inputs['Scale'].default_value = 34.0
+            nt.links.new(vec, vor.inputs['Vector'])
+            scratches = _math(nt, 'MULTIPLY', _math(nt, 'LESS_THAN', vor.outputs['Distance'], 0.01), 0.5)
+            pattern = _math(nt, 'MAXIMUM', _math(nt, 'MULTIPLY', streak.outputs['Fac'], 0.6), scratches)
+            pattern_strength = 0.07
+            rough_out = _math(nt, 'ADD', _math(nt, 'MULTIPLY', scratches, 0.18), rough, clamp=True)
+        elif kind == 'cloth':
+            # Fine weave: crossed bands at high frequency.
+            wx = nt.nodes.new('ShaderNodeTexWave')
+            wx.wave_type = 'BANDS'
+            wx.inputs['Scale'].default_value = 70.0
+            nt.links.new(vec, wx.inputs['Vector'])
+            wy = nt.nodes.new('ShaderNodeTexWave')
+            wy.wave_type = 'BANDS'
+            try:
+                wy.bands_direction = 'Z'
+            except Exception:
+                pass
+            wy.inputs['Scale'].default_value = 70.0
+            nt.links.new(vec, wy.inputs['Vector'])
+            pattern = _math(nt, 'MULTIPLY', wx.outputs['Fac'], wy.outputs['Fac'])
+            pattern_strength = 0.12
+        elif kind in ('stone',):
+            # Irregular cells with darker cracks between them.
+            cells = nt.nodes.new('ShaderNodeTexVoronoi')
+            cells.inputs['Scale'].default_value = 4.5
+            nt.links.new(vec, cells.inputs['Vector'])
+            edges = nt.nodes.new('ShaderNodeTexVoronoi')
+            try:
+                edges.feature = 'DISTANCE_TO_EDGE'
+            except Exception:
+                pass
+            edges.inputs['Scale'].default_value = 4.5
+            nt.links.new(vec, edges.inputs['Vector'])
+            crack = _math(nt, 'LESS_THAN', edges.outputs['Distance'], 0.04)
+            pattern = _math(nt, 'SUBTRACT', _math(nt, 'MULTIPLY', cells.outputs['Distance'], 0.8), _math(nt, 'MULTIPLY', crack, 0.6))
+            pattern_strength = 0.3
+        elif kind in ('leather', 'skin', 'foliage'):
+            pores = nt.nodes.new('ShaderNodeTexVoronoi')
+            pores.inputs['Scale'].default_value = {'leather': 55.0, 'skin': 90.0, 'foliage': 25.0}[kind]
+            nt.links.new(vec, pores.inputs['Vector'])
+            pattern = pores.outputs['Distance']
+            pattern_strength = {'leather': 0.14, 'skin': 0.04, 'foliage': 0.18}[kind]
+        if pattern is not None:
+            if color is not None:
+                shade = nt.nodes.new('ShaderNodeValToRGB')
+                shade.color_ramp.elements[0].color = (0.62, 0.6, 0.58, 1)
+                shade.color_ramp.elements[1].color = (1.08, 1.06, 1.04, 1)
+                nt.links.new(pattern, shade.inputs['Fac'])
+                color = _mix_color(nt, color, shade.outputs['Color'], pattern_strength * 2.2, 'MULTIPLY')
+            height = _math(nt, 'ADD', fac, _math(nt, 'MULTIPLY', pattern, 0.6))
+
+    if color is not None and cavity and DETAIL_QUALITY >= 2:
+        # Cavity occlusion: creases, joints and the undersides of gear read darker.
+        ao = nt.nodes.new('ShaderNodeAmbientOcclusion')
+        try:
+            ao.samples = 8
+        except Exception:
+            pass
+        ao.inputs['Distance'].default_value = 0.09
+        nt.links.new(color, ao.inputs['Color'])
+        cav = nt.nodes.new('ShaderNodeValToRGB')
+        cav.color_ramp.elements[0].position = 0.0
+        cav.color_ramp.elements[0].color = (0.5, 0.48, 0.47, 1)
+        cav.color_ramp.elements[1].position = 0.85
+        cav.color_ramp.elements[1].color = (1, 1, 1, 1)
+        nt.links.new(ao.outputs['AO'], cav.inputs['Fac'])
+        color = _mix_color(nt, color, cav.outputs['Color'], 1.0, 'MULTIPLY')
+
+    if color is not None:
+        nt.links.new(color, bsdf.inputs['Base Color'])
+    if rough_out is not None:
+        nt.links.new(rough_out, bsdf.inputs['Roughness'])
+    if bump > 0:
+        bump_node = nt.nodes.new('ShaderNodeBump')
+        bump_node.inputs['Strength'].default_value = bump
+        bump_node.inputs['Distance'].default_value = 0.02
+        nt.links.new(height, bump_node.inputs['Height'])
+        nt.links.new(bump_node.outputs['Normal'], bsdf.inputs['Normal'])
 
 
 def team_material(name='cloth', rough=0.75, kind='cloth'):
@@ -363,7 +526,7 @@ def _mesh_object(name, mesh, material, parent, location, rotation, scale, bevel,
 
 
 def box(name, size, location=(0, 0, 0), material=None, parent=None, rotation=(0, 0, 0), bevel=0.02,
-        segments=2, offset=(0, 0, 0), taper=None, scale=(1, 1, 1)):
+        segments=3, offset=(0, 0, 0), taper=None, scale=(1, 1, 1)):
     """Bevelled box. `offset` moves the geometry relative to the object origin (pivot).
     `taper` = (sx, sy) scales the top face, giving wedge/trapezoid shapes."""
     mesh = bpy.data.meshes.new(name)
@@ -382,7 +545,7 @@ def box(name, size, location=(0, 0, 0), material=None, parent=None, rotation=(0,
 
 
 def sphere(name, radius, location=(0, 0, 0), material=None, parent=None, scale=(1, 1, 1), rotation=(0, 0, 0),
-           segments=20, rings=12, offset=(0, 0, 0)):
+           segments=32, rings=18, offset=(0, 0, 0)):
     mesh = bpy.data.meshes.new(name)
     bm = bmesh.new()
     bmesh.ops.create_uvsphere(bm, u_segments=segments, v_segments=rings, radius=radius)
@@ -393,7 +556,7 @@ def sphere(name, radius, location=(0, 0, 0), material=None, parent=None, scale=(
 
 
 def cylinder(name, radius, depth, location=(0, 0, 0), material=None, parent=None, rotation=(0, 0, 0),
-             radius_top=None, segments=16, bevel=0.01, offset=(0, 0, 0), scale=(1, 1, 1), smooth=True, cap=True):
+             radius_top=None, segments=28, bevel=0.01, offset=(0, 0, 0), scale=(1, 1, 1), smooth=True, cap=True):
     """Cylinder/cone along local Z, centred on its origin unless offset."""
     mesh = bpy.data.meshes.new(name)
     bm = bmesh.new()
@@ -407,7 +570,7 @@ def cylinder(name, radius, depth, location=(0, 0, 0), material=None, parent=None
 
 
 def torus(name, major, minor, location=(0, 0, 0), material=None, parent=None, rotation=(0, 0, 0),
-          major_segments=24, minor_segments=8, scale=(1, 1, 1)):
+          major_segments=36, minor_segments=12, scale=(1, 1, 1)):
     mesh = bpy.data.meshes.new(name)
     bm = bmesh.new()
     for i in range(major_segments):
@@ -430,7 +593,7 @@ def torus(name, major, minor, location=(0, 0, 0), material=None, parent=None, ro
     return _mesh_object(name, mesh, material, parent, location, rotation, scale, 0, 0)
 
 
-def lathe(name, profile, location=(0, 0, 0), material=None, parent=None, rotation=(0, 0, 0), segments=20,
+def lathe(name, profile, location=(0, 0, 0), material=None, parent=None, rotation=(0, 0, 0), segments=32,
           scale=(1, 1, 1), smooth=True):
     """Revolve a list of (radius, z) points around local Z."""
     mesh = bpy.data.meshes.new(name)
@@ -473,6 +636,33 @@ def extrude_profile(name, points, depth, location=(0, 0, 0), material=None, pare
     _finish(mesh, bm, smooth=False)
     return _mesh_object(name, mesh, material, parent, location, rotation, scale, bevel, 1)
 
+
+def soften(obj, levels=1, smooth=True):
+    """Round a blocky mesh with a Catmull-Clark subdivision (after any bevel), for organic forms."""
+    mod = obj.modifiers.new('Subsurf', 'SUBSURF')
+    mod.levels = levels
+    mod.render_levels = levels
+    if smooth and obj.type == 'MESH':
+        for poly in obj.data.polygons:
+            poly.use_smooth = True
+    return obj
+
+
+def limb(name, radius_bottom, radius_top, length, location=(0, 0, 0), material=None, parent=None, bulge=0.12,
+         segments=24, rotation=(0, 0, 0)):
+    """Tapered limb segment along -Z from its origin, with a gentle muscle bulge (lathe profile)."""
+    rb, rt = radius_bottom, radius_top
+    mid = (rb + rt) * 0.5 * (1 + bulge)
+    profile = [
+        (0.0, -length * 0.5 - rb * 0.25),
+        (rb * 0.9, -length * 0.5),
+        (rb, -length * 0.34),
+        (mid, -length * 0.02),
+        (rt * (1 + bulge * 0.4), length * 0.3),
+        (rt, length * 0.5),
+        (0.0, length * 0.5 + rt * 0.25),
+    ]
+    return lathe(name, profile, location, material, parent, rotation, segments=segments)
 
 def empty(name, location=(0, 0, 0), parent=None, rotation=(0, 0, 0)):
     obj = bpy.data.objects.new(name, None)
@@ -612,6 +802,9 @@ def key_sequence(keys, t):
     return keys[-1][1]
 
 
+FRAME_SCALE = 1.75  # animation smoothness: more samples per animation, same duration
+
+
 def bake_animations(rig, animations, extra_frame_fn=None):
     """
     animations: list of dicts {name, frames, fn(t, i) -> pose, loop(bool), impact(optional index)}
@@ -622,12 +815,16 @@ def bake_animations(rig, animations, extra_frame_fn=None):
     frame_map = []
     meta = {}
     for anim in animations:
-        count = anim['frames']
+        base_count = anim['frames']
+        count = max(base_count, int(round(base_count * FRAME_SCALE)))
+        impact = anim.get('impact')
+        if impact is not None and base_count > 1:
+            impact = int(round(impact / (base_count - 1) * (count - 1)))
         meta[anim['name']] = {
             'frames': count,
-            'fps': anim.get('fps', 12),
+            'fps': round(anim.get('fps', 12) * count / base_count, 2),
             'loop': anim.get('loop', False),
-            'impact': anim.get('impact'),
+            'impact': impact,
         }
         for i in range(count):
             t = i / count if anim.get('loop', False) else (i / max(1, count - 1))

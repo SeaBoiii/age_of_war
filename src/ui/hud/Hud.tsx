@@ -267,7 +267,7 @@ function UnitCard({ card, hud, showHotkeys }: { card: UnitCardHud; hud: BattleHu
         {card.queuedCount > 0 && <span key={card.queuedCount} className="queue-badge" style={{ fontSize: fs(10, 1.4) }}>x{card.queuedCount}</span>}
         <div className="nameplate">
           <div className="compact-hide font-display line-clamp-2 font-bold leading-[1.05] text-[var(--ink)]" style={{ fontSize: fs(10, 1.42) }}>{card.name}</div>
-          <span className="cost-gem mt-[calc(var(--u)*0.3)] tabular-nums" style={{ fontSize: fs(10, 1.55), color: card.affordable ? 'var(--gold)' : 'var(--bad)' }}>
+          <span className={`cost-gem mt-[calc(var(--u)*0.3)] tabular-nums ${card.affordable ? '' : 'poor'}`} style={{ fontSize: fs(10, 1.55) }}>
             <GoldIcon size="1em" /> {card.cost}
           </span>
         </div>

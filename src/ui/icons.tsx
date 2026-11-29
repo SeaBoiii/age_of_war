@@ -1,4 +1,5 @@
-import type { SVGProps } from 'react';
+import type { CSSProperties, SVGProps } from 'react';
+import { assetUrl } from './assetUrl';
 import type { AbilityId, AgeId, UnitClass } from '../game/types';
 
 type IconProps = SVGProps<SVGSVGElement> & { size?: number | string };
@@ -11,28 +12,34 @@ function Svg({ size = '1em', children, ...rest }: IconProps & { children: React.
   );
 }
 
-export const GoldIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <ellipse cx="12" cy="7" rx="7" ry="3" fill="#f2c14e" stroke="#7a4f12" />
-    <path d="M5 7v4c0 1.7 3.1 3 7 3s7-1.3 7-3V7" fill="#d9a03a" stroke="#7a4f12" />
-    <path d="M5 11v4c0 1.7 3.1 3 7 3s7-1.3 7-3v-4" fill="#c48a2a" stroke="#7a4f12" />
-    <path d="M9 6.5h6" stroke="#fff3c4" strokeWidth={1.2} />
-  </Svg>
-);
 
-export const EchoIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <circle cx="12" cy="12" r="8" fill="url(#echoG)" stroke="#bff3ff" />
-    <path d="M8 12c1.5-3 6.5-3 8 0-1.5 3-6.5 3-8 0z" stroke="#eafcff" />
-    <circle cx="12" cy="12" r="1.6" fill="#eafcff" stroke="none" />
-    <defs>
-      <radialGradient id="echoG" cx="0.4" cy="0.35">
-        <stop offset="0" stopColor="#c9f6ff" />
-        <stop offset="1" stopColor="#2a6f9c" />
-      </radialGradient>
-    </defs>
-  </Svg>
-);
+
+interface RenderedIconProps {
+  size?: number | string;
+  className?: string;
+  style?: CSSProperties;
+  title?: string;
+}
+
+/** A Blender-rendered resource icon (scripts/assets/build_icons.py), sized like a glyph. */
+function Rendered({ name, size = '1em', className, style, title }: RenderedIconProps & { name: string }) {
+  const dim = typeof size === 'number' ? `${size}px` : size;
+  return (
+    <img
+      src={assetUrl(`assets/ui/icons/${name}.webp`)}
+      alt={title ?? ''}
+      aria-hidden={title ? undefined : true}
+      draggable={false}
+      className={`rendered-icon ${className ?? ''}`}
+      style={{ width: `calc(${dim} * 1.18)`, height: `calc(${dim} * 1.18)`, margin: `calc(${dim} * -0.09)`, ...style }}
+    />
+  );
+}
+
+export const GoldIcon = (p: RenderedIconProps) => <Rendered name="gold" {...p} />;
+export const EchoIcon = (p: RenderedIconProps) => <Rendered name="echo" {...p} />;
+export const ShardIcon = (p: RenderedIconProps) => <Rendered name="shard" {...p} />;
+export const TrophyIcon = (p: RenderedIconProps) => <Rendered name="trophy" {...p} />;
 
 export const RelicIcon = (p: IconProps) => (
   <Svg {...p}>
@@ -134,12 +141,6 @@ export const CodexIcon = (p: IconProps) => (
   </Svg>
 );
 
-export const TrophyIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <path d="M8 4h8v5a4 4 0 01-8 0z" fill="currentColor" fillOpacity={0.3} />
-    <path d="M8 6H5a3 3 0 003 4M16 6h3a3 3 0 01-3 4M10 15h4l1 5H9z" />
-  </Svg>
-);
 
 export const SkullIcon = (p: IconProps) => (
   <Svg {...p}>
@@ -190,12 +191,6 @@ export const CheckIcon = (p: IconProps) => (
   </Svg>
 );
 
-export const ShardIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <path d="M12 2l5 7-5 13-5-13z" fill="#b28cff" fillOpacity={0.6} stroke="#e2d2ff" />
-    <path d="M7 9h10" stroke="#e2d2ff" />
-  </Svg>
-);
 
 export const HourglassIcon = (p: IconProps) => (
   <Svg {...p}>

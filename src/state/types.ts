@@ -20,7 +20,10 @@ export type AchievementId =
   | 'comeback'
   | 'swift_conquest'
   | 'doctrinaire'
-  | 'challenger';
+  | 'challenger'
+  | 'master_engineer'
+  | 'iron_rain'
+  | 'arsenal';
 
 /** 'echoes' is the original adaptive score; 'waterflame' plays the licensed track "Glorious Morning". */
 export type SoundtrackId = 'echoes' | 'waterflame';
@@ -63,8 +66,12 @@ export interface ProgressState {
     fastestWinMs: number | null;
     longestMatchMs: number;
     highestDifficultyWon: DifficultyId | null;
+    turretsBuilt: number;
+    turretKills: number;
+    mostTurretsFielded: number;
   };
-  codex: { discovered: UnitId[]; encountered: UnitId[] };
+  /** `turrets` lists every turret design the player has built at least once. */
+  codex: { discovered: UnitId[]; encountered: UnitId[]; turrets: string[] };
   achievements: Partial<Record<AchievementId, number>>;
   doctrinesUsed: DoctrineId[];
   history: MatchHistoryEntry[];
@@ -224,6 +231,17 @@ export interface SpectatorSummary {
   echoUsed: [number, number];
 }
 
+export interface MatchTurretSummary {
+  built: number;
+  kills: number;
+  damage: number;
+  maxFielded: number;
+  bestLevel: number;
+  types: string[];
+  /** Turrets standing at the end of the battle, by slot. */
+  final: Array<{ typeId: string; level: number } | null>;
+}
+
 export interface MatchSummary {
   winner: Side;
   /** Present when the match was watched rather than played: no rewards are granted. */
@@ -242,6 +260,8 @@ export interface MatchSummary {
   mostEffectiveUnit: UnitId | null;
   echoUsed: number;
   abilitiesUsed: Record<AbilityId, number>;
+  /** The player's fortifications for this battle. */
+  turrets: MatchTurretSummary;
   goldEarned: number;
   doctrines: DoctrineId[];
   rewards: {

@@ -15,6 +15,7 @@
   "dependencies": {
     "@fontsource/alegreya-sans": "^5.3.0",
     "@fontsource/cinzel": "^5.3.0",
+    "@fontsource/lilita-one": "^5.3.0",
     "@tailwindcss/vite": "^4.1.18",
     "phaser": "^3.90.0",
     "react": "^19.2.0",

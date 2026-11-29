@@ -21,7 +21,7 @@ def build_treant():
     r = h.dims['head_radius']
     # Face: deep-set glowing eyes in the trunk, a knot mouth, and a crown of leaves + branches.
     for side in (-1, 1):
-        sphere(f't_eye{side}', r * 0.16, (r * 0.85, side * r * 0.34, r * 1.0), aow.preset('nature_glow'), h.attach['head'], segments=8, rings=6)
+        sphere(f't_eye{side}', r * 0.16, (r * 0.85, side * r * 0.34, r * 1.0), aow.preset('nature_glow'), h.attach['head'], segments=14, rings=10)
         box(f't_brow{side}', (0.08, 0.1, 0.04), (r * 0.9, side * r * 0.34, r * 1.22), bark_dark, h.attach['head'], rotation=(side * 15, 0, 0),
             bevel=0.01)
     box('t_mouth', (0.04, 0.12, 0.05), (r * 0.95, 0, r * 0.55), bark_dark, h.attach['head'], bevel=0.01)
@@ -30,24 +30,24 @@ def build_treant():
         a = k * 2 * math.pi / 9
         rr = rng.uniform(0.1, 0.26)
         sphere(f't_leaf{k}', rng.uniform(0.16, 0.24), (math.cos(a) * rr - 0.06, math.sin(a) * rr, rng.uniform(0.0, 0.22)), leaf, crown,
-               scale=(1.1, 1.0, 0.85), segments=10, rings=7)
+               scale=(1.1, 1.0, 0.85), segments=18, rings=11)
     for k in range(4):
         cylinder(f't_branch{k}', 0.035, 0.42, (rng.uniform(-0.1, 0.1), rng.uniform(-0.12, 0.12), 0.15), bark, crown,
-                 rotation=(rng.uniform(-40, 40), rng.uniform(-40, 40), 0), radius_top=0.008, segments=6, bevel=0)
+                 rotation=(rng.uniform(-40, 40), rng.uniform(-40, 40), 0), radius_top=0.008, segments=10, bevel=0)
     # Branch fingers and moss patches.
     for side in ('L', 'R'):
         for k in range(3):
             cylinder(f't_finger{side}{k}', 0.025, 0.22, (0.05, (k - 1) * 0.05, -0.08), bark_dark, h.attach['hand_' + side],
-                     rotation=((k - 1) * 20, 30, 0), radius_top=0.006, segments=6, bevel=0)
-        sphere(f't_moss_sh{side}', 0.12, (0, 0, 0.06), moss, h.attach['shoulder_' + side], scale=(1.2, 1.1, 0.6), segments=10, rings=6)
+                     rotation=((k - 1) * 20, 30, 0), radius_top=0.006, segments=10, bevel=0)
+        sphere(f't_moss_sh{side}', 0.12, (0, 0, 0.06), moss, h.attach['shoulder_' + side], scale=(1.2, 1.1, 0.6), segments=18, rings=10)
     for k in range(5):
         sphere(f't_moss{k}', rng.uniform(0.06, 0.1), (rng.uniform(-0.2, 0.2), -0.21, rng.uniform(0.05, 0.4)), moss, h.attach['spine'],
-               scale=(1.2, 0.5, 1.0), segments=8, rings=6)
+               scale=(1.2, 0.5, 1.0), segments=14, rings=10)
     # Root toes spreading from the feet.
     for side in ('L', 'R'):
         for k in range(3):
             cylinder(f't_root{side}{k}', 0.04, 0.3, (0.08, (k - 1) * 0.07, -0.08), bark_dark, h.rig.joints['foot_' + side],
-                     rotation=(0, 70 + rng.uniform(-10, 10), (k - 1) * 25), radius_top=0.01, segments=6, bevel=0)
+                     rotation=(0, 70 + rng.uniform(-10, 10), (k - 1) * 25), radius_top=0.01, segments=10, bevel=0)
     # Faction sash woven from vines.
     box('t_sash', (0.55, 0.47, 0.1), (0, 0, 0.18), team, h.attach['spine'], bevel=0.03)
     aow.ground_shadow(0.75, 0.34)
