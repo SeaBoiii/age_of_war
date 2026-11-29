@@ -1,0 +1,60 @@
+[
+  {
+    "waitFor": "window.__aowBridge && window.__aowBridge.getState().loading.ready",
+    "timeout": 30000
+  },
+  {
+    "wait": 1500
+  },
+  {
+    "eval": "window.__aowBridge.dispatch({type:'set_panel',panel:'howto'}); 'howto'"
+  },
+  {
+    "wait": 800
+  },
+  {
+    "shot": "panel-howto"
+  },
+  {
+    "eval": "window.__aowBridge.dispatch({type:'set_panel',panel:'codex'}); 'codex'"
+  },
+  {
+    "wait": 800
+  },
+  {
+    "shot": "panel-codex"
+  },
+  {
+    "eval": "window.__aowBridge.dispatch({type:'set_panel',panel:'settings'}); 'settings'"
+  },
+  {
+    "wait": 800
+  },
+  {
+    "shot": "panel-settings"
+  },
+  {
+    "eval": "window.__aowBridge.dispatch({type:'set_panel',panel:'progress'}); 'progress'"
+  },
+  {
+    "wait": 800
+  },
+  {
+    "shot": "panel-progress"
+  },
+  {
+    "eval": "window.__aowBridge.dispatch({type:'set_panel',panel:null}); 'closed'"
+  },
+  {
+    "wait": 500
+  },
+  {
+    "eval": "document.querySelector('.menu-primary').click(); 'setup'"
+  },
+  {
+    "wait": 800
+  },
+  {
+    "shot": "panel-setup"
+  }
+]

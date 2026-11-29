@@ -1,26 +1,26 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { GAME_CONFIG } from '../../game/config/resolveConfig';
 import { CODEX, counterSummary } from '../../game/content/codex';
 import { AGE_IDS, UNIT_CLASS_LABELS, type AbilityId, type DoctrineId } from '../../game/types';
 import { AGE_THEME, FACTION_PALETTES } from '../../game/view/theme';
 import { AudioEngine } from '../../audio/AudioEngine';
 import { gameBridge } from '../../state/gameBridge';
-import type { BattleHud, GameUiState, UnitCardHud } from '../../state/types';
+import type { BattleHud, GameUiState, ToastMessage, UnitCardHud } from '../../state/types';
 import {
   AbilityGlyph,
-  AdvanceIcon,
   AgeEmblem,
   ClassGlyph,
   EchoIcon,
+  FlameIcon,
   GoldIcon,
   HelmIcon,
-  HourglassIcon,
   PauseIcon,
   RelicIcon,
   SoundIcon,
   TurretIcon,
 } from '../icons';
 import { portraitUrl } from '../assetUrl';
+import { Corners, RingGauge, TrailBar } from '../ornaments';
 
 const fmtTime = (ms: number) => {
   const s = Math.floor(ms / 1000);
@@ -28,6 +28,9 @@ const fmtTime = (ms: number) => {
 };
 
 const fmtGold = (value: number) => (value >= 10000 ? `${(value / 1000).toFixed(1)}k` : String(Math.floor(value)));
+
+const px = (n: number) => `calc(var(--u) * ${n})`;
+const fs = (min: number, n: number) => `max(${min}px, calc(var(--u) * ${n}))`;
 
 function teamCss(state: GameUiState) {
   const palette = state.progress.cosmetics.palette;
@@ -42,42 +45,73 @@ function click(): void {
   AudioEngine.instance.ui('click');
 }
 
+/** Re-triggers a CSS animation class on the element whenever `value` drops (or rises when `onIncrease`). */
+function usePulseClass<T extends HTMLElement>(value: number, className: string, onIncrease = false) {
+  const ref = useRef<T>(null);
+  const previous = useRef(value);
+  useEffect(() => {
+    const el = ref.current;
+    const changed = onIncrease ? value > previous.current + 0.5 : value < previous.current - 0.5;
+    previous.current = value;
+    if (!el || !changed) {
+      return;
+    }
+    el.classList.remove(className);
+    void el.offsetWidth;
+    el.classList.add(className);
+  }, [value, className, onIncrease]);
+  return ref;
+}
+
 // ---------------------------------------------------------------------------
 // Top bar
 // ---------------------------------------------------------------------------
 
-function FortressPlate({ side, hud, color }: { side: 'player' | 'ai'; hud: BattleHud; color: string }) {
+function MkPips({ level }: { level: number }) {
+  return (
+    <span className="flex items-center gap-[calc(var(--u)*0.35)]" title={`Turret Mk ${['I', 'II', 'III'][level]}`}>
+      <TurretIcon size={fs(10, 1.6)} className="text-[var(--ink-muted)]" />
+      {[0, 1, 2].map((l) => (
+        <span key={l} className="inline-block rotate-45" style={{ width: px(0.75), height: px(0.75), background: l <= level ? 'var(--gold)' : 'rgba(255,255,255,0.14)', boxShadow: l <= level ? '0 0 6px rgba(255,211,107,0.7)' : 'none' }} />
+      ))}
+    </span>
+  );
+}
+
+function DoctrineBadge({ doctrine }: { doctrine: DoctrineId }) {
+  const def = GAME_CONFIG.doctrines[doctrine];
+  const icon = doctrine === 'vanguard' ? <AbilityGlyph ability="aegis" size="1em" /> : doctrine === 'arcane' ? <EchoIcon size="1em" /> : <ClassGlyph unitClass="siege" size="1em" />;
+  return (
+    <span className="grid place-items-center rounded-full border border-[var(--bronze)] bg-black/50 text-[var(--bronze-hi)]" style={{ width: px(2), height: px(2), fontSize: fs(10, 1.3) }} title={`${def.name}: ${def.summary}`}>
+      {icon}
+    </span>
+  );
+}
+
+function FortressPlaque({ side, hud, color }: { side: 'player' | 'ai'; hud: BattleHud; color: string }) {
   const data = side === 'player' ? hud.player : hud.ai;
   const age = GAME_CONFIG.ages[data.ageIndex]!;
   const ratio = Math.max(0, Math.min(1, data.baseHp / Math.max(1, data.baseMaxHp)));
-  const danger = ratio < 0.3;
   const mirrored = side === 'ai';
+  const ref = usePulseClass<HTMLDivElement>(data.baseHp, 'hit');
   return (
-    <div className={`hud-plate flex items-center gap-[calc(var(--u)*1)] rounded-[calc(var(--u)*1.2)] px-[calc(var(--u)*1.2)] py-[calc(var(--u)*0.7)] ${mirrored ? 'flex-row-reverse text-right' : ''}`}
-      style={{ width: 'calc(var(--u) * 46)' }}>
-      <AgeEmblem age={age.id} size="calc(var(--u) * 5.2)" className="shrink-0 age-emblem-glow" />
-      <div className="min-w-0 flex-1">
-        <div className={`flex items-baseline justify-between gap-2 ${mirrored ? 'flex-row-reverse' : ''}`}>
-          <span className="font-display truncate font-bold" style={{ fontSize: 'max(11px, calc(var(--u) * 1.9))', color }}>
-            {side === 'player' ? 'Your Stronghold' : 'Enemy Stronghold'}
-          </span>
-          <span className="truncate text-[var(--ink-muted)]" style={{ fontSize: 'max(10px, calc(var(--u) * 1.6))' }}>{age.fullName}</span>
+    <div ref={ref} className={`frame fortress-plaque ${mirrored ? 'mirrored' : ''}`} style={{ width: px(47), ['--faction' as string]: color }}>
+      <Corners size={px(2.6)} />
+      <span className="faction-stripe" />
+      <AgeEmblem age={age.id} size={px(5.8)} className="age-emblem-glow" style={{ order: mirrored ? 2 : 0 }} />
+      <div className="min-w-0" style={{ order: 1 }}>
+        <div className={`mini-hide flex items-baseline justify-between gap-2 ${mirrored ? 'flex-row-reverse' : ''}`}>
+          <span className="engraved-label truncate" style={{ fontSize: fs(10, 1.55), color }}>{side === 'player' ? 'Your Stronghold' : 'Enemy Stronghold'}</span>
+          <span className="compact-hide truncate italic text-[var(--ink-muted)]" style={{ fontSize: fs(10, 1.5) }}>{age.fullName}</span>
         </div>
-        <div className="meter mt-[calc(var(--u)*0.4)]" style={{ height: 'calc(var(--u) * 1.6)' }} role="meter" aria-label={`${side === 'player' ? 'Your' : 'Enemy'} fortress health`} aria-valuenow={Math.round(ratio * 100)} aria-valuemin={0} aria-valuemax={100}>
-          <div className="fill" style={{ width: `${ratio * 100}%`, background: danger ? 'linear-gradient(90deg,#b8322a,#ff7a5a)' : `linear-gradient(90deg, ${color}, color-mix(in srgb, ${color} 55%, white))`, marginLeft: mirrored ? 'auto' : undefined, right: mirrored ? 0 : undefined, left: mirrored ? 'auto' : 0 }} />
+        <div className="mt-[calc(var(--u)*0.45)]">
+          <TrailBar ratio={ratio} color={color} danger={ratio < 0.3} align={mirrored ? 'right' : 'left'} label={`${side === 'player' ? 'Your' : 'Enemy'} fortress health`} />
         </div>
-        <div className={`mt-[calc(var(--u)*0.3)] flex items-center justify-between ${mirrored ? 'flex-row-reverse' : ''}`} style={{ fontSize: 'max(10px, calc(var(--u) * 1.45))' }}>
-          <span className="tabular-nums text-[var(--ink-soft)]">{Math.ceil(data.baseHp).toLocaleString()} / {data.baseMaxHp.toLocaleString()}</span>
-          <span className="flex items-center gap-1 text-[var(--ink-muted)]" title="Turret level">
-            <TurretIcon size="1.1em" />
-            {[0, 1, 2].map((l) => (
-              <span key={l} className="inline-block rounded-full" style={{ width: 'calc(var(--u)*0.8)', height: 'calc(var(--u)*0.8)', background: l <= data.turretLevel ? 'var(--bronze-hi)' : 'rgba(255,255,255,0.15)' }} />
-            ))}
-            {data.doctrines.map((d, i) => (
-              <span key={`${d}-${i}`} className="chip" style={{ padding: '0 0.4em', fontSize: '0.85em' }} title={GAME_CONFIG.doctrines[d].name}>
-                {d[0]!.toUpperCase()}
-              </span>
-            ))}
+        <div className={`mini-hide mt-[calc(var(--u)*0.4)] flex items-center justify-between gap-2 ${mirrored ? 'flex-row-reverse' : ''}`} style={{ fontSize: fs(10, 1.4) }}>
+          <span className="tabular-nums text-[var(--ink-soft)]">{Math.ceil(data.baseHp).toLocaleString()} <span className="text-[var(--ink-muted)]">/ {data.baseMaxHp.toLocaleString()}</span></span>
+          <span className={`flex items-center gap-[calc(var(--u)*0.5)] ${mirrored ? 'flex-row-reverse' : ''}`}>
+            <MkPips level={data.turretLevel} />
+            {data.doctrines.map((d, i) => <DoctrineBadge key={`${d}-${i}`} doctrine={d} />)}
           </span>
         </div>
       </div>
@@ -85,36 +119,44 @@ function FortressPlate({ side, hud, color }: { side: 'player' | 'ai'; hud: Battl
   );
 }
 
-function RelicStatus({ hud, colors }: { hud: BattleHud; colors: { player: string; ai: string } }) {
-  const control = hud.relic.control;
-  const owner = hud.relic.owner;
+function RelicMedallion({ hud, colors }: { hud: BattleHud; colors: { player: string; ai: string } }) {
+  const { control, owner, contested } = hud.relic;
   const ownerColor = owner ? colors[owner] : '#f2cf86';
+  const status = owner ? (owner === 'player' ? 'Relic held' : 'Relic lost') : contested ? 'Contested' : control === 0 ? 'Relic neutral' : 'Capturing';
   return (
-    <div className="hud-plate flex flex-col items-center rounded-[calc(var(--u)*1.2)] px-[calc(var(--u)*1.4)] py-[calc(var(--u)*0.6)]" style={{ width: 'calc(var(--u) * 30)' }}>
-      <div className="flex w-full items-center justify-between" style={{ fontSize: 'max(11px, calc(var(--u) * 1.8))' }}>
-        <span className="flex items-center gap-1 tabular-nums text-[var(--ink-soft)]" aria-label="Match time">
-          <HourglassIcon size="1em" /> {fmtTime(hud.timeMs)}
+    <div className="flex flex-col items-center" style={{ width: px(26) }}>
+      <div className={`medallion ${contested ? 'contested' : ''}`} style={{ width: px(9.2), height: px(9.2), ['--relic-glow' as string]: ownerColor }} role="meter" aria-label={`Relic control: ${status}`} aria-valuenow={Math.round(control * 100)} aria-valuemin={-100} aria-valuemax={100}>
+        <div className="absolute inset-[calc(var(--u)*0.2)]">
+          <RingGauge value={Math.max(0, control)} color={colors.player} width={3.6} glow />
+        </div>
+        <div className="absolute inset-[calc(var(--u)*0.2)]" style={{ transform: 'scaleX(-1)' }}>
+          <RingGauge value={Math.max(0, -control)} color={colors.ai} width={3.6} track="transparent" glow />
+        </div>
+        <RelicIcon className="gem" size={px(4)} style={{ color: ownerColor }} />
+      </div>
+      <div className="ribbon ribbon-bronze -mt-[calc(var(--u)*1)] tabular-nums" style={{ fontSize: fs(11, 1.9) }}>
+        <span>{fmtTime(hud.timeMs)}</span>
+      </div>
+      <div className="mini-hide mt-[calc(var(--u)*0.5)] flex items-center gap-[calc(var(--u)*0.7)] whitespace-nowrap rounded-full border border-[rgba(214,170,96,0.35)] bg-[rgba(12,10,8,0.78)] px-[calc(var(--u)*1)] py-[calc(var(--u)*0.25)] shadow-[0_2px_8px_rgba(0,0,0,0.45)]" style={{ fontSize: fs(10, 1.35) }}>
+        <span className="engraved-label" style={{ color: ownerColor, letterSpacing: '0.1em' }}>{status}</span>
+        <span className="flex items-center gap-1 tabular-nums text-[var(--ink-soft)]" title="Army size (population cap)">
+          <HelmIcon size="1em" /> {hud.player.population}/{hud.populationCap}
         </span>
-        <span className="font-display flex items-center gap-1 font-bold" style={{ color: ownerColor }}>
-          <RelicIcon size="1.1em" />
-          {owner ? (owner === 'player' ? 'Relic: Yours' : 'Relic: Enemy') : hud.relic.contested ? 'Contested' : 'Relic: Neutral'}
-        </span>
-        {hud.fervorStacks > 0 ? (
-          <span className="chip" style={{ color: 'var(--warn)', fontSize: '0.85em' }} title="Siege Fervor: fortresses take extra damage">
-            Fervor {hud.fervorStacks}
-          </span>
-        ) : (
-          <span className="tabular-nums text-[var(--ink-muted)]" title="Army size">
-            <HelmIcon size="1em" className="inline" /> {hud.player.population}/{hud.populationCap}
+        {hud.fervorStacks > 0 && (
+          <span className="flex items-center gap-0.5 font-bold text-[var(--warn)]" title="Siege Fervor: fortresses take extra damage, turrets weaken">
+            <FlameIcon size="1.1em" /> {hud.fervorStacks}
           </span>
         )}
       </div>
-      <div className="meter relative mt-[calc(var(--u)*0.45)] w-full" style={{ height: 'calc(var(--u) * 1.2)' }} role="meter" aria-label="Relic control" aria-valuenow={Math.round(control * 100)} aria-valuemin={-100} aria-valuemax={100}>
-        <div className="absolute inset-y-0 left-1/2 w-px bg-white/40" />
-        {control > 0 && <div className="fill" style={{ left: '50%', width: `${control * 50}%`, background: colors.player }} />}
-        {control < 0 && <div className="fill" style={{ left: `${50 + control * 50}%`, width: `${-control * 50}%`, background: colors.ai }} />}
-      </div>
     </div>
+  );
+}
+
+function IronButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button type="button" className="command-orb iron-btn" style={{ width: px(5), height: px(5), ['--orb' as string]: '#8a7a60' }} aria-label={label} title={label} onClick={onClick}>
+      {children}
+    </button>
   );
 }
 
@@ -125,24 +167,18 @@ export function TopBar({ state }: { state: GameUiState }) {
   }
   const colors = teamCss(state);
   return (
-    <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-[calc(var(--u)*1)] p-[calc(var(--u)*1)]" style={{ pointerEvents: 'none' }}>
-      <div style={{ pointerEvents: 'auto' }}>
-        <FortressPlate side="player" hud={hud} color={colors.player} />
-      </div>
-      <div style={{ pointerEvents: 'auto' }}>
-        <RelicStatus hud={hud} colors={colors} />
-      </div>
-      <div className="flex items-start gap-[calc(var(--u)*0.8)]" style={{ pointerEvents: 'auto' }}>
-        <FortressPlate side="ai" hud={hud} color={colors.ai} />
-        <div className="flex flex-col gap-[calc(var(--u)*0.6)]">
-          <button type="button" className="btn btn-ghost" style={{ padding: 'calc(var(--u) * 1)' }} aria-label="Pause (Esc)" title="Pause (Esc)"
-            onClick={() => { click(); gameBridge.dispatch({ type: 'toggle_pause' }); }}>
-            <PauseIcon size="calc(var(--u) * 2.4)" />
-          </button>
-          <button type="button" className="btn btn-ghost" style={{ padding: 'calc(var(--u) * 1)' }} aria-label={state.settings.masterMuted ? 'Unmute' : 'Mute'}
-            onClick={() => { click(); gameBridge.dispatch({ type: 'update_settings', patch: { masterMuted: !state.settings.masterMuted } }); }}>
-            <SoundIcon muted={state.settings.masterMuted} size="calc(var(--u) * 2.4)" />
-          </button>
+    <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-[calc(var(--u)*1)] p-[calc(var(--u)*1.1)]">
+      <div className="pointer-events-auto"><FortressPlaque side="player" hud={hud} color={colors.player} /></div>
+      <div className="pointer-events-auto"><RelicMedallion hud={hud} colors={colors} /></div>
+      <div className="pointer-events-auto flex items-start gap-[calc(var(--u)*0.8)]">
+        <FortressPlaque side="ai" hud={hud} color={colors.ai} />
+        <div className="flex flex-col gap-[calc(var(--u)*0.7)]">
+          <IronButton label="Pause (Esc)" onClick={() => { click(); gameBridge.dispatch({ type: 'toggle_pause' }); }}>
+            <PauseIcon size={px(2.2)} className="text-[var(--ink)]" />
+          </IronButton>
+          <IronButton label={state.settings.masterMuted ? 'Unmute' : 'Mute'} onClick={() => { click(); gameBridge.dispatch({ type: 'update_settings', patch: { masterMuted: !state.settings.masterMuted } }); }}>
+            <SoundIcon muted={state.settings.masterMuted} size={px(2.2)} className="text-[var(--ink)]" />
+          </IronButton>
         </div>
       </div>
     </div>
@@ -153,76 +189,85 @@ export function TopBar({ state }: { state: GameUiState }) {
 // Command deck
 // ---------------------------------------------------------------------------
 
+function Tooltip({ children, align = 'center' }: { children: React.ReactNode; align?: 'center' | 'right' | 'left' }) {
+  const pos: CSSProperties = align === 'center' ? { left: '50%', translate: '-50% 0' } : align === 'right' ? { right: 0 } : { left: 0 };
+  return (
+    <div className="tooltip fade-in" style={{ bottom: `calc(100% + ${px(1.4)})`, ...pos }}>
+      <div className="frame p-3 text-left" style={{ fontSize: fs(12, 1.65) }}>
+        <Corners size={px(2)} />
+        {children}
+      </div>
+    </div>
+  );
+}
+
 function UnitTooltip({ card }: { card: UnitCardHud }) {
   const def = GAME_CONFIG.units[card.unitId];
   const codex = CODEX[card.unitId];
   const counters = counterSummary(def.unitClass);
   return (
-    <div className="panel p-3 text-left" style={{ fontSize: 'max(12px, calc(var(--u) * 1.7))' }}>
-      <div className="font-display font-bold text-[var(--bronze-hi)]">{card.name}</div>
+    <>
+      <div className="font-display font-bold text-[var(--bronze-hi)]" style={{ fontSize: '1.15em' }}>{card.name}</div>
       <div className="text-[var(--ink-muted)]">{UNIT_CLASS_LABELS[card.unitClass]} - {card.role}</div>
-      <div className="mt-2 grid grid-cols-3 gap-1 tabular-nums">
-        <span>HP {card.hp}</span>
-        <span>DPS {card.dps}</span>
-        <span>Rng {card.range}</span>
+      <div className="mt-2 grid grid-cols-4 gap-1 text-center tabular-nums">
+        {[['HP', card.hp], ['DPS', card.dps], ['Range', card.range], ['Train', `${(card.spawnMs / 1000).toFixed(1)}s`]].map(([k, v]) => (
+          <div key={k as string} className="frame-inset px-1 py-0.5"><div className="text-[0.75em] text-[var(--ink-muted)]">{k}</div><b>{v}</b></div>
+        ))}
       </div>
       <p className="mt-2 leading-snug text-[var(--ink-soft)]">{codex.ability}</p>
-      <div className="mt-2 leading-snug">
-        {counters.strongVs.length > 0 && <div className="text-[var(--good)]">Strong vs: {counters.strongVs.map((c) => UNIT_CLASS_LABELS[c]).join(', ')}</div>}
-        {counters.weakVs.length > 0 && <div className="text-[var(--bad)]">Weak vs: {counters.weakVs.map((c) => UNIT_CLASS_LABELS[c]).join(', ')}</div>}
+      <div className="mt-1 leading-snug">
+        {counters.strongVs.length > 0 && <div className="text-[var(--good)]">Strong vs {counters.strongVs.map((c) => UNIT_CLASS_LABELS[c]).join(', ')}</div>}
+        {counters.weakVs.length > 0 && <div className="text-[var(--bad)]">Weak vs {counters.weakVs.map((c) => UNIT_CLASS_LABELS[c]).join(', ')}</div>}
       </div>
-      <div className="mt-1 text-[var(--ink-muted)]">Train time {(card.spawnMs / 1000).toFixed(1)}s</div>
-    </div>
+    </>
   );
 }
 
 function UnitCard({ card, hud, showHotkeys }: { card: UnitCardHud; hud: BattleHud; showHotkeys: boolean }) {
   const [hover, setHover] = useState(false);
+  const pressRef = useRef<HTMLButtonElement>(null);
   const queueFull = hud.queue.items.length >= hud.queue.limit;
   const disabled = !card.affordable || queueFull;
+  const charge = Math.max(0, Math.min(1, hud.gold / Math.max(1, card.cost)));
+  const age = AGE_THEME[GAME_CONFIG.units[card.unitId].age];
   const reason = !card.affordable ? `Need ${card.cost - hud.gold} more gold` : queueFull ? 'Queue full' : '';
   return (
     <div className="relative" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
-      {hover && (
-        <div className="tooltip bottom-[calc(100%+var(--u)*1)] left-1/2 -translate-x-1/2">
-          <UnitTooltip card={card} />
-        </div>
-      )}
+      {hover && <Tooltip><UnitTooltip card={card} /></Tooltip>}
       <button
+        ref={pressRef}
         type="button"
-        className="unit-card block"
-        style={{ width: 'calc(var(--u) * 13.5)', height: 'calc(var(--u) * 15.5)' }}
+        className="unit-card-v2"
+        style={{ width: px(12.8), height: px(15.2), ['--portrait' as string]: `url(${portraitUrl(card.unitId)})`, ['--age-tint' as string]: `${age.css}55`, ['--age-glow' as string]: `${age.css}66` }}
         aria-disabled={disabled}
         aria-label={`Recruit ${card.name} for ${card.cost} gold${reason ? ` (${reason})` : ''}`}
-        title={reason || undefined}
         onFocus={() => setHover(true)}
         onBlur={() => setHover(false)}
         onClick={() => {
           AudioEngine.instance.unlock();
           if (disabled) {
             AudioEngine.instance.ui('deny');
+          } else if (pressRef.current) {
+            pressRef.current.classList.remove('pressed');
+            void pressRef.current.offsetWidth;
+            pressRef.current.classList.add('pressed');
           }
           gameBridge.dispatch({ type: 'queue_unit', unitId: card.unitId });
         }}
       >
-        <div className="portrait" style={{ backgroundImage: `url(${portraitUrl(card.unitId)})` }} />
-        <div className="absolute inset-x-0 bottom-0 h-[55%] bg-gradient-to-t from-black/90 via-black/55 to-transparent" />
-        <div className="absolute left-[calc(var(--u)*0.6)] top-[calc(var(--u)*0.6)] flex items-center gap-1">
-          <span className="chip" style={{ fontSize: 'max(10px, calc(var(--u) * 1.4))', padding: '0 0.45em' }} title={UNIT_CLASS_LABELS[card.unitClass]}>
-            <ClassGlyph unitClass={card.unitClass} size="1.1em" />
-          </span>
-        </div>
-        {showHotkeys && <span className="kbd absolute right-[calc(var(--u)*0.6)] top-[calc(var(--u)*0.6)]" style={{ fontSize: 'max(10px, calc(var(--u) * 1.4))' }}>{card.hotkey}</span>}
-        {card.queuedCount > 0 && (
-          <span className="absolute right-[calc(var(--u)*0.6)] top-[calc(var(--u)*3.2)] rounded-full bg-[var(--gold)] px-1.5 font-bold text-black" style={{ fontSize: 'max(10px, calc(var(--u) * 1.5))' }}>
-            x{card.queuedCount}
-          </span>
-        )}
-        <div className="absolute inset-x-[calc(var(--u)*0.6)] bottom-[calc(var(--u)*0.5)] text-left">
-          <div className="font-display truncate font-bold leading-tight" style={{ fontSize: 'max(10px, calc(var(--u) * 1.6))' }}>{card.name}</div>
-          <div className="flex items-center gap-1 font-bold tabular-nums" style={{ fontSize: 'max(11px, calc(var(--u) * 1.8))', color: card.affordable ? 'var(--gold)' : 'var(--bad)' }}>
+        <div className="art" />
+        {!card.affordable && <div className="charge" style={{ height: `calc((100% - var(--u) * 0.9) * ${1 - charge})`, top: 'calc(var(--u) * 0.45)', bottom: 'auto', borderRadius: 'calc(var(--u) * 0.7) calc(var(--u) * 0.7) 0 0' }} />}
+        <div className="flash" />
+        <span className="absolute left-[calc(var(--u)*0.8)] top-[calc(var(--u)*0.8)] grid place-items-center rounded-full border border-[var(--bronze)] bg-black/70 text-[var(--bronze-hi)]" style={{ width: px(2.5), height: px(2.5) }} title={UNIT_CLASS_LABELS[card.unitClass]}>
+          <ClassGlyph unitClass={card.unitClass} size={px(1.5)} />
+        </span>
+        {showHotkeys && <span className="keycap absolute right-[calc(var(--u)*0.8)] top-[calc(var(--u)*0.8)]" style={{ fontSize: fs(10, 1.35) }}>{card.hotkey}</span>}
+        {card.queuedCount > 0 && <span key={card.queuedCount} className="queue-badge" style={{ fontSize: fs(10, 1.4) }}>x{card.queuedCount}</span>}
+        <div className="nameplate">
+          <div className="compact-hide font-display line-clamp-2 font-bold leading-[1.05] text-[var(--ink)]" style={{ fontSize: fs(10, 1.42) }}>{card.name}</div>
+          <span className="cost-gem mt-[calc(var(--u)*0.3)] tabular-nums" style={{ fontSize: fs(10, 1.55), color: card.affordable ? 'var(--gold)' : 'var(--bad)' }}>
             <GoldIcon size="1em" /> {card.cost}
-          </div>
+          </span>
         </div>
       </button>
     </div>
@@ -232,32 +277,30 @@ function UnitCard({ card, hud, showHotkeys }: { card: UnitCardHud; hud: BattleHu
 function QueueStrip({ hud }: { hud: BattleHud }) {
   const slots = Array.from({ length: hud.queue.limit }, (_, i) => hud.queue.items[i] ?? null);
   return (
-    <div className="flex items-center gap-[calc(var(--u)*0.5)]" aria-label="Production queue">
+    <div className="compact-hide flex items-center gap-[calc(var(--u)*0.5)]" aria-label="Production queue">
       {slots.map((unitId, index) => (
-        <div key={index} className="relative overflow-hidden rounded-[calc(var(--u)*0.6)] border border-[var(--line)] bg-black/50"
-          style={{ width: 'calc(var(--u) * 4.2)', height: 'calc(var(--u) * 4.2)' }}>
-          {unitId && <div className="absolute inset-0 bg-cover bg-top" style={{ backgroundImage: `url(${portraitUrl(unitId)})`, backgroundSize: '140% auto', backgroundPosition: '50% 15%' }} />}
+        <div key={index} className="frame-inset relative overflow-hidden" style={{ width: px(4.2), height: px(4.2), borderRadius: '50%' }}>
+          {unitId && <div className="absolute inset-0" style={{ backgroundImage: `url(${portraitUrl(unitId)})`, backgroundSize: '150% auto', backgroundPosition: '50% 12%' }} />}
           {index === 0 && unitId && (
-            <div className="absolute inset-x-0 bottom-0 bg-[var(--gold)]/80" style={{ height: `${hud.queue.headProgress * 100}%`, mixBlendMode: 'overlay' }} />
+            <div className="absolute inset-[-2px]"><RingGauge value={hud.queue.headProgress} color="var(--gold)" width={4} glow /></div>
           )}
-          {index === 0 && unitId && <div className="absolute inset-0 rounded-[inherit] ring-2 ring-[var(--gold)]/70" />}
         </div>
       ))}
-      <span className="ml-1 tabular-nums text-[var(--ink-muted)]" style={{ fontSize: 'max(10px, calc(var(--u) * 1.5))' }}>
-        {hud.queue.blockedByCap ? <span className="text-[var(--warn)]">Army at capacity</span> : hud.queue.items.length > 0 ? `${(hud.queue.headEtaMs / 1000).toFixed(1)}s` : 'Queue idle'}
+      <span className="ml-1 tabular-nums" style={{ fontSize: fs(10, 1.4) }}>
+        {hud.queue.blockedByCap ? <span className="text-[var(--warn)]">Army at capacity</span> : hud.queue.items.length > 0 ? <span className="text-[var(--ink-soft)]">{(hud.queue.headEtaMs / 1000).toFixed(1)}s</span> : <span className="text-[var(--ink-muted)]">Ready to muster</span>}
       </span>
     </div>
   );
 }
 
-function AbilityButton({ ability, hud, state }: { ability: BattleHud['abilities'][number]; hud: BattleHud; state: GameUiState }) {
+function CommandOrb({ ability, hud, state }: { ability: BattleHud['abilities'][number]; hud: BattleHud; state: GameUiState }) {
   const [hover, setHover] = useState(false);
-  const ageId = AGE_IDS[hud.player.ageIndex]!;
-  const theme = AGE_THEME[ageId];
-  const cooldownFrac = ability.cooldownMs > 0 ? ability.cooldownMs / ability.cooldownTotalMs : 0;
+  const theme = AGE_THEME[AGE_IDS[hud.player.ageIndex]!];
+  const cooldownFrac = ability.cooldownMs > 0 ? 1 - ability.cooldownMs / ability.cooldownTotalMs : 1;
+  const echoFrac = Math.min(1, hud.echo / Math.max(1, ability.cost));
   const targeting = state.targeting === ability.id;
   const disabled = !ability.ready && !targeting;
-  const reason = ability.cooldownMs > 0 ? `Recharging ${(ability.cooldownMs / 1000).toFixed(0)}s` : !ability.affordable ? `Needs ${ability.cost} Echo` : ability.lockoutMs > 0 ? 'Settling...' : '';
+  const reason = ability.cooldownMs > 0 ? `Recharging ${Math.ceil(ability.cooldownMs / 1000)}s` : !ability.affordable ? `Needs ${ability.cost} Echo` : ability.lockoutMs > 0 ? 'Settling' : '';
   const activate = () => {
     AudioEngine.instance.unlock();
     if (ability.id === 'chrono_strike') {
@@ -267,114 +310,126 @@ function AbilityButton({ ability, hud, state }: { ability: BattleHud['abilities'
     gameBridge.dispatch({ type: 'cast_ability', ability: ability.id as AbilityId });
   };
   return (
-    <div className="relative flex flex-col items-center" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
+    <div className="orb-col relative flex flex-col items-center" style={{ width: px(9.4) }} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
       {hover && (
-        <div className="tooltip bottom-[calc(100%+var(--u)*1)] right-0">
-          <div className="panel p-3 text-left" style={{ fontSize: 'max(12px, calc(var(--u) * 1.7))' }}>
-            <div className="font-display font-bold" style={{ color: theme.css }}>{ability.flavour}</div>
-            <div className="text-[var(--ink-muted)]">{ability.name} - {ability.cost} Echo - {Math.round(ability.cooldownTotalMs / 1000)}s cooldown</div>
-            <p className="mt-1 leading-snug text-[var(--ink-soft)]">{ability.description}</p>
-            {ability.id === 'chrono_strike' && <p className="mt-1 text-[var(--echo)]">Select, then click the battlefield to aim.</p>}
-          </div>
-        </div>
+        <Tooltip align="right">
+          <div className="font-display font-bold" style={{ color: theme.css, fontSize: '1.1em' }}>{ability.flavour}</div>
+          <div className="text-[var(--ink-muted)]">{ability.name} - {ability.cost} Echo - {Math.round(ability.cooldownTotalMs / 1000)}s cooldown</div>
+          <p className="mt-1 leading-snug text-[var(--ink-soft)]">{ability.description}</p>
+          {ability.id === 'chrono_strike' && <p className="mt-1 text-[var(--echo)]">Select it, then click the battlefield to aim (or press F twice).</p>}
+          {reason && <p className="mt-1 text-[var(--warn)]">{reason}</p>}
+        </Tooltip>
       )}
       <button
         type="button"
-        className={`ability-btn ${ability.ready ? 'ready' : ''}`}
-        style={{ width: 'calc(var(--u) * 8.2)', height: 'calc(var(--u) * 8.2)', ['--ability-glow' as string]: `${theme.css}aa`, outline: targeting ? `3px solid ${theme.css}` : undefined }}
+        className={`command-orb ${ability.ready ? 'ready' : ''} ${targeting ? 'targeting' : ''}`}
+        style={{ width: px(7.6), height: px(7.6), ['--orb' as string]: theme.css }}
         aria-disabled={disabled}
-        aria-pressed={targeting}
-        aria-label={`${ability.flavour} (${ability.hotkey}) - ${ability.cost} Echo${reason ? ` - ${reason}` : ''}`}
+        aria-label={`${ability.flavour} (${ability.hotkey}), ${ability.cost} Echo${reason ? `, ${reason}` : ''}`}
         onFocus={() => setHover(true)}
         onBlur={() => setHover(false)}
         onClick={activate}
       >
-        <AbilityGlyph ability={ability.id as AbilityId} size="55%" style={{ color: theme.css }} />
-        {cooldownFrac > 0 && (
-          <div className="absolute inset-0 rounded-full" style={{ background: `conic-gradient(rgba(5,7,10,0.78) ${cooldownFrac * 360}deg, transparent 0)` }} />
-        )}
+        <div className="orb-ring">
+          <RingGauge value={ability.cooldownMs > 0 ? cooldownFrac : echoFrac} color={ability.cooldownMs > 0 ? '#c8b89a' : ability.affordable ? theme.css : '#5f7f99'} width={3.2} glow={ability.ready} />
+        </div>
+        <AbilityGlyph ability={ability.id as AbilityId} size="52%" className="glyph" style={{ color: ability.ready ? '#fff6e0' : theme.css }} />
         {ability.cooldownMs > 0 && (
-          <span className="absolute inset-0 flex items-center justify-center font-display font-bold tabular-nums" style={{ fontSize: 'max(12px, calc(var(--u) * 2.2))' }}>
+          <span className="absolute inset-0 grid place-items-center rounded-full bg-black/55 font-display font-bold tabular-nums" style={{ fontSize: fs(12, 2.2) }}>
             {Math.ceil(ability.cooldownMs / 1000)}
           </span>
         )}
-        {state.settings.showHotkeys && <span className="kbd absolute -right-[calc(var(--u)*0.4)] -top-[calc(var(--u)*0.4)]" style={{ fontSize: 'max(10px, calc(var(--u) * 1.3))' }}>{ability.hotkey}</span>}
+        {state.settings.showHotkeys && <span className="keycap absolute -right-[calc(var(--u)*0.3)] -top-[calc(var(--u)*0.3)]" style={{ fontSize: fs(10, 1.3) }}>{ability.hotkey}</span>}
       </button>
-      <span className="mt-[calc(var(--u)*0.3)] flex items-center gap-0.5 font-bold tabular-nums" style={{ fontSize: 'max(10px, calc(var(--u) * 1.4))', color: ability.affordable ? 'var(--echo)' : 'var(--ink-muted)' }}>
+      <span className="compact-hide mt-[calc(var(--u)*0.45)] line-clamp-2 w-full text-center font-display font-bold leading-[1.05]" style={{ fontSize: fs(9, 1.2), minHeight: '2.1em', color: ability.ready ? theme.css : 'var(--ink-soft)' }}>{ability.flavour}</span>
+      <span className="flex items-center gap-0.5 font-bold tabular-nums" style={{ fontSize: fs(10, 1.35), color: ability.affordable ? 'var(--echo)' : 'var(--ink-muted)' }}>
         <EchoIcon size="1em" /> {ability.cost}
       </span>
     </div>
   );
 }
 
-function EconomyBlock({ hud, state }: { hud: BattleHud; state: GameUiState }) {
+function TreasuryModule({ hud, state }: { hud: BattleHud; state: GameUiState }) {
   const nextAge = hud.player.ageIndex + 1 < GAME_CONFIG.ages.length ? GAME_CONFIG.ages[hud.player.ageIndex + 1]! : null;
   const canAdvance = hud.advanceCost !== null && hud.gold >= hud.advanceCost;
   const canTurret = hud.turretUpgradeCost !== null && hud.gold >= hud.turretUpgradeCost;
-  const echoFrac = hud.echo / hud.echoMax;
+  const goldRef = usePulseClass<HTMLSpanElement>(hud.gold, 'bump', true);
+  const costs = hud.abilities.map((a) => a.cost);
   return (
-    <div className="flex flex-col gap-[calc(var(--u)*0.7)]" style={{ width: 'calc(var(--u) * 34)' }}>
-      <div className="flex items-center gap-[calc(var(--u)*1.2)]">
-        <div className="flex items-center gap-1 font-display font-bold tabular-nums text-[var(--gold)]" style={{ fontSize: 'max(16px, calc(var(--u) * 3.2))' }} aria-label={`${hud.gold} gold`}>
-          <GoldIcon size="1em" /> {fmtGold(hud.gold)}
+    <div className="frame deck-module" style={{ width: px(36) }}>
+      <Corners size={px(2.4)} />
+      <div className="compact-hide ribbon ribbon-bronze deck-module-title"><span>Treasury</span></div>
+      <div className="flex items-end justify-between gap-2">
+        <div className="flex items-center gap-[calc(var(--u)*0.6)]" aria-label={`${hud.gold} gold`}>
+          <GoldIcon size={px(3.6)} />
+          <span ref={goldRef} className="gold-figure tabular-nums" style={{ fontSize: fs(18, 3.8) }}>{fmtGold(hud.gold)}</span>
         </div>
-        <span className="tabular-nums text-[var(--ink-muted)]" style={{ fontSize: 'max(10px, calc(var(--u) * 1.6))' }}>+{hud.income.toFixed(1)}/s</span>
-        <div className="flex flex-1 items-center gap-1" title={`Echo Energy ${Math.floor(hud.echo)} / ${hud.echoMax}`}>
-          <EchoIcon size="calc(var(--u) * 2.6)" />
-          <div className="meter flex-1" style={{ height: 'calc(var(--u) * 1.5)' }} role="meter" aria-label="Echo Energy" aria-valuenow={Math.floor(hud.echo)} aria-valuemin={0} aria-valuemax={hud.echoMax}>
-            <div className="fill shimmer" style={{ width: `${echoFrac * 100}%`, backgroundImage: 'linear-gradient(90deg,#2a7fb8,#9fe8ff,#e4f6ff,#9fe8ff,#2a7fb8)' }} />
-          </div>
-          <span className="tabular-nums font-bold text-[var(--echo)]" style={{ fontSize: 'max(10px, calc(var(--u) * 1.6))' }}>{Math.floor(hud.echo)}</span>
-        </div>
+        <span className="pb-[calc(var(--u)*0.3)] tabular-nums text-[var(--ink-soft)]" style={{ fontSize: fs(10, 1.5) }}>+{hud.income.toFixed(1)}<span className="text-[var(--ink-muted)]"> /s</span></span>
       </div>
-      <div className="grid grid-cols-2 gap-[calc(var(--u)*0.7)]">
-        <button type="button" className={`btn ${canAdvance ? 'btn-primary' : ''}`} style={{ padding: 'calc(var(--u)*0.7) calc(var(--u)*0.8)', fontSize: 'max(10px, calc(var(--u) * 1.55))' }}
-          disabled={hud.advanceCost === null} aria-disabled={!canAdvance}
+      <div className="mt-[calc(var(--u)*0.6)] flex items-center gap-[calc(var(--u)*0.6)]" title={`Echo Energy ${Math.floor(hud.echo)} / ${hud.echoMax}`}>
+        <EchoIcon size={px(2.4)} />
+        <div className="echo-crystal flex-1" style={{ height: px(1.6) }} role="meter" aria-label="Echo Energy" aria-valuenow={Math.floor(hud.echo)} aria-valuemin={0} aria-valuemax={hud.echoMax}>
+          <div className="liquid" style={{ width: `${(hud.echo / hud.echoMax) * 100}%` }} />
+          {costs.map((c, i) => <span key={i} className="notch" style={{ left: `${(c / hud.echoMax) * 100}%` }} />)}
+        </div>
+        <span className="tabular-nums font-bold text-[var(--echo)]" style={{ fontSize: fs(10, 1.55) }}>{Math.floor(hud.echo)}</span>
+      </div>
+      <div className="mt-[calc(var(--u)*0.8)] grid grid-cols-2 gap-[calc(var(--u)*0.7)]">
+        <button type="button" className={`plaque ${canAdvance ? 'ready' : ''}`} disabled={hud.advanceCost === null} aria-disabled={!canAdvance}
           title={nextAge ? `Advance to the ${nextAge.fullName} (E)` : 'Final age reached'}
           onClick={() => { click(); gameBridge.dispatch({ type: 'advance_age' }); }}>
-          {nextAge ? <AgeEmblem age={nextAge.id} size="calc(var(--u) * 3)" /> : <AdvanceIcon size="calc(var(--u)*2.4)" />}
-          <span className="flex flex-col items-start leading-tight">
-            <span>{nextAge ? `Ascend: ${nextAge.label}` : 'Final Age'}</span>
-            {hud.advanceCost !== null && <span className="flex items-center gap-0.5 tabular-nums" style={{ color: canAdvance ? '#2b1806' : 'var(--bad)' }}><GoldIcon size="1em" />{fmtGold(hud.advanceCost)}</span>}
+          {state.settings.showHotkeys && <span className="keycap absolute right-[calc(var(--u)*-0.5)] top-[calc(var(--u)*-0.6)]" style={{ fontSize: fs(9, 1.2) }}>E</span>}
+          <span className="icon-well" style={{ width: px(4.6), height: px(4.6) }}>
+            <RingGauge value={hud.advanceCost ? hud.gold / hud.advanceCost : 1} color={canAdvance ? 'var(--gold)' : 'var(--bronze)'} width={3} glow={canAdvance} />
+            {nextAge ? <AgeEmblem age={nextAge.id} size={px(3)} /> : <AgeEmblem age="astral" size={px(3)} />}
           </span>
-          {state.settings.showHotkeys && <span className="kbd ml-auto">E</span>}
+          <span className="flex min-w-0 flex-col leading-tight">
+            <span className="compact-hide engraved-label truncate" style={{ fontSize: fs(9, 1.2) }}>{nextAge ? 'Ascend' : 'Pinnacle'}</span>
+            <span className="font-display truncate font-bold" style={{ fontSize: fs(10, 1.5) }}>{nextAge ? nextAge.label : 'Final Age'}</span>
+            {hud.advanceCost !== null && <span className="flex items-center gap-0.5 tabular-nums font-bold" style={{ fontSize: fs(10, 1.4), color: canAdvance ? 'var(--gold)' : 'var(--bad)' }}><GoldIcon size="1em" />{fmtGold(hud.advanceCost)}</span>}
+          </span>
         </button>
-        <button type="button" className="btn" style={{ padding: 'calc(var(--u)*0.7) calc(var(--u)*0.8)', fontSize: 'max(10px, calc(var(--u) * 1.55))' }}
-          disabled={hud.turretUpgradeCost === null} aria-disabled={!canTurret}
+        <button type="button" className={`plaque ${canTurret ? 'ready' : ''}`} disabled={hud.turretUpgradeCost === null} aria-disabled={!canTurret}
           title={hud.nextTurretLabel ? `Upgrade to ${hud.nextTurretLabel} (T)` : `${hud.turretLabel} is fully upgraded`}
           onClick={() => { click(); gameBridge.dispatch({ type: 'upgrade_turret' }); }}>
-          <TurretIcon size="calc(var(--u) * 2.6)" />
-          <span className="flex flex-col items-start leading-tight">
-            <span>{hud.nextTurretLabel ? hud.nextTurretLabel.replace(/^.* (Mk [IV]+)$/, 'Turret $1') : 'Turret Max'}</span>
-            {hud.turretUpgradeCost !== null && <span className="flex items-center gap-0.5 tabular-nums" style={{ color: canTurret ? 'var(--gold)' : 'var(--bad)' }}><GoldIcon size="1em" />{fmtGold(hud.turretUpgradeCost)}</span>}
+          {state.settings.showHotkeys && <span className="keycap absolute right-[calc(var(--u)*-0.5)] top-[calc(var(--u)*-0.6)]" style={{ fontSize: fs(9, 1.2) }}>T</span>}
+          <span className="icon-well" style={{ width: px(4.6), height: px(4.6) }}>
+            <RingGauge value={hud.turretUpgradeCost ? hud.gold / hud.turretUpgradeCost : 1} color={canTurret ? 'var(--gold)' : 'var(--bronze)'} width={3} glow={canTurret} />
+            <TurretIcon size={px(2.6)} className="text-[var(--bronze-hi)]" />
           </span>
-          {state.settings.showHotkeys && <span className="kbd ml-auto">T</span>}
+          <span className="flex min-w-0 flex-col leading-tight">
+            <span className="compact-hide engraved-label truncate" style={{ fontSize: fs(9, 1.2) }}>Fortify</span>
+            <span className="font-display truncate font-bold" style={{ fontSize: fs(10, 1.5) }}>{hud.nextTurretLabel ? `Mk ${['II', 'III'][hud.player.turretLevel] ?? ''}` : 'Mk III'}</span>
+            {hud.turretUpgradeCost !== null ? <span className="flex items-center gap-0.5 tabular-nums font-bold" style={{ fontSize: fs(10, 1.4), color: canTurret ? 'var(--gold)' : 'var(--bad)' }}><GoldIcon size="1em" />{fmtGold(hud.turretUpgradeCost)}</span> : <span className="text-[var(--ink-muted)]" style={{ fontSize: fs(10, 1.3) }}>Maximum</span>}
+          </span>
         </button>
       </div>
     </div>
   );
 }
 
-export function CommandDeck({ state }: { state: GameUiState }) {
+export function CommandDeck({ state, stacked = false }: { state: GameUiState; stacked?: boolean }) {
   const hud = state.hud;
   if (!hud || hud.aiVsAi) {
     return null;
   }
   return (
-    <div className="command-deck hud-plate absolute inset-x-[calc(var(--u)*1)] bottom-[calc(var(--u)*1)] flex items-end justify-between gap-[calc(var(--u)*1.4)] rounded-[calc(var(--u)*1.6)] px-[calc(var(--u)*1.4)] py-[calc(var(--u)*1)]">
-      <EconomyBlock hud={hud} state={state} />
-      <div className="flex flex-col items-center gap-[calc(var(--u)*0.6)]">
-        <QueueStrip hud={hud} />
-        <div className="flex gap-[calc(var(--u)*0.8)]">
-          {hud.units.map((card) => (
-            <UnitCard key={card.unitId} card={card} hud={hud} showHotkeys={state.settings.showHotkeys} />
-          ))}
+    <div className={`deck ${stacked ? 'deck-stacked' : ''}`}>
+      <TreasuryModule hud={hud} state={state} />
+      <div className="flex justify-center">
+        <div className="frame deck-module flex flex-col items-center gap-[calc(var(--u)*0.6)]">
+          <Corners size={px(2.4)} />
+          <div className="compact-hide ribbon ribbon-bronze deck-module-title"><span>Muster</span></div>
+          <QueueStrip hud={hud} />
+          <div className="flex gap-[calc(var(--u)*0.8)]">
+            {hud.units.map((card) => <UnitCard key={card.unitId} card={card} hud={hud} showHotkeys={state.settings.showHotkeys} />)}
+          </div>
         </div>
       </div>
-      <div className="flex items-end gap-[calc(var(--u)*1)]">
-        {hud.abilities.map((ability) => (
-          <AbilityButton key={ability.id} ability={ability} hud={hud} state={state} />
-        ))}
+      <div className="frame deck-module flex items-start justify-center gap-[calc(var(--u)*0.4)]">
+        <Corners size={px(2.4)} />
+        <div className="compact-hide ribbon ribbon-echo deck-module-title"><span>Echo Commands</span></div>
+        {hud.abilities.map((ability) => <CommandOrb key={ability.id} ability={ability} hud={hud} state={state} />)}
       </div>
     </div>
   );
@@ -384,49 +439,69 @@ export function CommandDeck({ state }: { state: GameUiState }) {
 // Doctrine choice
 // ---------------------------------------------------------------------------
 
-export function DoctrinePanel({ state }: { state: GameUiState }) {
+const DOCTRINE_STYLE: Record<DoctrineId, { color: string; icon: React.ReactNode }> = {
+  vanguard: { color: '#e8a547', icon: <AbilityGlyph ability="aegis" size="100%" /> },
+  arcane: { color: '#9fe8ff', icon: <EchoIcon size="100%" /> },
+  siege: { color: '#ff8a3c', icon: <ClassGlyph unitClass="siege" size="100%" /> },
+};
+
+export function DoctrinePanel({ state, stacked = false }: { state: GameUiState; stacked?: boolean }) {
   // Collapsing is remembered per offer (age), so a new offer always opens expanded.
   const [collapsedAge, setCollapsedAge] = useState<number | null>(null);
   const offer = state.hud?.doctrineOffer;
   const collapsed = offer !== null && offer !== undefined && collapsedAge === offer.ageIndex;
-  const setCollapsed = (value: boolean) => setCollapsedAge(value && offer ? offer.ageIndex : null);
   if (!offer) {
     return null;
   }
   const doctrines = Object.values(GAME_CONFIG.doctrines);
   if (collapsed) {
     return (
-      <button type="button" className="btn btn-primary absolute left-1/2 -translate-x-1/2" style={{ bottom: 'calc(var(--u) * 23)' }} onClick={() => setCollapsed(false)}>
-        Choose Doctrine
+      <button type="button" className={`menu-plaque menu-primary w-auto ${stacked ? 'relative mx-auto mt-[calc(var(--u)*3)] flex' : 'doctrine-host absolute left-1/2 -translate-x-1/2'}`} style={{ bottom: stacked ? undefined : px(24), fontSize: fs(12, 1.8) }} onClick={() => setCollapsedAge(null)}>
+        Choose your Doctrine
       </button>
     );
   }
   return (
-    <div className="panel-engraved fade-in absolute left-1/2 w-[min(92%,calc(var(--u)*120))] -translate-x-1/2 p-[calc(var(--u)*1.6)]" style={{ bottom: 'calc(var(--u) * 22)' }} role="dialog" aria-label="Choose a doctrine">
-      <div className="mb-[calc(var(--u)*1)] flex items-center justify-between">
-        <h2 className="title-metal" style={{ fontSize: 'max(16px, calc(var(--u) * 3))' }}>Choose a Doctrine</h2>
-        <button type="button" className="btn btn-ghost" style={{ fontSize: 'max(11px, calc(var(--u)*1.5))', padding: '0.3em 0.8em' }} onClick={() => setCollapsed(true)}>
-          Decide later
-        </button>
+    <div className={stacked ? 'relative px-[calc(var(--u)*2.4)] pt-[calc(var(--u)*3.6)]' : 'doctrine-host absolute left-1/2 w-[min(94%,calc(var(--u)*112))] -translate-x-1/2'} style={{ bottom: stacked ? undefined : px(25) }}>
+    <div className="frame rise-in p-[calc(var(--u)*1.8)]" role="dialog" aria-label="Choose a doctrine">
+      <Corners size={px(3)} />
+      <div className="mb-[calc(var(--u)*1.4)] flex items-center justify-between gap-3">
+        <div>
+          <h2 className="title-metal" style={{ fontSize: fs(16, 3) }}>Choose a Doctrine</h2>
+          <p className="text-[var(--ink-muted)]" style={{ fontSize: fs(10, 1.45) }}>A lasting creed for your new age. The battle does not pause.</p>
+        </div>
+        <button type="button" className="btn btn-ghost" style={{ fontSize: fs(11, 1.5), padding: '0.35em 0.9em' }} onClick={() => setCollapsedAge(offer.ageIndex)}>Decide later</button>
       </div>
       <div className="grid grid-cols-3 gap-[calc(var(--u)*1.2)]">
-        {doctrines.map((d) => (
-          <button key={d.id} type="button" className="panel p-[calc(var(--u)*1.2)] text-left transition hover:-translate-y-0.5 hover:border-[var(--bronze-hi)]"
-            onClick={() => { click(); gameBridge.dispatch({ type: 'choose_doctrine', doctrine: d.id as DoctrineId }); }}>
-            <div className="font-display font-bold text-[var(--bronze-hi)]" style={{ fontSize: 'max(13px, calc(var(--u) * 2))' }}>{d.name}</div>
-            <p className="mt-1 leading-snug text-[var(--good)]" style={{ fontSize: 'max(11px, calc(var(--u) * 1.6))' }}>{d.summary}</p>
-            <p className="mt-1 leading-snug text-[var(--bad)]" style={{ fontSize: 'max(11px, calc(var(--u) * 1.6))' }}>{d.tradeoff}</p>
-            {state.hud?.player.doctrines.includes(d.id) && <p className="mt-1 text-[var(--echo)]" style={{ fontSize: 'max(10px, calc(var(--u) * 1.4))' }}>Choosing again deepens your mastery.</p>}
-          </button>
-        ))}
+        {doctrines.map((d) => {
+          const style = DOCTRINE_STYLE[d.id];
+          const owned = state.hud?.player.doctrines.includes(d.id);
+          return (
+            <button key={d.id} type="button" className="frame doctrine-card" style={{ ['--doctrine' as string]: `${style.color}66` }}
+              onClick={() => { click(); gameBridge.dispatch({ type: 'choose_doctrine', doctrine: d.id as DoctrineId }); }}>
+              <span className="grid place-items-center rounded-full border-2 bg-black/50" style={{ width: px(6), height: px(6), padding: px(1.2), borderColor: style.color, color: style.color, boxShadow: `0 0 calc(var(--u) * 1.4) ${style.color}66` }}>
+                {style.icon}
+              </span>
+              <span className="font-display font-bold" style={{ fontSize: fs(13, 2), color: style.color }}>{d.name}</span>
+              <span className="leading-snug text-[var(--good)]" style={{ fontSize: fs(11, 1.5) }}>{d.summary}</span>
+              <span className="leading-snug text-[var(--bad)]" style={{ fontSize: fs(11, 1.5) }}>{d.tradeoff}</span>
+              {owned && <span className="text-[var(--echo)]" style={{ fontSize: fs(10, 1.35) }}>Choosing again deepens your mastery.</span>}
+            </button>
+          );
+        })}
       </div>
+    </div>
     </div>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Toasts
+// Toasts and targeting hint
 // ---------------------------------------------------------------------------
+
+const TONES: Record<ToastMessage['tone'], string> = {
+  info: '#c8b89a', good: '#7fe0a4', warn: '#ffc35a', bad: '#ff7a6b', echo: '#9fe8ff',
+};
 
 export function Toasts({ state }: { state: GameUiState }) {
   useEffect(() => {
@@ -437,13 +512,11 @@ export function Toasts({ state }: { state: GameUiState }) {
     const timer = window.setTimeout(() => gameBridge.dismissToast(oldest.id), 3600);
     return () => window.clearTimeout(timer);
   }, [state.toasts]);
-  const tones: Record<string, string> = {
-    info: 'var(--ink-soft)', good: 'var(--good)', warn: 'var(--warn)', bad: 'var(--bad)', echo: 'var(--echo)',
-  };
   return (
-    <div className="pointer-events-none absolute left-1/2 flex -translate-x-1/2 flex-col items-center gap-[calc(var(--u)*0.5)]" style={{ top: 'calc(var(--u) * 10.5)' }} role="status" aria-live="polite">
+    <div className="pointer-events-none absolute left-1/2 flex -translate-x-1/2 flex-col items-center gap-[calc(var(--u)*0.6)]" style={{ top: px(19) }} role="status" aria-live="polite">
       {state.toasts.map((toast) => (
-        <div key={toast.id} className="toast hud-plate rounded-full px-[calc(var(--u)*1.6)] py-[calc(var(--u)*0.4)] font-bold" style={{ color: tones[toast.tone], fontSize: 'max(11px, calc(var(--u) * 1.8))' }}>
+        <div key={toast.id} className="toast-ribbon" style={{ ['--tone' as string]: TONES[toast.tone], fontSize: fs(11, 1.75) }}>
+          <span className="tone-dot" />
           {toast.text}
         </div>
       ))}
@@ -456,8 +529,10 @@ export function TargetingHint({ state }: { state: GameUiState }) {
     return null;
   }
   return (
-    <div className="pointer-events-none absolute left-1/2 -translate-x-1/2 rounded-full border border-[var(--echo)]/60 bg-black/60 px-4 py-1 font-display font-bold text-[var(--echo)]" style={{ top: 'calc(var(--u) * 16)', fontSize: 'max(12px, calc(var(--u) * 2))' }}>
-      Choose a target on the battlefield - right-click or Esc to cancel
+    <div className="pointer-events-none absolute left-1/2 -translate-x-1/2" style={{ top: px(26) }}>
+      <div className="ribbon ribbon-echo" style={{ fontSize: fs(12, 1.9) }}>
+        <span>Choose a target on the battlefield - right-click or Esc to cancel</span>
+      </div>
     </div>
   );
 }

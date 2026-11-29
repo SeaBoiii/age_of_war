@@ -119,34 +119,46 @@ export function GameShell() {
   }, []);
 
   const playing = state.mode === 'playing';
+  // The HUD steps aside while the fortress-collapse cinematic plays.
+  const hudVisible = playing && state.cinematic === 'none';
   const stageClass = `${state.settings.largeText ? 'large-text' : ''} ${state.settings.reducedMotion ? 'reduced-motion' : ''}`;
+
+  // Menus, dialogs and results. In landscape they sit on the stage; on portrait phones the
+  // stage is a short strip, so they move to a full-screen sheet instead.
+  const screens = (
+    <>
+      {state.mode === 'menu' && !state.panel && <MainMenu state={state} />}
+      {playing && state.paused && !state.panel && <PauseMenu state={state} />}
+      {state.mode === 'ended' && !state.panel && <ResultsScreen state={state} />}
+      {state.panel === 'howto' && <HowToPlay />}
+      {state.panel === 'codex' && <Codex state={state} />}
+      {state.panel === 'settings' && <SettingsPanel state={state} />}
+      {state.panel === 'progress' && <ProgressPanel state={state} />}
+      <LoadingScreen state={state} />
+    </>
+  );
 
   return (
     <div className={`app-root ${portrait ? 'layout-stacked' : ''} ${stageClass}`}>
-      <div className="stage" style={{ ['--u' as string]: '1cqh' }}>
+      <div className="stage">
         <PhaserViewport />
         <div className="overlay">
-          {playing && <TopBar state={state} />}
-          {playing && !portrait && <CommandDeck state={state} />}
-          {playing && <DoctrinePanel state={state} />}
-          {playing && <Toasts state={state} />}
-          {playing && <TargetingHint state={state} />}
+          {hudVisible && <TopBar state={state} />}
+          {hudVisible && !portrait && <CommandDeck state={state} />}
+          {hudVisible && !portrait && <DoctrinePanel state={state} />}
+          {hudVisible && <Toasts state={state} />}
+          {hudVisible && <TargetingHint state={state} />}
           <CinematicBanner state={state} />
-          {state.mode === 'menu' && !state.panel && <MainMenu state={state} />}
-          {playing && state.paused && !state.panel && <PauseMenu state={state} />}
-          {state.mode === 'ended' && !state.panel && <ResultsScreen state={state} />}
-          {state.panel === 'howto' && <HowToPlay />}
-          {state.panel === 'codex' && <Codex state={state} />}
-          {state.panel === 'settings' && <SettingsPanel state={state} />}
-          {state.panel === 'progress' && <ProgressPanel state={state} />}
-          <LoadingScreen state={state} />
+          {!portrait && screens}
         </div>
       </div>
+      {portrait && <div className={`sheet-host ${stageClass}`}>{screens}</div>}
       {portrait && (
-        <div className="relative w-full flex-1" style={{ ['--u' as string]: '0.82vw' }}>
-          {playing && <CommandDeck state={state} />}
+        <div className="relative w-full flex-1 overflow-y-auto" style={{ ['--u' as string]: '1.8vw' }}>
+          {hudVisible && <DoctrinePanel state={state} stacked />}
+          {hudVisible && <CommandDeck state={state} stacked />}
           {!rotateDismissed && (
-            <div className="absolute inset-x-3 bottom-3 flex items-center gap-3 rounded-xl border border-[var(--line)] bg-black/70 p-3 text-sm">
+            <div className="frame bottom-3 mx-3 mb-3 flex items-center gap-3 p-3 text-sm" style={{ position: 'sticky' }}>
               <span className="rotate-hint inline-block text-2xl" aria-hidden="true">&#9645;</span>
               <span className="flex-1">For the best view of the battlefield, rotate your device to landscape.</span>
               <button type="button" className="btn btn-ghost" style={{ padding: '0.3em 0.8em' }} onClick={() => setRotateDismissed(true)}>OK</button>

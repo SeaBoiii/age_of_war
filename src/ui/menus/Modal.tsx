@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { AudioEngine } from '../../audio/AudioEngine';
 import { CloseIcon } from '../icons';
+import { Corners } from '../ornaments';
 
 interface ModalProps {
   title: string;
@@ -30,7 +31,7 @@ export function Modal({ title, onClose, children, wide, footer }: ModalProps) {
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`panel-engraved corner-ornaments rise-in flex max-h-full w-full flex-col ${wide ? 'max-w-[min(1200px,94cqw)]' : 'max-w-[min(760px,92cqw)]'}`}
+        className={`panel-engraved rise-in flex max-h-full w-full flex-col ${wide ? 'max-w-[min(1200px,94cqw)]' : 'max-w-[min(760px,92cqw)]'}`}
         onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
@@ -39,6 +40,7 @@ export function Modal({ title, onClose, children, wide, footer }: ModalProps) {
           }
         }}
       >
+        <Corners size="3.6cqh" />
         <div className="flex items-center justify-between gap-4 px-[3cqh] pb-[1.4cqh] pt-[2.4cqh]">
           <h2 className="title-metal text-cq-xl">{title}</h2>
           <button type="button" className="btn btn-ghost" style={{ padding: '0.5em' }} aria-label="Close" onClick={onClose}>
