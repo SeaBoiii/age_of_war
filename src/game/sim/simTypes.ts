@@ -28,6 +28,8 @@ export interface SimUnit {
   damageMult: number;
   shield: number;
   shieldExpiresAtMs: number;
+  /** Last time a barrier pulse landed on this unit: pulses from several supports do not stack. */
+  lastBarrierAtMs: number;
   spectral: boolean;
   /** 'echo' = Ancestral Echo summon, 'garrison' = Last Stand defender. */
   spectralKind: 'echo' | 'garrison' | null;
@@ -74,6 +76,8 @@ export interface AttackerInfo {
   unitClass: UnitClass | 'turret' | 'ability';
   ageIndex: number;
   tags: string[];
+  /** Set when the attacker is a fortress turret. */
+  turretId?: string;
 }
 
 export interface SimProjectile {
@@ -108,7 +112,28 @@ export interface SimProjectile {
   effects: ProjectileEffects;
   ageIndex: number;
   turretLevel: number;
+  turretId: string | null;
+  /** Lobbed barrage shells burst on the ground and never touch flyers. */
+  hitsFlying: boolean;
   alive: boolean;
+}
+
+/** One turret mounted on a fortress slot. */
+export interface SimTurret {
+  slot: number;
+  typeId: string;
+  ageIndex: number;
+  /** 0 = Mk I .. 2 = Mk III. */
+  level: number;
+  /** Gold spent on this turret (build + upgrades); selling refunds a share of it. */
+  invested: number;
+  cooldownMs: number;
+  targetUid: number | null;
+  aimX: number;
+  aimY: number;
+  builtAtMs: number;
+  /** The fortress's own turret: reforged into each new age's marksman when the side advances. */
+  builtIn: boolean;
 }
 
 export interface SimBase {
@@ -116,10 +141,9 @@ export interface SimBase {
   x: number;
   hp: number;
   maxHp: number;
-  turretCooldownMs: number;
-  turretTargetUid: number | null;
-  turretAimX: number;
-  turretAimY: number;
+  /** Fixed-length array (meta.turretSlots.max); null = empty or locked slot. */
+  turrets: Array<SimTurret | null>;
+  slotsUnlocked: number;
   lastDamagedAtMs: number;
 }
 
@@ -147,6 +171,11 @@ export interface SideStats {
   deployedByUnit: Partial<Record<UnitId, number>>;
   ageReachedAtMs: number[];
   turretUpgrades: number;
+  turretsBuilt: number;
+  turretsSold: number;
+  turretKills: number;
+  turretDamage: number;
+  slotsUnlocked: number;
   lastStands: number;
 }
 
@@ -155,7 +184,6 @@ export interface SideState {
   ageIndex: number;
   gold: number;
   echo: number;
-  turretLevel: number;
   queue: QueueEntry[];
   queueCooldownMs: number;
   queueSpawnWindowMs: number;
@@ -212,6 +240,17 @@ export interface MatchOptions {
 }
 
 export type QueueResult = 'queued' | 'queue_full' | 'insufficient_gold' | 'unit_locked' | 'match_over';
+export type TurretResult =
+  | 'ok'
+  | 'insufficient_gold'
+  | 'slot_locked'
+  | 'slot_occupied'
+  | 'slot_empty'
+  | 'max_level'
+  | 'max_slots'
+  | 'not_available'
+  | 'disabled'
+  | 'match_over';
 export type AbilityResult =
   | 'ok'
   | 'insufficient_echo'
@@ -234,12 +273,15 @@ export type SimEvent =
   | { type: 'unit_knockback'; uid: number; side: Side; distance: number }
   | { type: 'projectile_spawned'; pid: number; side: Side; style: ProjectileStyle; fromTurret: boolean }
   | { type: 'projectile_impact'; pid: number; side: Side; style: ProjectileStyle; x: number; y: number; splashRadius: number; hitUnit: boolean }
-  | { type: 'turret_fired'; side: Side; pid: number; muzzleX: number; muzzleY: number; angle: number; level: number; ageIndex: number }
+  | { type: 'turret_fired'; side: Side; slot: number; turretId: string; pid: number; muzzleX: number; muzzleY: number; angle: number; level: number; ageIndex: number; aimX: number; aimY: number }
   | { type: 'turret_chain'; side: Side; fromX: number; fromY: number; toX: number; toY: number }
   | { type: 'base_damaged'; side: Side; amount: number; hpRatio: number }
   | { type: 'base_destroyed'; side: Side }
   | { type: 'age_advanced'; side: Side; ageIndex: number }
-  | { type: 'turret_upgraded'; side: Side; level: number }
+  | { type: 'turret_built'; side: Side; slot: number; turretId: string; ageIndex: number }
+  | { type: 'turret_upgraded'; side: Side; slot: number; turretId: string; level: number }
+  | { type: 'turret_sold'; side: Side; slot: number; turretId: string; refund: number }
+  | { type: 'turret_slot_unlocked'; side: Side; slot: number }
   | { type: 'ability_cast'; side: Side; ability: AbilityId; x: number; ageIndex: number; uids: number[] }
   | { type: 'chrono_telegraph'; side: Side; id: number; x: number; radius: number; delayMs: number; ageIndex: number }
   | { type: 'chrono_impact'; side: Side; id: number; x: number; radius: number; ageIndex: number; hits: number }

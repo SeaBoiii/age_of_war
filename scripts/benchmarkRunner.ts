@@ -51,6 +51,7 @@ interface MatchResult {
   peakUnits: number;
   leadChanges: number;
   lastStands: number;
+  turrets: { built: number; upgrades: number; slots: number; sold: number; killShare: number; final: number };
 }
 
 const PERSONALITY: Partial<AiPersonality> = {};
@@ -209,6 +210,18 @@ function runMatch(options: Options, seed: number, playerDifficulty: DifficultyId
     peakUnits,
     leadChanges,
     lastStands: sim.sides.player.stats.lastStands + sim.sides.ai.stats.lastStands,
+    turrets: (() => {
+      const sides = [sim.sides.player.stats, sim.sides.ai.stats];
+      const kills = sides.reduce((a, st) => a + st.kills, 0);
+      return {
+        built: sides.reduce((a, st) => a + st.turretsBuilt, 0) / 2,
+        upgrades: sides.reduce((a, st) => a + st.turretUpgrades, 0) / 2,
+        slots: sides.reduce((a, st) => a + st.slotsUnlocked, 0) / 2,
+        sold: sides.reduce((a, st) => a + st.turretsSold, 0) / 2,
+        killShare: kills > 0 ? sides.reduce((a, st) => a + st.turretKills, 0) / kills : 0,
+        final: (sim.getTurretCount('player') + sim.getTurretCount('ai')) / 2,
+      };
+    })(),
   };
 }
 
@@ -252,6 +265,14 @@ function aggregate(results: MatchResult[]) {
     peakUnits: { mean: mean(results.map((r) => r.peakUnits)), max: Math.max(...results.map((r) => r.peakUnits)) },
     leadChanges: mean(results.map((r) => r.leadChanges)),
     lastStandsPerMatch: mean(results.map((r) => r.lastStands)),
+    turrets: {
+      built: mean(results.map((r) => r.turrets.built)),
+      upgrades: mean(results.map((r) => r.turrets.upgrades)),
+      slots: mean(results.map((r) => r.turrets.slots)),
+      sold: mean(results.map((r) => r.turrets.sold)),
+      killShare: mean(results.map((r) => r.turrets.killShare)),
+      final: mean(results.map((r) => r.turrets.final)),
+    },
   };
 }
 
@@ -278,6 +299,9 @@ function printAggregate(label: string, agg: Aggregate): void {
   console.log(`Echo cmds  player ${agg.abilitiesPerMatch.player.toFixed(1)} | ai ${agg.abilitiesPerMatch.ai.toFixed(1)} per match`);
   console.log(`Relic held player ${pct(agg.relicShare.player)} | ai ${pct(agg.relicShare.ai)} of match time`);
   console.log(`Momentum   ${agg.leadChanges.toFixed(2)} lane lead changes/match, ${agg.lastStandsPerMatch.toFixed(2)} last stands/match`);
+  console.log(
+    `Turrets    per side: ${agg.turrets.slots.toFixed(1)} slots, ${agg.turrets.built.toFixed(1)} built, ${agg.turrets.upgrades.toFixed(1)} upgrades, ${agg.turrets.sold.toFixed(1)} replaced; ${agg.turrets.final.toFixed(1)} standing at the end; ${pct(agg.turrets.killShare)} of kills`,
+  );
   console.log(`Units      peak mean ${agg.peakUnits.mean.toFixed(1)}, max ${agg.peakUnits.max}`);
 }
 

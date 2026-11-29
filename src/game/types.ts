@@ -129,11 +129,36 @@ export interface TurretLevelDefinition {
   slow?: { durationMs: number; moveSpeedMultiplier: number };
 }
 
+export type TurretRole = 'marksman' | 'barrage' | 'rapid';
+
+export const TURRET_ROLE_LABELS: Record<TurretRole, string> = {
+  marksman: 'Marksman',
+  barrage: 'Barrage',
+  rapid: 'Rapid fire',
+};
+
 export interface TurretDefinition {
   id: string;
   name: string;
+  role: TurretRole;
+  description: string;
+  age: AgeId;
+  ageIndex: number;
+  /** Index of this turret within its age (0..n-1); lines of the same index form an upgrade path across ages. */
+  line: number;
+  buildCost: number;
+  aim: 'direct' | 'lob' | 'none';
+  targeting: 'nearest' | 'cluster' | 'air';
+  canHitFlying: boolean;
+  bonusVs: Partial<Record<UnitClass, number>>;
   projectile: ProjectileDefinition;
   levels: TurretLevelDefinition[];
+}
+
+/** A turret platform on the fortress: x toward the enemy and height above the lane, in world pixels. */
+export interface TurretSlotPosition {
+  x: number;
+  h: number;
 }
 
 export interface AgeDefinition {
@@ -147,7 +172,8 @@ export interface AgeDefinition {
   passiveIncome: number;
   fortressMaxHp: number;
   unitRoster: UnitId[];
-  turret: TurretDefinition;
+  turrets: TurretDefinition[];
+  turretSlots: TurretSlotPosition[];
   accentColor: string;
 }
 
@@ -258,11 +284,14 @@ export interface GameMeta {
     turretDamagePenaltyPerStack: number;
     unitDamageBonusPerStack: number;
     sustainPenaltyPerStack: number;
+    incomeBonusPerStack: number;
     maxStacks: number;
   };
   lastStand: { hpThreshold: number; cooldownMs: number; defenders: number; lifetimeMs: number };
+  catchUp: { advanceDiscountWhenBehind: number; homeBountyBonus: number; homeZoneRatio: number };
   fortressDamageByClass: Record<UnitClass, number>;
   turretDamageVsClass: Record<UnitClass, number>;
+  turretSlots: { initial: number; max: number; unlockCosts: number[]; sellRefund: number };
 }
 
 export interface ResolvedGameConfig {
@@ -274,4 +303,6 @@ export interface ResolvedGameConfig {
   difficulties: Record<DifficultyId, DifficultyDefinition>;
   ages: AgeDefinition[];
   units: Record<UnitId, UnitDefinition>;
+  /** Every turret type of every age, by id. */
+  turrets: Record<string, TurretDefinition>;
 }

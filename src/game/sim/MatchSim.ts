@@ -6,7 +6,9 @@ import {
   type DoctrineId,
   type ResolvedGameConfig,
   type Side,
+  type TurretDefinition,
   type TurretLevelDefinition,
+  type TurretSlotPosition,
   type UnitClass,
   type UnitDefinition,
   type UnitId,
@@ -26,13 +28,16 @@ import type {
   SimBase,
   SimEvent,
   SimProjectile,
+  SimTurret,
   SimUnit,
+  TurretResult,
 } from './simTypes';
 
-/** Height of the turret pivot above the lane (must match the fortress artwork anchor). */
-export const TURRET_PIVOT_HEIGHT = 318;
-export const TURRET_PIVOT_OFFSET_X = 34;
 export const TURRET_MUZZLE_LENGTH = 62;
+/** Lobbing turrets fire at this fixed elevation (radians above horizontal). */
+const LOB_ANGLE = 1.05;
+const BEAM_PIERCE_WIDTH_PX = 34;
+const MAX_TURRET_REACH_RATIO = 0.38;
 const ENGAGED_WINDOW_MS = 1200;
 const CHAIN_RANGE_PX = 130;
 const CHAIN_DAMAGE_RATIO = 0.55;
@@ -69,6 +74,11 @@ function emptyStats(): SideStats {
     deployedByUnit: {},
     ageReachedAtMs: [0],
     turretUpgrades: 0,
+    turretsBuilt: 0,
+    turretsSold: 0,
+    turretKills: 0,
+    turretDamage: 0,
+    slotsUnlocked: 1,
     lastStands: 0,
   };
 }
@@ -169,27 +179,220 @@ export class MatchSim {
     return side === 'player' ? this.config.meta.playerBaseX : this.config.meta.aiBaseX;
   }
 
-  public getTurretPivot(side: Side): { x: number; y: number } {
-    return {
-      x: this.getBaseX(side) + sideDirection(side) * TURRET_PIVOT_OFFSET_X,
-      y: this.config.meta.laneY - TURRET_PIVOT_HEIGHT,
-    };
+  // --- Turrets ---------------------------------------------------------------
+
+  /** Slot layout of the side's current fortress (platform positions change with each age's fortress). */
+  public getTurretSlots(side: Side): TurretSlotPosition[] {
+    return this.config.ages[this.sides[side].ageIndex]!.turretSlots;
   }
 
-  public getTurretLevel(side: Side): TurretLevelDefinition {
-    const state = this.sides[side];
-    const levels = this.config.ages[state.ageIndex]!.turret.levels;
-    return levels[Math.min(state.turretLevel, levels.length - 1)]!;
+  /** World position of a turret pivot on the given slot. */
+  public getTurretMount(side: Side, slot: number): { x: number; y: number } {
+    const layout = this.getTurretSlots(side)[slot] ?? this.getTurretSlots(side)[0]!;
+    return { x: this.getBaseX(side) + sideDirection(side) * layout.x, y: this.config.meta.laneY - layout.h };
   }
 
-  public getTurretRange(side: Side): number {
-    return this.getTurretLevel(side).range + this.doctrineSum(side, 'turretRangeBonus');
+  public getTurret(side: Side, slot: number): SimTurret | null {
+    return this.bases[side].turrets[slot] ?? null;
   }
 
-  public getTurretDps(side: Side, level = this.sides[side].turretLevel): number {
-    const levels = this.config.ages[this.sides[side].ageIndex]!.turret.levels;
+  public getTurretDef(typeId: string): TurretDefinition {
+    const def = this.config.turrets[typeId];
+    if (!def) {
+      throw new Error(`Unknown turret ${typeId}`);
+    }
+    return def;
+  }
+
+  public getTurretLevelDef(turret: SimTurret): TurretLevelDefinition {
+    const levels = this.getTurretDef(turret.typeId).levels;
+    return levels[Math.max(0, Math.min(turret.level, levels.length - 1))]!;
+  }
+
+  public getTurretRangeOf(side: Side, turret: SimTurret): number {
+    const range = this.getTurretLevelDef(turret).range + this.doctrineSum(side, 'turretRangeBonus');
+    // No turret may reach past 38% of the lane (shrinking as Siege Fervor builds): the middle belongs to the armies.
+    const lane = Math.abs(this.config.meta.aiBaseX - this.config.meta.playerBaseX);
+    const offset = (this.getTurretMount(side, turret.slot).x - this.getBaseX(side)) * sideDirection(side);
+    const reachRatio = Math.max(0.26, MAX_TURRET_REACH_RATIO - this.fervorStacks * 0.012);
+    return Math.max(120, Math.min(range, lane * reachRatio - offset));
+  }
+
+  public getTurretDpsOf(side: Side, turret: SimTurret, level = turret.level): number {
+    const levels = this.getTurretDef(turret.typeId).levels;
     const def = levels[Math.max(0, Math.min(level, levels.length - 1))]!;
-    return (def.damage * this.doctrineProduct(side, 'turretDamageMult') * 1000) / def.attackIntervalMs;
+    return (def.damage * this.doctrineProduct(side, 'turretDamageMult') * this.fervorTurretMultiplier() * 1000) / def.attackIntervalMs;
+  }
+
+  /** Total turret damage per second a fortress can put out (used by the AI and the HUD). */
+  public getTurretPower(side: Side): number {
+    let total = 0;
+    for (const turret of this.bases[side].turrets) {
+      if (turret) {
+        total += this.getTurretDpsOf(side, turret);
+      }
+    }
+    return total;
+  }
+
+  public getTurretCount(side: Side): number {
+    return this.bases[side].turrets.filter(Boolean).length;
+  }
+
+  /** How far from its own fortress a side's turrets can reach (0 with no turrets). */
+  public getTurretReach(side: Side): number {
+    let reach = 0;
+    for (const turret of this.bases[side].turrets) {
+      if (turret) {
+        const offset = (this.getTurretMount(side, turret.slot).x - this.getBaseX(side)) * sideDirection(side);
+        reach = Math.max(reach, offset + this.getTurretRangeOf(side, turret));
+      }
+    }
+    return reach;
+  }
+
+  /** Turret types the side can build right now (its current age's line-up). */
+  public getAvailableTurrets(side: Side): TurretDefinition[] {
+    return this.config.ages[this.sides[side].ageIndex]!.turrets;
+  }
+
+  public getSlotUnlockCost(side: Side): number | null {
+    const base = this.bases[side];
+    const slots = this.config.meta.turretSlots;
+    if (this.challenge?.disableTurretUpgrades && side === 'player') {
+      return null;
+    }
+    if (base.slotsUnlocked >= slots.max) {
+      return null;
+    }
+    return slots.unlockCosts[base.slotsUnlocked - slots.initial] ?? null;
+  }
+
+  public getTurretUpgradeCostAt(side: Side, slot: number): number | null {
+    if (this.challenge?.disableTurretUpgrades && side === 'player') {
+      return null;
+    }
+    const turret = this.getTurret(side, slot);
+    return turret ? this.getTurretLevelDef(turret).upgradeCost : null;
+  }
+
+  public getSellValue(side: Side, slot: number): number {
+    const turret = this.getTurret(side, slot);
+    return turret ? Math.floor(turret.invested * this.config.meta.turretSlots.sellRefund) : 0;
+  }
+
+  public unlockTurretSlot(side: Side): TurretResult {
+    if (this.finished) {
+      return 'match_over';
+    }
+    const base = this.bases[side];
+    if (base.slotsUnlocked >= this.config.meta.turretSlots.max) {
+      return 'max_slots';
+    }
+    const cost = this.getSlotUnlockCost(side);
+    if (cost === null) {
+      return 'disabled';
+    }
+    const state = this.sides[side];
+    if (state.gold < cost) {
+      return 'insufficient_gold';
+    }
+    state.gold -= cost;
+    state.stats.goldSpent += cost;
+    base.slotsUnlocked += 1;
+    state.stats.slotsUnlocked = base.slotsUnlocked;
+    this.emit({ type: 'turret_slot_unlocked', side, slot: base.slotsUnlocked - 1 });
+    return 'ok';
+  }
+
+  public buildTurret(side: Side, slot: number, typeId: string): TurretResult {
+    if (this.finished) {
+      return 'match_over';
+    }
+    const base = this.bases[side];
+    if (slot < 0 || slot >= base.slotsUnlocked) {
+      return 'slot_locked';
+    }
+    if (base.turrets[slot]) {
+      return 'slot_occupied';
+    }
+    const def = this.getAvailableTurrets(side).find((t) => t.id === typeId);
+    if (!def) {
+      return 'not_available';
+    }
+    const state = this.sides[side];
+    if (state.gold < def.buildCost) {
+      return 'insufficient_gold';
+    }
+    state.gold -= def.buildCost;
+    state.stats.goldSpent += def.buildCost;
+    state.stats.turretsBuilt += 1;
+    base.turrets[slot] = this.makeTurret(side, slot, def, def.buildCost);
+    this.emit({ type: 'turret_built', side, slot, turretId: def.id, ageIndex: def.ageIndex });
+    return 'ok';
+  }
+
+  public upgradeTurretAt(side: Side, slot: number): TurretResult {
+    if (this.finished) {
+      return 'match_over';
+    }
+    const turret = this.getTurret(side, slot);
+    if (!turret) {
+      return 'slot_empty';
+    }
+    if (this.challenge?.disableTurretUpgrades && side === 'player') {
+      return 'disabled';
+    }
+    const cost = this.getTurretLevelDef(turret).upgradeCost;
+    if (cost === null) {
+      return 'max_level';
+    }
+    const state = this.sides[side];
+    if (state.gold < cost) {
+      return 'insufficient_gold';
+    }
+    state.gold -= cost;
+    state.stats.goldSpent += cost;
+    state.stats.turretUpgrades += 1;
+    turret.level += 1;
+    turret.invested += cost;
+    turret.cooldownMs = Math.min(turret.cooldownMs, 250);
+    this.emit({ type: 'turret_upgraded', side, slot, turretId: turret.typeId, level: turret.level });
+    return 'ok';
+  }
+
+  public sellTurret(side: Side, slot: number): TurretResult {
+    if (this.finished) {
+      return 'match_over';
+    }
+    const turret = this.getTurret(side, slot);
+    if (!turret) {
+      return 'slot_empty';
+    }
+    const refund = this.getSellValue(side, slot);
+    const state = this.sides[side];
+    state.gold += refund;
+    state.stats.turretsSold += 1;
+    this.bases[side].turrets[slot] = null;
+    this.emit({ type: 'turret_sold', side, slot, turretId: turret.typeId, refund });
+    return 'ok';
+  }
+
+  private makeTurret(side: Side, slot: number, def: TurretDefinition, invested: number): SimTurret {
+    const mount = this.getTurretMount(side, slot);
+    return {
+      slot,
+      typeId: def.id,
+      ageIndex: def.ageIndex,
+      level: 0,
+      invested,
+      cooldownMs: 500,
+      targetUid: null,
+      aimX: mount.x + sideDirection(side) * 200,
+      aimY: mount.y + 40,
+      builtAtMs: this.timeMs,
+      builtIn: false,
+    };
   }
 
   public getRoster(side: Side): UnitDefinition[] {
@@ -197,21 +400,30 @@ export class MatchSim {
   }
 
   public getAdvanceCost(side: Side): number | null {
-    return this.config.ages[this.sides[side].ageIndex]!.advanceCost;
-  }
-
-  public getTurretUpgradeCost(side: Side): number | null {
-    if (this.challenge?.disableTurretUpgrades) {
+    const base = this.config.ages[this.sides[side].ageIndex]!.advanceCost;
+    if (base === null) {
       return null;
     }
-    return this.getTurretLevel(side).upgradeCost;
+    return this.isAdvanceDiscounted(side) ? Math.round(base * (1 - this.config.meta.catchUp.advanceDiscountWhenBehind)) : base;
+  }
+
+  /** Echoes of the future: following the enemy into an age it already reached is cheaper. */
+  public isAdvanceDiscounted(side: Side): boolean {
+    return this.config.meta.catchUp.advanceDiscountWhenBehind > 0 && this.sides[otherSide(side)].ageIndex > this.sides[side].ageIndex;
+  }
+
+  /** True when x lies in the side's home zone (the third of the lane nearest its fortress). */
+  public isHomeGround(side: Side, x: number): boolean {
+    const lane = Math.abs(this.config.meta.aiBaseX - this.config.meta.playerBaseX);
+    return Math.abs(x - this.getBaseX(side)) <= lane * this.config.meta.catchUp.homeZoneRatio;
   }
 
   public getIncomePerSecond(side: Side): number {
     const state = this.sides[side];
     const base = this.config.ages[state.ageIndex]!.passiveIncome * state.incomeMultiplier;
     const relicBonus = this.relic.owner === side ? this.config.relic.incomeBonusRatio : 0;
-    return base * (1 + relicBonus);
+    const warEconomy = this.fervorStacks * this.config.meta.lateGame.incomeBonusPerStack;
+    return base * (1 + relicBonus + warEconomy);
   }
 
   public getAbilityCost(side: Side, ability: AbilityId): number {
@@ -301,7 +513,6 @@ export class MatchSim {
     state.stats.goldSpent += cost;
     const previousMaxHp = this.config.ages[state.ageIndex]!.fortressMaxHp;
     state.ageIndex += 1;
-    state.turretLevel = 0;
     state.stats.highestAge = Math.max(state.stats.highestAge, state.ageIndex);
     state.stats.ageReachedAtMs[state.ageIndex] = this.timeMs;
 
@@ -309,7 +520,15 @@ export class MatchSim {
     const hpGain = (this.config.ages[state.ageIndex]!.fortressMaxHp - previousMaxHp) * (side === 'player' ? this.challenge?.playerFortressHpMult ?? 1 : 1);
     base.maxHp += hpGain;
     base.hp = Math.min(base.maxHp, base.hp + hpGain);
-    base.turretCooldownMs = Math.min(base.turretCooldownMs, 400);
+    // The fortress's own turret is reforged for the new age, keeping its mark.
+    for (const turret of base.turrets) {
+      if (turret?.builtIn) {
+        const reforged = this.config.ages[state.ageIndex]!.turrets[0]!;
+        turret.typeId = reforged.id;
+        turret.ageIndex = reforged.ageIndex;
+        turret.cooldownMs = Math.min(turret.cooldownMs, 400);
+      }
+    }
 
     this.addEcho(side, this.config.echo.onAdvance, 'advance');
     this.emit({ type: 'age_advanced', side, ageIndex: state.ageIndex });
@@ -321,23 +540,6 @@ export class MatchSim {
     return true;
   }
 
-  public upgradeTurret(side: Side): boolean {
-    if (this.finished) {
-      return false;
-    }
-    const state = this.sides[side];
-    const cost = this.getTurretUpgradeCost(side);
-    if (cost === null || state.gold < cost) {
-      return false;
-    }
-    state.gold -= cost;
-    state.stats.goldSpent += cost;
-    state.turretLevel += 1;
-    state.stats.turretUpgrades += 1;
-    this.bases[side].turretCooldownMs = Math.min(this.bases[side].turretCooldownMs, 250);
-    this.emit({ type: 'turret_upgraded', side, level: state.turretLevel });
-    return true;
-  }
 
   public chooseDoctrine(side: Side, doctrine: DoctrineId): boolean {
     const state = this.sides[side];
@@ -411,7 +613,7 @@ export class MatchSim {
         const summonDef = this.config.units[summon.unit];
         const baseX = this.getBaseX(side);
         const gateX = baseX + dir * this.config.meta.spawnOffsetPx;
-        const enemyTurretEdge = this.getBaseX(otherSide(side)) - dir * (this.getTurretRange(otherSide(side)) + 40);
+        const enemyTurretEdge = this.getBaseX(otherSide(side)) - dir * (this.getTurretReach(otherSide(side)) + 40);
         let spawnX = allies.length > 0 ? this.getFrontX(side) - dir * 36 : gateX;
         // Never drop summons directly inside the enemy turret's reach.
         if ((spawnX - enemyTurretEdge) * dir > 0) {
@@ -484,8 +686,8 @@ export class MatchSim {
     }
 
     this.updateProjectiles(deltaMs);
-    this.updateTurret('player', deltaMs);
-    this.updateTurret('ai', deltaMs);
+    this.updateTurrets('player', deltaMs);
+    this.updateTurrets('ai', deltaMs);
     this.updateChronoStrikes();
     this.updateRelic(deltaMs);
     this.updateEngagementEcho(deltaMs);
@@ -513,7 +715,6 @@ export class MatchSim {
       ageIndex,
       gold: this.config.meta.startGold * (1 + ageIndex * 1.6),
       echo: this.config.echo.start,
-      turretLevel: 0,
       queue: [],
       queueCooldownMs: 0,
       queueSpawnWindowMs: 1,
@@ -529,18 +730,22 @@ export class MatchSim {
   }
 
   private createBase(side: Side, maxHp: number): SimBase {
-    const pivot = this.getTurretPivot(side);
-    return {
+    const slots = this.config.meta.turretSlots;
+    const base: SimBase = {
       side,
       x: this.getBaseX(side),
       hp: maxHp,
       maxHp,
-      turretCooldownMs: 600,
-      turretTargetUid: null,
-      turretAimX: pivot.x + sideDirection(side) * 200,
-      turretAimY: pivot.y + 40,
+      turrets: Array.from({ length: slots.max }, () => null),
+      slotsUnlocked: slots.initial,
       lastDamagedAtMs: -10000,
     };
+    // Every fortress starts with its age's marksman turret, free, on the first slot.
+    const starter = this.config.ages[this.sides[side].ageIndex]!.turrets[0]!;
+    base.turrets[0] = this.makeTurret(side, 0, starter, 0);
+    base.turrets[0].cooldownMs = 600;
+    base.turrets[0].builtIn = true;
+    return base;
   }
 
   private doctrineList(side: Side): DoctrineDefinition[] {
@@ -594,7 +799,7 @@ export class MatchSim {
 
   /** Siege Fervor wears turrets down so late-game stalemates always break. */
   public fervorTurretMultiplier(): number {
-    return Math.max(0.4, 1 - this.fervorStacks * this.config.meta.lateGame.turretDamagePenaltyPerStack);
+    return Math.max(0.3, 1 - this.fervorStacks * this.config.meta.lateGame.turretDamagePenaltyPerStack);
   }
 
   /** Siege Fervor sharpens every blade: armies that cannot out-sustain each other must trade. */
@@ -797,6 +1002,7 @@ export class MatchSim {
       damageMult: statScale,
       shield: 0,
       shieldExpiresAtMs: 0,
+      lastBarrierAtMs: -1e9,
       spectral,
       spectralKind: reason === 'echo' ? 'echo' : reason === 'garrison' ? 'garrison' : null,
       expiresAtMs: options.lifetimeMs !== undefined ? this.timeMs + options.lifetimeMs : null,
@@ -963,6 +1169,10 @@ export class MatchSim {
           if (ally.shield >= abilities.barrierPulse.maxShield * unit.damageMult) {
             continue;
           }
+          // One barrier per pulse interval per ally, however many supports stand nearby.
+          if (this.timeMs - ally.lastBarrierAtMs < abilities.barrierPulse.everyMs * 0.9) {
+            continue;
+          }
           const missing = ally.maxHp - ally.hp + (ally.uid === unit.uid ? 0 : 20);
           if (best === null || missing > bestMissing) {
             best = ally;
@@ -973,6 +1183,7 @@ export class MatchSim {
           const amount = abilities.barrierPulse.amount * unit.damageMult * this.fervorSustainMultiplier();
           best.shield = Math.min(abilities.barrierPulse.maxShield * unit.damageMult, best.shield + amount);
           best.shieldExpiresAtMs = Math.max(best.shieldExpiresAtMs, this.timeMs + 9000);
+          best.lastBarrierAtMs = this.timeMs;
           this.emit({ type: 'unit_shielded', uid: best.uid, side: best.side, amount, source: 'barrier' });
         }
       }
@@ -1261,7 +1472,8 @@ export class MatchSim {
   private counterMultiplier(attacker: AttackerInfo, target: SimUnit): number {
     const targetClass = target.def.unitClass;
     if (attacker.unitClass === 'turret') {
-      return this.config.meta.turretDamageVsClass[targetClass] ?? 1;
+      const bonus = attacker.turretId ? this.config.turrets[attacker.turretId]?.bonusVs[targetClass] ?? 1 : 1;
+      return (this.config.meta.turretDamageVsClass[targetClass] ?? 1) * bonus;
     }
     if (attacker.unitClass === 'ability') {
       return 1;
@@ -1313,6 +1525,8 @@ export class MatchSim {
     stats.damageDealt += dealt;
     if (attacker.unitId !== 'turret' && attacker.unitId !== 'ability') {
       stats.damageByUnit[attacker.unitId] = (stats.damageByUnit[attacker.unitId] ?? 0) + dealt;
+    } else if (attacker.unitId === 'turret') {
+      stats.turretDamage += dealt;
     }
     if (source) {
       source.damageDealt += dealt;
@@ -1348,11 +1562,13 @@ export class MatchSim {
     killer.stats.kills += 1;
     if (attacker.unitId !== 'turret' && attacker.unitId !== 'ability') {
       killer.stats.killsByUnit[attacker.unitId] = (killer.stats.killsByUnit[attacker.unitId] ?? 0) + 1;
+    } else if (attacker.unitId === 'turret') {
+      killer.stats.turretKills += 1;
     }
 
     let bounty = 0;
     if (!target.spectral && target.def.cost > 0) {
-      bounty = Math.round(target.def.bounty);
+      bounty = Math.round(target.def.bounty * (this.isHomeGround(killerSide, target.x) ? 1 + this.config.meta.catchUp.homeBountyBonus : 1));
       killer.gold += bounty;
       killer.stats.goldEarned += bounty;
     }
@@ -1485,6 +1701,8 @@ export class MatchSim {
     effects: ProjectileEffects;
     ageIndex: number;
     turretLevel: number;
+    turretId?: string | null;
+    hitsFlying?: boolean;
   }): SimProjectile {
     let targetX = options.targetX;
     const targetY = options.targetY;
@@ -1531,6 +1749,8 @@ export class MatchSim {
       effects: options.effects,
       ageIndex: options.ageIndex,
       turretLevel: options.turretLevel,
+      turretId: options.turretId ?? null,
+      hitsFlying: options.hitsFlying ?? true,
       alive: true,
     };
 
@@ -1545,7 +1765,11 @@ export class MatchSim {
     if (options.path === 'instant') {
       projectile.x = targetX;
       projectile.y = targetY;
+      const pierce = projectile.pierceRemaining;
       this.impactProjectile(projectile, options.target);
+      if (pierce > 0 && options.target) {
+        this.beamPierce(projectile, options.target, pierce);
+      }
     } else {
       this.projectiles.push(projectile);
     }
@@ -1662,7 +1886,7 @@ export class MatchSim {
 
     if (projectile.splashRadius > 0) {
       for (const unit of this.units) {
-        if (!unit.alive || unit.side === projectile.side) {
+        if (!unit.alive || unit.side === projectile.side || (unit.def.isFlying && !projectile.hitsFlying)) {
           continue;
         }
         const centerY = unit.y - unit.def.heightPx * 0.4;
@@ -1708,6 +1932,19 @@ export class MatchSim {
     projectile.alive = false;
   }
 
+  /** Instant beams with pierce also strike the enemies standing behind their target. */
+  private beamPierce(projectile: SimProjectile, first: SimUnit, count: number): void {
+    const dir = Math.sign(first.x - projectile.startX) || sideDirection(projectile.side);
+    const candidates = this.units
+      .filter((u) => u.alive && u.side !== projectile.side && u !== first && (u.x - first.x) * dir > 0 && Math.abs(u.x - first.x) < 260)
+      .filter((u) => Math.abs((u.y - u.def.heightPx * 0.45) - (first.y - first.def.heightPx * 0.45)) < BEAM_PIERCE_WIDTH_PX * 2)
+      .sort((a, b) => Math.abs(a.x - first.x) - Math.abs(b.x - first.x))
+      .slice(0, count);
+    for (const unit of candidates) {
+      this.applyProjectileDamage(projectile, unit, projectile.damage * projectile.pierceDamageRatio);
+    }
+  }
+
   private chainLightning(projectile: SimProjectile, first: SimUnit, jumps: number): void {
     let from = first;
     const visited = new Set<number>([first.uid]);
@@ -1741,43 +1978,73 @@ export class MatchSim {
     }
   }
 
-  private updateTurret(side: Side, deltaMs: number): void {
-    const base = this.bases[side];
-    const level = this.getTurretLevel(side);
-    const pivot = this.getTurretPivot(side);
-    const range = this.getTurretRange(side);
-    base.turretCooldownMs -= deltaMs;
-
-    let target: SimUnit | null = null;
-    let bestDistance = Infinity;
-    for (const unit of this.units) {
-      if (!unit.alive || unit.side === side) {
-        continue;
-      }
-      const distance = Math.abs(unit.x - pivot.x);
-      if (distance <= range && distance < bestDistance) {
-        target = unit;
-        bestDistance = distance;
+  private updateTurrets(side: Side, deltaMs: number): void {
+    for (const turret of this.bases[side].turrets) {
+      if (turret) {
+        this.updateTurret(side, turret, deltaMs);
       }
     }
+  }
 
-    base.turretTargetUid = target?.uid ?? null;
+  private pickTurretTarget(side: Side, turret: SimTurret, def: TurretDefinition, range: number, firing: boolean): SimUnit | null {
+    const mount = this.getTurretMount(side, turret.slot);
+    const splash = Math.max(60, def.levels[turret.level]!.splashRadius);
+    let best: SimUnit | null = null;
+    let bestScore = -Infinity;
+    for (const unit of this.units) {
+      if (!unit.alive || unit.side === side || (unit.def.isFlying && !def.canHitFlying)) {
+        continue;
+      }
+      const distance = Math.abs(unit.x - mount.x);
+      if (distance > range) {
+        continue;
+      }
+      let score = -distance;
+      if (def.targeting === 'air' && unit.def.isFlying) {
+        score += 4000;
+      } else if (def.targeting === 'cluster' && firing) {
+        // Lob into the densest knot of enemies within reach.
+        let neighbours = 0;
+        for (const other of this.units) {
+          if (other.alive && other.side !== side && !other.def.isFlying && Math.abs(other.x - unit.x) <= splash) {
+            neighbours += 1;
+          }
+        }
+        score += neighbours * 1000;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        best = unit;
+      }
+    }
+    return best;
+  }
+
+  private updateTurret(side: Side, turret: SimTurret, deltaMs: number): void {
+    const def = this.getTurretDef(turret.typeId);
+    const level = this.getTurretLevelDef(turret);
+    const mount = this.getTurretMount(side, turret.slot);
+    const range = this.getTurretRangeOf(side, turret);
+    turret.cooldownMs -= deltaMs;
+    const firing = turret.cooldownMs <= 0;
+
+    const target = this.pickTurretTarget(side, turret, def, range, firing);
+    turret.targetUid = target?.uid ?? null;
     if (!target) {
       return;
     }
-    base.turretAimX = target.x;
-    base.turretAimY = target.y - target.def.heightPx * (target.def.isFlying ? 0.1 : 0.45);
-
-    if (base.turretCooldownMs > 0) {
+    turret.aimX = target.x;
+    turret.aimY = target.y - target.def.heightPx * (target.def.isFlying ? 0.1 : 0.45);
+    if (!firing) {
       return;
     }
-    base.turretCooldownMs = level.attackIntervalMs;
+    turret.cooldownMs = level.attackIntervalMs;
 
-    const state = this.sides[side];
-    const turret = this.config.ages[state.ageIndex]!.turret;
-    const angle = Math.atan2(base.turretAimY - pivot.y, base.turretAimX - pivot.x);
-    const muzzleX = pivot.x + Math.cos(angle) * TURRET_MUZZLE_LENGTH;
-    const muzzleY = pivot.y + Math.sin(angle) * TURRET_MUZZLE_LENGTH;
+    const dir = sideDirection(side);
+    const angle = def.aim === 'lob' ? (dir > 0 ? -LOB_ANGLE : Math.PI + LOB_ANGLE) : Math.atan2(turret.aimY - mount.y, turret.aimX - mount.x);
+    const muzzleLength = def.aim === 'none' ? 18 : TURRET_MUZZLE_LENGTH;
+    const muzzleX = mount.x + Math.cos(angle) * muzzleLength;
+    const muzzleY = mount.y + Math.sin(angle) * muzzleLength - (def.aim === 'none' ? 30 : 0);
     const effects: ProjectileEffects = {};
     if (level.slow) {
       effects.slow = { durationMs: level.slow.durationMs, moveMult: level.slow.moveSpeedMultiplier, attackMult: 1 };
@@ -1791,27 +2058,42 @@ export class MatchSim {
 
     const projectile = this.launchProjectile({
       side,
-      style: turret.projectile.style,
-      path: turret.projectile.path,
-      speed: turret.projectile.speed,
+      style: def.projectile.style,
+      path: def.projectile.path,
+      speed: def.projectile.speed,
       originX: muzzleX,
       originY: muzzleY,
-      targetX: base.turretAimX,
-      targetY: base.turretAimY,
+      targetX: turret.aimX,
+      targetY: turret.aimY,
       target,
       targetBase: false,
       damage: level.damage * this.doctrineProduct(side, 'turretDamageMult') * this.fervorTurretMultiplier(),
-      hitRadius: turret.projectile.hitRadius,
+      hitRadius: def.projectile.hitRadius,
       pierce: level.pierce,
       pierceDamageRatio: 0.7,
       splashRadius: level.splashRadius,
       splashFalloff: 0.5,
-      attacker: { side, uid: null, unitId: 'turret', unitClass: 'turret', ageIndex: state.ageIndex, tags: [] },
+      attacker: { side, uid: null, unitId: 'turret', unitClass: 'turret', ageIndex: def.ageIndex, tags: [], turretId: def.id },
       effects,
-      ageIndex: state.ageIndex,
-      turretLevel: state.turretLevel,
+      ageIndex: def.ageIndex,
+      turretLevel: turret.level,
+      turretId: def.id,
+      hitsFlying: def.canHitFlying,
     });
-    this.emit({ type: 'turret_fired', side, pid: projectile.uid, muzzleX, muzzleY, angle, level: state.turretLevel, ageIndex: state.ageIndex });
+    this.emit({
+      type: 'turret_fired',
+      side,
+      slot: turret.slot,
+      turretId: def.id,
+      pid: projectile.uid,
+      muzzleX,
+      muzzleY,
+      angle,
+      level: turret.level,
+      ageIndex: def.ageIndex,
+      aimX: turret.aimX,
+      aimY: turret.aimY,
+    });
   }
 
   // ---------------------------------------------------------------------------

@@ -93,9 +93,23 @@ export interface RawTurretLevel {
   knockbackPx?: number;
 }
 
+export type RawTurretRole = 'marksman' | 'barrage' | 'rapid';
+
 export interface RawTurretConfig {
   id: string;
   displayName: string;
+  /** marksman: long-range single target; barrage: lobbed splash (cannot hit flyers); rapid: fast fire, anti-air. */
+  role: RawTurretRole;
+  description: string;
+  /** Gold to build this turret (Mk I) on an empty slot. */
+  buildCost: number;
+  /** How the head follows targets: rotates freely, lobs at a fixed high angle, or does not rotate. */
+  aim: 'direct' | 'lob' | 'none';
+  /** nearest: closest enemy; cluster: densest group; air: prefers flyers. */
+  targeting: 'nearest' | 'cluster' | 'air';
+  canHitFlying: boolean;
+  /** Extra damage multipliers against unit classes (on top of meta.turretDamageVsClass). */
+  bonusVs?: Partial<Record<RawUnitClass, number>>;
   projectile: RawProjectileConfig;
   levels: RawTurretLevel[];
 }
@@ -109,7 +123,8 @@ export interface RawAgeConfig {
   advanceCost: number;
   passiveIncome: number;
   fortressHpBonus: number;
-  turret: RawTurretConfig;
+  /** Three or more turret types the fortress can mount while in this age. */
+  turrets: RawTurretConfig[];
   units: RawUnitConfig[];
 }
 
@@ -197,6 +212,9 @@ export interface RawGameConfigMeta {
   populationCap: number;
   /** Global multiplier on unit damage; tunes time-to-kill without editing every unit. */
   unitDamageScale: number;
+  /** Global multipliers for every turret's damage and reach (balance knobs). */
+  turretDamageScale?: number;
+  turretRangeScale?: number;
   worldWidth: number;
   laneY: number;
   playerBaseX: number;
@@ -215,11 +233,17 @@ export interface RawGameConfigMeta {
     unitDamageBonusPerStack?: number;
     /** Shield, barrier and regeneration penalty per stack (floored at 20%). */
     sustainPenaltyPerStack?: number;
+    /** Passive income bonus per stack: a long war funds the breakthrough. */
+    incomeBonusPerStack?: number;
     maxStacks: number;
   };
   lastStand: { hpThreshold: number; cooldownSec: number; defenders: number; lifetimeSec: number };
+  /** Comeback rules: cheaper ages the enemy already reached, richer bounties when defending at home. */
+  catchUp?: { advanceDiscountWhenBehind: number; homeBountyBonus: number; homeZoneRatio: number };
   fortressDamageByClass: Record<RawUnitClass, number>;
   turretDamageVsClass: Partial<Record<RawUnitClass, number>>;
+  /** Fortress turret slots: how many start unlocked, the hard cap and the price of each extra slot. */
+  turretSlots: { initial: number; max: number; unlockCosts: number[]; sellRefund: number };
 }
 
 export interface RawGameConfig {

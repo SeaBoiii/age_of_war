@@ -1,4 +1,5 @@
 import rawGameConfig from './gameConfig.json';
+import fortressSlots from './fortressSlots.json';
 import type {
   RawAbilityConfig,
   RawAgeConfig,
@@ -23,6 +24,7 @@ import {
   type ProjectileDefinition,
   type ResolvedGameConfig,
   type TurretDefinition,
+  type TurretSlotPosition,
   type UnitAbilities,
   type UnitClass,
   type UnitDefinition,
@@ -179,9 +181,12 @@ function resolveUnit(raw: RawUnitConfig, age: RawAgeConfig, bountyRatio: number,
   };
 }
 
-function resolveTurret(raw: RawTurretConfig, ageId: string): TurretDefinition {
-  assert(raw.levels.length === 3, `${ageId} turret must define exactly 3 levels (Mk I-III)`);
-  assert(raw.levels[0]!.cost === null, `${ageId} turret Mk I must have cost null`);
+function resolveTurret(raw: RawTurretConfig, ageId: string, ageIndex: number, line: number, scale = { damage: 1, range: 1 }): TurretDefinition {
+  const where = `${ageId}.turrets.${raw.id}`;
+  assert(raw.levels.length === 3, `${where} must define exactly 3 levels (Mk I-III)`);
+  assert(raw.levels[0]!.cost === null, `${where} Mk I must have cost null`);
+  assert(['marksman', 'barrage', 'rapid'].includes(raw.role), `${where} has unknown role ${raw.role}`);
+  assert(!(raw.role === 'barrage' && raw.canHitFlying), `${where}: barrage turrets lob shells and cannot hit flyers`);
 
   const levels = raw.levels.map((level, index) => {
     const next = raw.levels[index + 1];
@@ -192,9 +197,9 @@ function resolveTurret(raw: RawTurretConfig, ageId: string): TurretDefinition {
       label: level.label,
       fullLabel: `${raw.displayName} ${level.label}`,
       upgradeCost: next ? (next.cost as number) : null,
-      damage: positive(level.damage, `${ageId}.turret.levels[${index}].damage`),
+      damage: positive(level.damage, `${ageId}.turret.levels[${index}].damage`) * scale.damage,
       attackIntervalMs: rateToIntervalMs(level.attackRate),
-      range: positive(level.rangePx, `${ageId}.turret.levels[${index}].rangePx`),
+      range: Math.round(positive(level.rangePx, `${ageId}.turret.levels[${index}].rangePx`) * scale.range),
       pierce: level.pierce ?? 0,
       splashRadius: level.splashRadius ?? 0,
       chain: level.chain ?? 0,
@@ -217,7 +222,37 @@ function resolveTurret(raw: RawTurretConfig, ageId: string): TurretDefinition {
     }
   }
 
-  return { id: raw.id, name: raw.displayName, projectile: resolveProjectile(raw.projectile, `${ageId}.turret`), levels };
+  const bonusVs: Partial<Record<UnitClass, number>> = {};
+  for (const [unitClass, mult] of Object.entries(raw.bonusVs ?? {})) {
+    assert(UNIT_CLASSES.includes(unitClass as UnitClass), `${where}.bonusVs has unknown class ${unitClass}`);
+    bonusVs[unitClass as UnitClass] = positive(mult, `${where}.bonusVs.${unitClass}`);
+  }
+  return {
+    id: raw.id,
+    name: raw.displayName,
+    role: raw.role,
+    description: raw.description,
+    age: ageId as AgeId,
+    ageIndex,
+    line,
+    buildCost: Math.round(positive(raw.buildCost, `${where}.buildCost`)),
+    aim: raw.aim,
+    targeting: raw.targeting,
+    canHitFlying: raw.canHitFlying,
+    bonusVs,
+    projectile: resolveProjectile(raw.projectile, where),
+    levels,
+  };
+}
+
+function resolveSlots(ageId: string, max: number): TurretSlotPosition[] {
+  const table = fortressSlots as unknown as Record<string, TurretSlotPosition[] | string>;
+  const slots = table[ageId];
+  assert(Array.isArray(slots) && slots.length >= max, `fortressSlots.json must define ${max} turret slots for ${ageId}`);
+  return (slots as TurretSlotPosition[]).slice(0, max).map((slot, index) => ({
+    x: Number(slot.x),
+    h: positive(slot.h, `fortressSlots.${ageId}[${index}].h`),
+  }));
 }
 
 function turretDps(level: { damage: number; attackIntervalMs: number }): number {
@@ -268,7 +303,7 @@ function resolveAbility(raw: RawAbilityConfig, unitIds: Set<UnitId>, ageCount: n
 
 export function resolveGameConfig(raw: RawGameConfig): ResolvedGameConfig {
   const meta = raw.meta;
-  assert(meta.version.startsWith('2.'), `expected config version 2.x, got ${meta.version}`);
+  assert(meta.version.startsWith('3.'), `expected config version 3.x, got ${meta.version}`);
   const bountyRatio = Math.min(1.5, Math.max(0, meta.killBountyRatio));
 
   const rawAges = [...raw.ages].sort((a, b) => a.index - b.index);
@@ -301,18 +336,42 @@ export function resolveGameConfig(raw: RawGameConfig): ResolvedGameConfig {
       passiveIncome: positive(age.passiveIncome, `${age.id}.passiveIncome`),
       fortressMaxHp,
       unitRoster: roster,
-      turret: resolveTurret(age.turret, age.id),
+      turrets: (() => {
+        assert(Array.isArray(age.turrets) && age.turrets.length >= 3, `${age.id} must offer at least three turret types`);
+        const scale = { damage: Math.max(0.1, raw.meta.turretDamageScale ?? 1), range: Math.max(0.5, raw.meta.turretRangeScale ?? 1) };
+        return age.turrets.map((turret, line) => resolveTurret(turret, age.id, index, line, scale));
+      })(),
+      turretSlots: resolveSlots(age.id, raw.meta.turretSlots.max),
       accentColor: AGE_ACCENT_COLORS[age.id as AgeId],
     };
   });
 
+  // Every turret line must keep its value across ages: a new age's Mk I out-damages the
+  // previous age's Mk III of the same line, so rebuilding after advancing is always an upgrade.
   for (let index = 1; index < ages.length; index += 1) {
-    const prevMax = ages[index - 1]!.turret.levels[2]!;
-    const currBase = ages[index]!.turret.levels[0]!;
-    assert(
-      turretDps(currBase) > turretDps(prevMax),
-      `${ages[index]!.id} Mk I turret must out-damage ${ages[index - 1]!.id} Mk III`,
-    );
+    const prev = ages[index - 1]!.turrets;
+    const curr = ages[index]!.turrets;
+    for (let line = 0; line < Math.min(prev.length, curr.length); line += 1) {
+      assert(prev[line]!.role === curr[line]!.role, `${ages[index]!.id} turret line ${line} must keep the ${prev[line]!.role} role`);
+      assert(
+        turretDps(curr[line]!.levels[0]!) > turretDps(prev[line]!.levels[2]!),
+        `${curr[line]!.id} Mk I must out-damage ${prev[line]!.id} Mk III`,
+      );
+      assert(curr[line]!.buildCost > prev[line]!.buildCost, `${curr[line]!.id} must cost more than ${prev[line]!.id}`);
+    }
+  }
+  const turretSlotsMeta = raw.meta.turretSlots;
+  assert(turretSlotsMeta.initial >= 1 && turretSlotsMeta.max <= 5 && turretSlotsMeta.initial <= turretSlotsMeta.max, 'meta.turretSlots must allow 1..5 slots');
+  assert(turretSlotsMeta.unlockCosts.length >= turretSlotsMeta.max - turretSlotsMeta.initial, 'meta.turretSlots.unlockCosts must price every extra slot');
+  for (let k = 1; k < turretSlotsMeta.unlockCosts.length; k += 1) {
+    assert(turretSlotsMeta.unlockCosts[k]! > turretSlotsMeta.unlockCosts[k - 1]!, 'turret slot prices must increase');
+  }
+  const turrets: Record<string, TurretDefinition> = {};
+  for (const age of ages) {
+    for (const turret of age.turrets) {
+      assert(!turrets[turret.id], `duplicate turret id ${turret.id}`);
+      turrets[turret.id] = turret;
+    }
   }
 
   const counters = {} as Record<UnitClass, Record<UnitClass, number>>;
@@ -404,7 +463,13 @@ export function resolveGameConfig(raw: RawGameConfig): ResolvedGameConfig {
         turretDamagePenaltyPerStack: meta.lateGame.turretDamagePenaltyPerStack ?? 0,
         unitDamageBonusPerStack: meta.lateGame.unitDamageBonusPerStack ?? 0,
         sustainPenaltyPerStack: meta.lateGame.sustainPenaltyPerStack ?? 0,
+        incomeBonusPerStack: meta.lateGame.incomeBonusPerStack ?? 0,
         maxStacks: meta.lateGame.maxStacks,
+      },
+      catchUp: {
+        advanceDiscountWhenBehind: Math.max(0, Math.min(0.9, meta.catchUp?.advanceDiscountWhenBehind ?? 0)),
+        homeBountyBonus: Math.max(0, meta.catchUp?.homeBountyBonus ?? 0),
+        homeZoneRatio: Math.max(0, Math.min(0.5, meta.catchUp?.homeZoneRatio ?? 0)),
       },
       lastStand: {
         hpThreshold: meta.lastStand.hpThreshold,
@@ -414,6 +479,12 @@ export function resolveGameConfig(raw: RawGameConfig): ResolvedGameConfig {
       },
       fortressDamageByClass,
       turretDamageVsClass,
+      turretSlots: {
+        initial: turretSlotsMeta.initial,
+        max: turretSlotsMeta.max,
+        unlockCosts: turretSlotsMeta.unlockCosts.map((c) => Math.round(c)),
+        sellRefund: Math.max(0, Math.min(1, turretSlotsMeta.sellRefund)),
+      },
     },
     counters,
     echo: {
@@ -443,6 +514,7 @@ export function resolveGameConfig(raw: RawGameConfig): ResolvedGameConfig {
     difficulties,
     ages,
     units: Object.fromEntries(units) as Record<UnitId, UnitDefinition>,
+    turrets,
   };
 }
 

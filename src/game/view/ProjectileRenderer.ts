@@ -162,11 +162,14 @@ export class ProjectileRenderer {
       return;
     }
     if (event.type === 'turret_fired') {
-      const turret = sim.config.ages[event.ageIndex]!.turret;
+      const turret = sim.getTurretDef(event.turretId);
       if (turret.projectile.path === 'instant') {
-        const base = sim.bases[event.side];
         const theme = AGE_THEME[AGE_IDS[event.ageIndex]!];
-        this.fx.beam(event.muzzleX, event.muzzleY, base.turretAimX, base.turretAimY, theme.primary, 8 + event.level * 3, 300);
+        if (turret.projectile.style === 'spark') {
+          this.fx.lightning(event.muzzleX, event.muzzleY, event.aimX, event.aimY, 0xbfe6ff, 3 + event.level, 160);
+        } else {
+          this.fx.beam(event.muzzleX, event.muzzleY, event.aimX, event.aimY, theme.primary, (turret.role === 'rapid' ? 5 : 8) + event.level * 3, turret.role === 'rapid' ? 160 : 300);
+        }
       }
       return;
     }

@@ -50,6 +50,7 @@ export function defaultSettings(): Settings {
   return {
     masterMuted: false,
     musicVolume: 0.55,
+    soundtrack: 'echoes',
     sfxVolume: 0.8,
     quality: detectDefaultQuality(),
     reducedMotion: typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true,
@@ -190,6 +191,7 @@ export function loadSettings(): Settings {
     return {
       masterMuted: typeof s.masterMuted === 'boolean' ? s.masterMuted : defaults.masterMuted,
       musicVolume: num(s.musicVolume, defaults.musicVolume, 0, 1),
+      soundtrack: s.soundtrack === 'waterflame' || s.soundtrack === 'echoes' ? s.soundtrack : defaults.soundtrack,
       sfxVolume: num(s.sfxVolume, defaults.sfxVolume, 0, 1),
       quality: s.quality === 'low' || s.quality === 'medium' || s.quality === 'high' ? s.quality : defaults.quality,
       reducedMotion: typeof s.reducedMotion === 'boolean' ? s.reducedMotion : defaults.reducedMotion,

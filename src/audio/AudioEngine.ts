@@ -1,13 +1,14 @@
 import type { MatchSim } from '../game/sim/MatchSim';
 import type { SimEvent } from '../game/sim/simTypes';
-import type { Settings } from '../state/types';
+import type { Settings, SoundtrackId } from '../state/types';
 import { MUSIC_THEMES, type MusicTheme } from './musicThemes';
 import { SFX_RECIPES, type SfxName, type SfxRecipe } from './sfxRecipes';
 
 /**
- * Original procedural audio. Nothing is downloaded: every sound effect is
- * synthesised once into an AudioBuffer (OfflineAudioContext) and every music
- * track is sequenced live from per-age arrangements.
+ * Procedural audio. Every sound effect is synthesised once into an AudioBuffer
+ * (OfflineAudioContext) and the default "Echoes" score is sequenced live from
+ * per-age arrangements. The optional licensed track ("Glorious Morning" by
+ * Waterflame) is only downloaded when the player selects it.
  *
  * Browser autoplay rules are respected: the AudioContext is only created/resumed
  * after a user gesture (`unlock`).
@@ -81,6 +82,17 @@ export class AudioEngine {
 
   private seed = 1;
 
+  // Licensed-track playback (only used when the soundtrack setting is 'waterflame').
+  private soundtrack: SoundtrackId = 'echoes';
+
+  private trackBuffer: AudioBuffer | null = null;
+
+  private trackLoading = false;
+
+  private trackSource: AudioBufferSourceNode | null = null;
+
+  private trackGain: GainNode | null = null;
+
   private constructor() {}
 
   /** Must be called from a user gesture (click / key press). Safe to call repeatedly. */
@@ -119,15 +131,23 @@ export class AudioEngine {
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume();
     }
-    if (this.theme && this.schedulerId === null) {
+    if (this.theme && this.schedulerId === null && this.soundtrack === 'echoes') {
       this.startScheduler();
+    }
+    if (this.themeKey !== null && this.soundtrack === 'waterflame') {
+      this.startTrack();
     }
   }
 
   public applySettings(settings: Settings): void {
     this.settings = settings;
+    const soundtrackChanged = settings.soundtrack !== this.soundtrack;
+    this.soundtrack = settings.soundtrack;
     if (!this.ctx || !this.master || !this.musicBus || !this.sfxBus) {
       return;
+    }
+    if (soundtrackChanged) {
+      this.switchSoundtrack();
     }
     const now = this.ctx.currentTime;
     this.master.gain.setTargetAtTime(settings.masterMuted ? 0 : 0.9, now, 0.05);
@@ -289,8 +309,13 @@ export class AudioEngine {
         return;
       }
       case 'turret_fired': {
-        const map: SfxName[] = ['ballista', 'ballista', 'harpoon_launch', 'cannon', 'prism'];
-        this.play(map[event.ageIndex] ?? 'ballista', { volume: vol * 0.7, pan: pan(event.muzzleX) });
+        const style = sim.config.turrets[event.turretId]?.projectile.style;
+        const byStyle: Partial<Record<string, SfxName>> = {
+          bolt: 'ballista', harpoon: 'harpoon_launch', cannonball: 'cannon', bomb: 'cannon', meteor: 'cannon', beam: 'prism',
+          arrow: 'bow', orb: 'magic_cast', firebolt: 'magic_cast', spark: 'thunder',
+        };
+        const rapid = style === 'arrow' || style === 'orb' || style === 'spark';
+        this.play(byStyle[style ?? 'bolt'] ?? 'ballista', { volume: vol * (rapid ? 0.4 : 0.7), pan: pan(event.muzzleX), pitch: rapid ? 1.15 : 1 });
         return;
       }
       case 'base_damaged':
@@ -309,7 +334,12 @@ export class AudioEngine {
         }
         return;
       case 'turret_upgraded':
+      case 'turret_built':
+      case 'turret_slot_unlocked':
         this.play('clank', { volume: vol * 0.8, pan: event.side === 'player' ? -0.7 : 0.7 });
+        return;
+      case 'turret_sold':
+        this.play('stone', { volume: vol * 0.6, pan: event.side === 'player' ? -0.7 : 0.7 });
         return;
       case 'ability_cast': {
         const map: Record<string, SfxName> = { rally: 'horn', aegis: 'chime', ancestral_echo: 'echo_swell' };
@@ -370,14 +400,113 @@ export class AudioEngine {
     this.musicGain = null;
     this.theme = theme;
     this.step = 0;
-    if (this.ctx) {
-      this.nextNoteTime = this.ctx.currentTime + 0.15;
+    if (!this.ctx) {
+      return;
+    }
+    if (this.soundtrack === 'waterflame') {
+      // One licensed track loops through the menu and every age.
+      this.startTrack();
+      return;
+    }
+    this.nextNoteTime = this.ctx.currentTime + 0.15;
+    this.startScheduler();
+  }
+
+  private switchSoundtrack(): void {
+    if (!this.ctx) {
+      return;
+    }
+    if (this.soundtrack === 'waterflame') {
+      this.stopSequencer();
+      if (this.themeKey !== null) {
+        this.startTrack();
+      }
+      return;
+    }
+    this.stopTrack();
+    if (this.theme) {
+      this.step = 0;
+      this.nextNoteTime = this.ctx.currentTime + 0.3;
       this.startScheduler();
     }
   }
 
+  private stopSequencer(): void {
+    if (this.schedulerId !== null) {
+      window.clearInterval(this.schedulerId);
+      this.schedulerId = null;
+    }
+    if (this.ctx && this.musicGain) {
+      const old = this.musicGain;
+      old.gain.setTargetAtTime(0, this.ctx.currentTime, 0.4);
+      window.setTimeout(() => old.disconnect(), 2500);
+    }
+    this.musicGain = null;
+  }
+
+  private startTrack(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.musicBus || this.trackSource) {
+      return;
+    }
+    if (!this.trackBuffer) {
+      if (this.trackLoading) {
+        return;
+      }
+      this.trackLoading = true;
+      const url = `${import.meta.env.BASE_URL}assets/music/glorious-morning-waterflame.mp3`;
+      fetch(url)
+        .then((response) => {
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+          return response.arrayBuffer();
+        })
+        .then((data) => ctx.decodeAudioData(data))
+        .then((buffer) => {
+          this.trackBuffer = buffer;
+          this.trackLoading = false;
+          if (this.soundtrack === 'waterflame' && this.themeKey !== null) {
+            this.startTrack();
+          }
+        })
+        .catch((error: unknown) => {
+          this.trackLoading = false;
+          console.warn('[audio] licensed track unavailable, using the Echoes score instead', error);
+          this.soundtrack = 'echoes';
+          this.switchSoundtrack();
+        });
+      return;
+    }
+    const source = ctx.createBufferSource();
+    source.buffer = this.trackBuffer;
+    source.loop = true;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    gain.gain.setTargetAtTime(0.85, ctx.currentTime, 0.6);
+    source.connect(gain).connect(this.musicBus);
+    source.start();
+    this.trackSource = source;
+    this.trackGain = gain;
+  }
+
+  private stopTrack(): void {
+    if (!this.ctx || !this.trackSource || !this.trackGain) {
+      return;
+    }
+    const source = this.trackSource;
+    const gain = this.trackGain;
+    gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.35);
+    window.setTimeout(() => {
+      source.stop();
+      gain.disconnect();
+    }, 1800);
+    this.trackSource = null;
+    this.trackGain = null;
+  }
+
   private startScheduler(): void {
-    if (!this.ctx || !this.musicBus || !this.theme) {
+    if (!this.ctx || !this.musicBus || !this.theme || this.soundtrack !== 'echoes') {
       return;
     }
     if (!this.musicGain) {

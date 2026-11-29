@@ -8,3 +8,8 @@ export function assetUrl(path: string): string {
 export function portraitUrl(unitId: UnitId): string {
   return assetUrl(`assets/ui/portraits/${unitId}.webp`);
 }
+
+/** Rendered turret portrait (Mk III, head on its mount) produced by the Blender structure build. */
+export function turretIconUrl(turretId: string): string {
+  return assetUrl(`assets/ui/turrets/${turretId}.webp`);
+}

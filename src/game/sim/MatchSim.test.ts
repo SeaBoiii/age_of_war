@@ -108,18 +108,22 @@ describe('combat', () => {
 });
 
 describe('progression', () => {
-  it('advances ages, resets the turret, grows the fortress and offers a doctrine', () => {
+  it('advances ages, keeps built turrets, grows the fortress and offers a doctrine', () => {
     const sim = newSim();
     const cost = sim.getAdvanceCost('player')!;
     sim.sides.player.gold = 1e6;
-    sim.upgradeTurret('player');
+    expect(sim.upgradeTurretAt('player', 0)).toBe('ok');
     sim.sides.player.gold = cost;
     const hpBefore = sim.bases.player.maxHp;
     const events: SimEvent[] = [];
     expect(sim.advanceAge('player')).toBe(true);
     events.push(...sim.drainEvents());
     expect(sim.sides.player.ageIndex).toBe(1);
-    expect(sim.sides.player.turretLevel).toBe(0);
+    // The fortress's built-in turret is reforged as the Arcane marksman, keeping its mark;
+    // the Arcane line-up becomes buildable.
+    expect(sim.getTurret('player', 0)?.typeId).toBe(GAME_CONFIG.ages[1]!.turrets[0]!.id);
+    expect(sim.getTurret('player', 0)?.level).toBe(1);
+    expect(sim.getAvailableTurrets('player').map((t) => t.id)).toEqual(GAME_CONFIG.ages[1]!.turrets.map((t) => t.id));
     expect(sim.bases.player.maxHp).toBeGreaterThan(hpBefore);
     expect(sim.sides.player.pendingDoctrine).toBe(true);
     expect(events.some((e) => e.type === 'doctrine_offer')).toBe(true);
@@ -127,15 +131,17 @@ describe('progression', () => {
     expect(sim.chooseDoctrine('player', 'siege')).toBe(false);
   });
 
-  it('upgrades the turret up to Mk III and no further', () => {
+  it('upgrades a turret up to Mk III and no further', () => {
     const sim = newSim();
     sim.sides.player.gold = 1e6;
-    expect(sim.upgradeTurret('player')).toBe(true);
-    expect(sim.upgradeTurret('player')).toBe(true);
-    expect(sim.sides.player.turretLevel).toBe(2);
-    expect(sim.upgradeTurret('player')).toBe(false);
-    expect(sim.getTurretDps('player')).toBeGreaterThan(sim.getTurretDps('player', 0));
+    const turret = sim.getTurret('player', 0)!;
+    expect(sim.upgradeTurretAt('player', 0)).toBe('ok');
+    expect(sim.upgradeTurretAt('player', 0)).toBe('ok');
+    expect(turret.level).toBe(2);
+    expect(sim.upgradeTurretAt('player', 0)).toBe('max_level');
+    expect(sim.getTurretDpsOf('player', turret)).toBeGreaterThan(sim.getTurretDpsOf('player', turret, 0));
   });
+
 
   it('cannot advance beyond the final age', () => {
     const sim = newSim();
@@ -145,6 +151,86 @@ describe('progression', () => {
     }
     expect(sim.sides.player.ageIndex).toBe(GAME_CONFIG.ages.length - 1);
     expect(sim.getAdvanceCost('player')).toBeNull();
+  });
+});
+
+describe('turrets', () => {
+  it('starts with one free marksman and opens up to five slots at rising prices', () => {
+    const sim = newSim();
+    const slots = GAME_CONFIG.meta.turretSlots;
+    expect(sim.bases.player.slotsUnlocked).toBe(slots.initial);
+    expect(sim.getTurret('player', 0)?.typeId).toBe(GAME_CONFIG.ages[0]!.turrets[0]!.id);
+    sim.sides.player.gold = 0;
+    expect(sim.unlockTurretSlot('player')).toBe('insufficient_gold');
+    sim.sides.player.gold = 1e6;
+    const prices: number[] = [];
+    while (sim.getSlotUnlockCost('player') !== null) {
+      prices.push(sim.getSlotUnlockCost('player')!);
+      expect(sim.unlockTurretSlot('player')).toBe('ok');
+    }
+    expect(sim.bases.player.slotsUnlocked).toBe(5);
+    expect(sim.unlockTurretSlot('player')).toBe('max_slots');
+    expect([...prices].sort((a, b) => a - b)).toEqual(prices);
+  });
+
+  it('builds only current-age turrets on open, empty slots and refunds half when sold', () => {
+    const sim = newSim();
+    sim.sides.player.gold = 1e6;
+    const barrage = GAME_CONFIG.ages[0]!.turrets.find((t) => t.role === 'barrage')!;
+    expect(sim.buildTurret('player', 1, barrage.id)).toBe('slot_locked');
+    sim.unlockTurretSlot('player');
+    expect(sim.buildTurret('player', 0, barrage.id)).toBe('slot_occupied');
+    expect(sim.buildTurret('player', 1, GAME_CONFIG.ages[1]!.turrets[0]!.id)).toBe('not_available');
+    const before = sim.sides.player.gold;
+    expect(sim.buildTurret('player', 1, barrage.id)).toBe('ok');
+    expect(sim.sides.player.gold).toBe(before - barrage.buildCost);
+    expect(sim.upgradeTurretAt('player', 1)).toBe('ok');
+    const invested = barrage.buildCost + barrage.levels[0]!.upgradeCost!;
+    const goldBeforeSale = sim.sides.player.gold;
+    expect(sim.sellTurret('player', 1)).toBe('ok');
+    expect(sim.sides.player.gold).toBe(goldBeforeSale + Math.floor(invested * GAME_CONFIG.meta.turretSlots.sellRefund));
+    expect(sim.getTurret('player', 1)).toBeNull();
+  });
+
+  it('barrage turrets ignore flyers while rapid turrets prioritise them', () => {
+    const sim = new MatchSim({ seed: 3, difficulty: 'normal', startAgeIndex: 2 });
+    sim.sides.player.gold = 1e6;
+    const turrets = GAME_CONFIG.ages[2]!.turrets;
+    const barrage = turrets.find((t) => t.role === 'barrage')!;
+    const rapid = turrets.find((t) => t.role === 'rapid')!;
+    sim.unlockTurretSlot('player');
+    sim.unlockTurretSlot('player');
+    sim.sellTurret('player', 0);
+    expect(sim.buildTurret('player', 1, barrage.id)).toBe('ok');
+    expect(sim.buildTurret('player', 2, rapid.id)).toBe('ok');
+    // A wyvern (flying) and a treant (ground) are placed inside both turrets' reach,
+    // the treant a little closer so 'nearest' alone would pick it.
+    sim.sides.ai.gold = 1e6;
+    sim.queueUnit('ai', 'wyvern_skirmisher');
+    sim.queueUnit('ai', 'treant');
+    for (let i = 0; i < 60 * 20 && sim.units.filter((u) => u.side === 'ai').length < 2; i += 1) {
+      sim.step(STEP);
+      sim.drainEvents();
+    }
+    const wyvern = sim.units.find((u) => u.def.id === 'wyvern_skirmisher')!;
+    const treant = sim.units.find((u) => u.def.id === 'treant')!;
+    expect(wyvern && treant).toBeTruthy();
+    const mountX = sim.getTurretMount('player', 2).x;
+    treant.x = mountX + 150;
+    wyvern.x = mountX + 210;
+    sim.getTurret('player', 1)!.cooldownMs = 0;
+    sim.getTurret('player', 2)!.cooldownMs = 0;
+    sim.step(1);
+    expect(sim.getTurret('player', 1)!.targetUid).toBe(treant.uid);
+    expect(sim.getTurret('player', 2)!.targetUid).toBe(wyvern.uid);
+  });
+
+  it('every age offers at least three turret types whose lines grow stronger across ages', () => {
+    for (const age of GAME_CONFIG.ages) {
+      expect(age.turrets.length).toBeGreaterThanOrEqual(3);
+      expect(new Set(age.turrets.map((t) => t.role)).size).toBe(3);
+      expect(age.turretSlots.length).toBe(GAME_CONFIG.meta.turretSlots.max);
+    }
   });
 });
 

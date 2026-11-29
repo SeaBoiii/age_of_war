@@ -1,7 +1,7 @@
 ﻿import { ACHIEVEMENTS, PALETTE_UNLOCKS, VARIANT_UNLOCKS, computeRewards, isChallengeUnlocked, levelFromXp, levelUnlocksBetween } from '../game/content/progression';
 import { DIFFICULTY_IDS, UNIT_IDS, type DoctrineId, type UnitId } from '../game/types';
 import { loadProgress, loadSettings, saveProgress, saveSettings } from './localPersistence';
-import type { AchievementId, BattleHud, GameCommand, GameUiState, MatchSummary, ProgressState, Settings, ToastMessage } from './types';
+import type { AchievementId, BattleHud, FeedEntry, GameCommand, GameUiState, MatchSummary, ProgressState, Settings, ToastMessage } from './types';
 
 type Listener = () => void;
 const MAX_DEBUG_LOG_LINES = 120;
@@ -32,6 +32,9 @@ function createInitialState(): GameUiState {
     debugLogs: [],
     loading: { loaded: 0, total: 1, ready: false },
     cinematic: 'none',
+    turretPanel: { open: false, slot: 0 },
+    spectate: { enabled: false, left: 'normal', right: 'normal', speed: 1 },
+    feed: [],
   };
 }
 
@@ -48,6 +51,8 @@ export class GameBridge {
   private commandQueue: GameCommand[] = [];
 
   private nextToastId = 1;
+
+  private feedId = 0;
 
   public constructor() {
     this.state = createInitialState();
@@ -129,12 +134,19 @@ export class GameBridge {
         return;
       case 'start_match':
       case 'restart_match':
-        this.commandQueue.push(command);
-        this.patch({ mode: 'playing', paused: false, summary: null, panel: null, toasts: [], debugLogs: [], targeting: null, cinematic: 'none', hud: null });
+      case 'start_spectate': {
+        const spectate = { ...this.state.spectate, enabled: command.type === 'start_spectate' ? true : command.type === 'start_match' ? false : this.state.spectate.enabled };
+        this.patch({ spectate });
+        this.commandQueue.push(command.type === 'start_spectate' ? { type: 'restart_match' } : command);
+        this.patch({ mode: 'playing', paused: false, summary: null, panel: null, toasts: [], debugLogs: [], feed: [], targeting: null, cinematic: 'none', hud: null, turretPanel: { open: false, slot: 0 } });
+        return;
+      }
+      case 'set_spectate':
+        this.patch({ spectate: { ...this.state.spectate, ...command.patch } });
         return;
       case 'return_to_menu':
         this.commandQueue.push(command);
-        this.patch({ mode: 'menu', paused: false, summary: null, panel: null, toasts: [], targeting: null, cinematic: 'none', hud: null });
+        this.patch({ mode: 'menu', paused: false, summary: null, panel: null, toasts: [], feed: [], targeting: null, cinematic: 'none', hud: null, turretPanel: { open: false, slot: 0 }, spectate: { ...this.state.spectate, enabled: false } });
         return;
       case 'cast_ability':
         if (this.state.mode !== 'playing' || this.state.paused) {
@@ -145,9 +157,18 @@ export class GameBridge {
           this.patch({ targeting: null });
         }
         return;
+      case 'set_turret_panel':
+        if (this.state.mode !== 'playing') {
+          return;
+        }
+        this.patch({ turretPanel: { open: command.open, slot: command.slot ?? this.state.turretPanel.slot }, targeting: null });
+        return;
       case 'queue_unit':
       case 'advance_age':
+      case 'build_turret':
       case 'upgrade_turret':
+      case 'sell_turret':
+      case 'unlock_turret_slot':
       case 'choose_doctrine':
         if (this.state.mode !== 'playing' || this.state.paused) {
           return;
@@ -209,8 +230,20 @@ export class GameBridge {
   }
 
   /** Called by the battle scene when the fortress-collapse cinematic has finished. */
+  /** Adds a line of watch-mode commentary (newest last, a short rolling window). */
+  public pushFeed(entry: Omit<FeedEntry, 'id'>): void {
+    this.feedId += 1;
+    this.patch({ feed: [...this.state.feed, { ...entry, id: this.feedId }].slice(-7) });
+  }
+
   public finishMatch(facts: MatchFacts): void {
     const { summary } = facts;
+    if (summary.spectator) {
+      // Watching a battle is free: nothing is recorded and no rewards are granted.
+      const fullSummary: MatchSummary = { ...summary, rewards: { xp: 0, shards: 0, levelBefore: this.state.progress.level, levelAfter: this.state.progress.level, unlocks: [], achievements: [] } };
+      this.patch({ mode: 'ended', summary: fullSummary, paused: false, targeting: null, cinematic: 'none' });
+      return;
+    }
     const before = this.state.progress;
     const rewards = computeRewards(summary);
     const won = summary.winner === 'player';

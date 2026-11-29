@@ -49,6 +49,42 @@ export const TurretIcon = (p: IconProps) => (
   </Svg>
 );
 
+export const EyeIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" />
+    <circle cx="12" cy="12" r="3.2" />
+    <circle cx="12" cy="12" r="1.1" fill="currentColor" />
+  </Svg>
+);
+
+/** Turret role glyphs: marksman crosshair, barrage burst, rapid triple bolts. */
+export function TurretRoleGlyph({ role, ...p }: IconProps & { role: 'marksman' | 'barrage' | 'rapid' }) {
+  if (role === 'barrage') {
+    return (
+      <Svg {...p}>
+        <path d="M4 19c3-9 9-13 16-14" strokeDasharray="2 2.4" />
+        <circle cx="17.5" cy="7" r="2.6" fill="currentColor" />
+        <path d="M3 21l2.5-2.5M8 21l1-3M2 16l3 1" />
+      </Svg>
+    );
+  }
+  if (role === 'rapid') {
+    return (
+      <Svg {...p}>
+        <path d="M3 7h12l-2-2M3 12h15l-2-2M3 17h12l-2-2" />
+        <path d="M19 6l2 1-2 1M21 11l2 1-2 1" strokeWidth={1.4} />
+      </Svg>
+    );
+  }
+  return (
+    <Svg {...p}>
+      <circle cx="12" cy="12" r="7.5" />
+      <circle cx="12" cy="12" r="2" fill="currentColor" />
+      <path d="M12 2v5M12 17v5M2 12h5M17 12h5" />
+    </Svg>
+  );
+}
+
 export const AdvanceIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M12 3l3 5h-2v4h-2V8H9z" fill="currentColor" />

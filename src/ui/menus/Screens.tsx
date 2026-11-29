@@ -12,6 +12,7 @@ import {
   BookIcon,
   CheckIcon,
   CodexIcon,
+  EyeIcon,
   FlameIcon,
   HelmIcon,
   HomeIcon,
@@ -29,6 +30,7 @@ import {
 import { portraitUrl } from '../assetUrl';
 import { Corners, OrnateDivider, Ribbon, RingGauge } from '../ornaments';
 import { SettingsPanel } from './Panels';
+import { factionInfo } from '../faction';
 
 const tap = () => {
   AudioEngine.instance.unlock();
@@ -155,8 +157,13 @@ function CommanderBanner({ state }: { state: GameUiState }) {
 }
 
 export function MainMenu({ state }: { state: GameUiState }) {
-  const [setup, setSetup] = useState(false);
+  const [setup, setSetup] = useState<null | 'battle' | 'watch'>(null);
   const level = xpIntoLevel(state.progress.xp);
+  const toggle = (which: 'battle' | 'watch') => () => {
+    tap();
+    setSetup((v) => (v === which ? null : which));
+  };
+  const setupPanel = setup === 'watch' ? <WatchSetup state={state} onBack={() => setSetup(null)} /> : <BattleSetup state={state} onBack={() => setSetup(null)} />;
   const unitTotal = GAME_CONFIG.ages.reduce((sum, age) => sum + age.unitRoster.length, 0);
   const honours = Object.keys(state.progress.achievements).length;
   const open = (panel: 'howto' | 'codex' | 'progress' | 'settings') => () => {
@@ -165,7 +172,8 @@ export function MainMenu({ state }: { state: GameUiState }) {
   };
   const nav = (
     <nav className="menu-nav grid gap-[1cqh]" aria-label="Main menu" style={{ fontSize: cq(12, 2.05) }}>
-      <MenuPlaque primary active={setup} icon={<PlayIcon />} label="Play" hint={setup ? 'Choose your opponent' : 'Muster an army and march'} onClick={() => { tap(); setSetup((v) => !v); }} />
+      <MenuPlaque primary active={setup === 'battle'} icon={<PlayIcon />} label="Play" hint={setup === 'battle' ? 'Choose your opponent' : 'Muster an army and march'} onClick={toggle('battle')} />
+      <MenuPlaque active={setup === 'watch'} icon={<EyeIcon />} label="Watch a Battle" hint="Two AI commanders fight it out" onClick={toggle('watch')} />
       <MenuPlaque icon={<BookIcon />} label="How to Play" hint="Lanes, ages, Echo and the relic" onClick={open('howto')} />
       <MenuPlaque icon={<CodexIcon />} label="Unit Codex" hint={`${state.progress.codex.discovered.length} of ${unitTotal} units chronicled`} onClick={open('codex')} />
       <MenuPlaque icon={<TrophyIcon />} label="Chronicle" hint={`Level ${level.level} - ${honours} of ${Object.keys(ACHIEVEMENTS).length} honours`} onClick={open('progress')} />
@@ -189,26 +197,21 @@ export function MainMenu({ state }: { state: GameUiState }) {
             {setup ? (
               <>
                 <div className="hidden @xl:block">{nav}</div>
-                <div className="flex min-h-0 flex-1 flex-col @xl:hidden"><BattleSetup state={state} onBack={() => setSetup(false)} /></div>
+                <div className="flex min-h-0 flex-1 flex-col @xl:hidden">{setupPanel}</div>
               </>
             ) : nav}
           </div>
           <div className={`grid gap-[1cqh] ${setup ? 'hidden @xl:grid' : ''}`}>
             <CommanderBanner state={state} />
-            <div className="compact-hide flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[var(--ink-muted)]" style={{ fontSize: cq(10, 1.5) }}>
-              <span>An original lane-warfare game. <span className="kbd">Enter</span> to march.</span>
-              {import.meta.env.DEV && (
-                <button type="button" className="underline decoration-dotted underline-offset-2 hover:text-[var(--ink)]" onClick={() => gameBridge.dispatch({ type: 'set_debug_ai_vs_ai', value: !state.debugAiVsAi })}>
-                  Dev: AI vs AI {state.debugAiVsAi ? 'on' : 'off'}
-                </button>
-              )}
+            <div className="compact-hide text-[var(--ink-muted)]" style={{ fontSize: cq(10, 1.5) }}>
+              An original lane-warfare game. <span className="kbd">Enter</span> to march.
             </div>
           </div>
         </aside>
         <section className="relative hidden min-h-0 @xl:block">
           {setup ? (
             <div className="absolute inset-y-[4.5cqh] right-[3cqw] left-[1cqw] flex items-center justify-end">
-              <BattleSetup state={state} onBack={() => setSetup(false)} />
+              {setupPanel}
             </div>
           ) : (
             <div className="absolute bottom-[4.5cqh] right-[3cqw]"><AgeShowcase highest={state.progress.highestAgeReached} /></div>
@@ -224,6 +227,69 @@ function SectionLabel({ children, aside }: { children: ReactNode; aside?: ReactN
     <div className="mb-[0.9cqh] flex items-baseline justify-between gap-2">
       <h3 className="engraved-label" style={{ fontSize: cq(10, 1.6) }}>{children}</h3>
       {aside}
+    </div>
+  );
+}
+
+function CommanderPicker({ label, color, value, onPick }: { label: string; color: string; value: DifficultyId; onPick: (d: DifficultyId) => void }) {
+  return (
+    <section>
+      <SectionLabel>
+        <span style={{ color }}>{label}</span>
+      </SectionLabel>
+      <div className="grid grid-cols-2 gap-[1cqh] @xl:grid-cols-4" role="radiogroup" aria-label={`${label} difficulty`}>
+        {DIFFICULTY_IDS.map((id: DifficultyId, index) => (
+          <button key={id} type="button" role="radio" aria-checked={value === id} className={`choice-card ${value === id ? 'selected' : ''}`}
+            onClick={() => { tap(); onPick(id); }}>
+            <span className="flex gap-[0.15em]" aria-hidden="true">
+              {DIFFICULTY_IDS.map((_, k) => <SkullIcon key={k} size="1.05em" className={k <= index ? 'text-[var(--bad)]' : 'opacity-20'} />)}
+            </span>
+            <span className="font-display font-bold" style={{ fontSize: '1.1em' }}>{GAME_CONFIG.difficulties[id].name}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** Watch mode setup: pick both AI commanders and the battle speed. */
+function WatchSetup({ state, onBack }: { state: GameUiState; onBack: () => void }) {
+  const left = factionInfo(state, 'player');
+  const right = factionInfo(state, 'ai');
+  const speeds: Array<1 | 2 | 4> = [1, 2, 4];
+  return (
+    <div className="frame fade-in flex max-h-full w-full max-w-[min(100%,104cqh)] flex-col gap-[1.9cqh] p-[2.6cqh]" role="group" aria-label="Watch a battle" style={{ fontSize: cq(11, 1.8) }}>
+      <Corners size="3.4cqh" />
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="title-metal leading-none" style={{ fontSize: cq(20, 4.2) }}>Watch a Battle</h2>
+        <span className="hidden text-[var(--ink-muted)] @xl:inline">No rewards are earned while watching.</span>
+      </div>
+      <OrnateDivider />
+      <div className="scroll-area -mx-1 grid min-h-0 gap-[1.9cqh] px-1">
+        <p className="leading-snug text-[var(--ink-soft)]">
+          Two AI commanders play by exactly the same rules you do: they recruit, build and upgrade turrets, advance ages, contest the relic and time their Echo commands. A live chronicle narrates every decision.
+        </p>
+        <CommanderPicker label={`${left.name} commander (left)`} color={left.css} value={state.spectate.left} onPick={(d) => gameBridge.dispatch({ type: 'set_spectate', patch: { left: d } })} />
+        <CommanderPicker label={`${right.name} commander (right)`} color={right.css} value={state.spectate.right} onPick={(d) => gameBridge.dispatch({ type: 'set_spectate', patch: { right: d } })} />
+        <section>
+          <SectionLabel>Battle speed</SectionLabel>
+          <div className="flex flex-wrap gap-[0.8cqh]">
+            {speeds.map((speed) => (
+              <button key={speed} type="button" aria-pressed={state.spectate.speed === speed} className={`choice-chip ${state.spectate.speed === speed ? 'selected' : ''}`}
+                onClick={() => { tap(); gameBridge.dispatch({ type: 'set_spectate', patch: { speed } }); }}>
+                {speed}x
+              </button>
+            ))}
+          </div>
+        </section>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button type="button" className="btn btn-ghost" onClick={() => { tap(); onBack(); }}>Back</button>
+        <button type="button" className="btn btn-primary btn-march" disabled={!state.loading.ready}
+          onClick={() => { AudioEngine.instance.unlock(); gameBridge.dispatch({ type: 'start_spectate' }); }}>
+          <EyeIcon /> {state.loading.ready ? 'Watch the Battle' : 'Preparing...'}
+        </button>
+      </div>
     </div>
   );
 }
@@ -372,15 +438,21 @@ export function CinematicBanner({ state }: { state: GameUiState }) {
     return null;
   }
   const won = state.cinematic === 'victory';
+  const watching = state.spectate.enabled;
+  const winner = factionInfo(state, won ? 'player' : 'ai');
+  const loser = factionInfo(state, won ? 'ai' : 'player');
+  const title = watching ? `${winner.name} Victory` : won ? 'Victory' : 'Defeat';
+  const subtitle = watching ? `The ${loser.name} stronghold has fallen` : won ? 'The enemy stronghold has fallen' : 'Your stronghold has fallen';
+  const triumphant = won || watching;
   return (
     <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-[2cqh]">
-      <div className="banner-glow" style={{ ['--glow' as string]: won ? 'rgba(255, 200, 100, 0.55)' : 'rgba(200, 40, 30, 0.5)' }} />
-      <div className="banner-sweep title-metal text-center" style={{ fontSize: 'max(40px, 14cqh)', filter: won ? undefined : 'grayscale(0.4) brightness(0.9) drop-shadow(0 4px 0 #2a0a06)' }}>
-        {won ? 'Victory' : 'Defeat'}
+      <div className="banner-glow" style={{ ['--glow' as string]: triumphant ? 'rgba(255, 200, 100, 0.55)' : 'rgba(200, 40, 30, 0.5)' }} />
+      <div className="banner-sweep title-metal text-center" style={{ fontSize: watching ? 'max(34px, 11cqh)' : 'max(40px, 14cqh)', filter: triumphant ? undefined : 'grayscale(0.4) brightness(0.9) drop-shadow(0 4px 0 #2a0a06)' }}>
+        {title}
       </div>
       <div className="fade-in" style={{ animationDelay: '0.6s' }}>
-        <Ribbon tone={won ? 'bronze' : 'crimson'} style={{ fontSize: cq(13, 2.4) }}>
-          {won ? 'The enemy stronghold has fallen' : 'Your stronghold has fallen'}
+        <Ribbon tone={triumphant ? 'bronze' : 'crimson'} style={{ fontSize: cq(13, 2.4) }}>
+          {subtitle}
         </Ribbon>
       </div>
     </div>
@@ -422,7 +494,71 @@ function StatTile({ icon, label, value, format, delay, reduced, style }: { icon:
   );
 }
 
+/** Results of a watched AI-vs-AI battle: a side-by-side comparison, no rewards. */
+function WatchResults({ state }: { state: GameUiState }) {
+  const summary = state.summary!;
+  const spec = summary.spectator!;
+  const winnerSide = summary.winner;
+  const left = factionInfo(state, 'player');
+  const right = factionInfo(state, 'ai');
+  const winner = winnerSide === 'player' ? left : right;
+  const rows: Array<[string, number | string, number | string]> = [
+    ['Commander', GAME_CONFIG.difficulties[spec.left].name, GAME_CONFIG.difficulties[spec.right].name],
+    ['Final age', GAME_CONFIG.ages[spec.ages[0]]!.label, GAME_CONFIG.ages[spec.ages[1]]!.label],
+    ['Enemies defeated', spec.kills[0], spec.kills[1]],
+    ['Turret kills', spec.turretKills[0], spec.turretKills[1]],
+    ['Fortress damage', spec.fortressDamage[0].toLocaleString(), spec.fortressDamage[1].toLocaleString()],
+    ['Echo commands', spec.echoUsed[0], spec.echoUsed[1]],
+  ];
+  return (
+    <div className="results-backdrop won absolute inset-0 z-40 flex items-center justify-center p-[2cqh]">
+      <div className="frame rise-in flex max-h-full w-[min(96cqw,120cqh)] flex-col" role="dialog" aria-modal="true" aria-label={`${winner.name} victory`} style={{ fontSize: cq(11, 1.8) }}>
+        <Corners size="4cqh" />
+        <header className="px-[3.2cqh] pb-[1.4cqh] pt-[2.6cqh] text-center">
+          <h2 className="title-metal leading-none" style={{ fontSize: 'max(28px, min(7cqh, 10cqw))' }}>{winner.name} Victory</h2>
+          <div className="mt-[0.8cqh] text-[var(--ink-soft)]">A watched battle - {fmtDuration(summary.durationMs)}. No rewards are earned while watching.</div>
+        </header>
+        <OrnateDivider className="mx-[3cqh]" />
+        <div className="scroll-area min-h-0 px-[3.2cqh] py-[2cqh]">
+          <table className="watch-table w-full tabular-nums">
+            <thead>
+              <tr>
+                <th />
+                <th style={{ color: left.css }}>{left.name}{winnerSide === 'player' && <TrophyIcon className="ml-1 inline text-[var(--gold)]" />}</th>
+                <th style={{ color: right.css }}>{right.name}{winnerSide === 'ai' && <TrophyIcon className="ml-1 inline text-[var(--gold)]" />}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(([label, a, b]) => (
+                <tr key={label}>
+                  <td className="text-[var(--ink-muted)]">{label}</td>
+                  <td className="font-display font-bold">{a}</td>
+                  <td className="font-display font-bold">{b}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <OrnateDivider className="mx-[3cqh]" />
+        <div className="flex flex-wrap items-center justify-end gap-3 px-[3.2cqh] py-[1.8cqh]">
+          <button type="button" className="btn btn-ghost" onClick={() => { tap(); gameBridge.dispatch({ type: 'return_to_menu' }); }}><HomeIcon /> Main Menu</button>
+          <button type="button" className="btn btn-primary btn-march" autoFocus onClick={() => { AudioEngine.instance.unlock(); gameBridge.dispatch({ type: 'start_spectate' }); }}>
+            <EyeIcon /> Watch Again
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function ResultsScreen({ state }: { state: GameUiState }) {
+  if (state.summary?.spectator) {
+    return <WatchResults state={state} />;
+  }
+  return <PlayResults state={state} />;
+}
+
+function PlayResults({ state }: { state: GameUiState }) {
   const summary = state.summary;
   const reduced = state.settings.reducedMotion;
   const shardsShown = useCountUp(summary?.rewards.shards ?? 0, 900, reduced);

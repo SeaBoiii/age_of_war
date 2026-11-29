@@ -23,7 +23,7 @@ export function DebugConsole({ state }: { state: GameUiState }) {
         <div className="panel scroll-area mt-1 max-h-[40vh] p-2 font-mono text-[11px] leading-snug text-[var(--ink-soft)]">
           {state.hud && (
             <div className="mb-1 text-[var(--bronze-hi)]">
-              Ages {state.hud.player.ageIndex + 1}/{state.hud.ai.ageIndex + 1} - Turrets {state.hud.player.turretLevel + 1}/{state.hud.ai.turretLevel + 1} - Pop {state.hud.player.population}/{state.hud.ai.population}
+              Ages {state.hud.player.ageIndex + 1}/{state.hud.ai.ageIndex + 1} - Turrets {state.hud.player.turretCount}/{state.hud.ai.turretCount} - Pop {state.hud.player.population}/{state.hud.ai.population}
             </div>
           )}
           {[...state.debugLogs].reverse().map((line, i) => (

@@ -4,10 +4,10 @@ import { FIXED_STEP_MS, MAX_FRAME_CATCHUP_MS, WORLD_HEIGHT, WORLD_WIDTH } from '
 import { CHALLENGES } from '../content/progression';
 import { MatchSim, otherSide } from '../sim/MatchSim';
 import { AiController } from '../sim/ai/AiController';
-import type { SimEvent } from '../sim/simTypes';
+import type { ChallengeModifiers, SimEvent } from '../sim/simTypes';
 import { ABILITY_IDS, AGE_IDS, type AbilityId, type Side, type UnitId } from '../types';
 import type { GameBridge, MatchFacts } from '../../state/gameBridge';
-import type { BattleHud, GameCommand, Settings } from '../../state/types';
+import type { BattleHud, GameCommand, Settings, SpectatorSideHud } from '../../state/types';
 import { isAgeLoaded, markAssetFailed, queueAgeAssets } from '../view/assets';
 import { BattlefieldRenderer } from '../view/BattlefieldRenderer';
 import { EchoRenderer } from '../view/EchoRenderer';
@@ -16,7 +16,7 @@ import { FxSystem } from '../view/FxSystem';
 import { ProjectileRenderer } from '../view/ProjectileRenderer';
 import { QUALITY_PRESETS, type QualityPreset, type QualitySettings } from '../view/quality';
 import { createProceduralTextures } from '../view/textures';
-import { ECHO_FLAVOUR, teamColor } from '../view/theme';
+import { ECHO_FLAVOUR, FACTION_PALETTES, teamColor } from '../view/theme';
 import { UnitRenderer } from '../view/UnitRenderer';
 import { AudioEngine } from '../../audio/AudioEngine';
 
@@ -72,6 +72,11 @@ export class BattleScene extends Phaser.Scene {
   private pointerX: number | null = null;
 
   private seed = 1;
+
+  private challengeModifiers: ChallengeModifiers | undefined;
+
+  /** Watch mode: both sides are AI commanders and events become commentary. */
+  private spectating = false;
 
   private readonly onVisibility = () => {
     if (document.hidden && this.phase === 'match' && !this.bridge.getState().paused) {
@@ -246,13 +251,21 @@ export class BattleScene extends Phaser.Scene {
 
   private startMatch(): void {
     const state = this.bridge.getState();
-    const challenge = CHALLENGES.find((c) => c.id === state.challenge)?.modifiers;
+    this.spectating = state.spectate.enabled;
+    const challenge: ChallengeModifiers | undefined = this.spectating
+      ? { id: 'spectate', playerIncomeMult: GAME_CONFIG.difficulties[state.spectate.left].incomeMultiplier }
+      : CHALLENGES.find((c) => c.id === state.challenge)?.modifiers;
+    this.challengeModifiers = challenge;
     this.seed = (Date.now() ^ 0x5bd1e995) >>> 0;
-    this.sim = new MatchSim({ seed: this.seed, difficulty: state.difficulty, startAgeIndex: 0, challenge });
-    const difficulty = GAME_CONFIG.difficulties[state.difficulty];
+    const rightDifficulty = this.spectating ? state.spectate.right : state.difficulty;
+    this.sim = new MatchSim({ seed: this.seed, difficulty: rightDifficulty, startAgeIndex: 0, challenge });
+    const difficulty = GAME_CONFIG.difficulties[rightDifficulty];
     this.aiControllers = {
       ai: new AiController(this.sim, 'ai', difficulty, {}, this.seed + 11, DEBUG ? (m) => this.debugLog(`AI ${m}`) : undefined),
     };
+    if (this.spectating) {
+      this.aiControllers.player = new AiController(this.sim, 'player', GAME_CONFIG.difficulties[state.spectate.left], {}, this.seed + 5, DEBUG ? (m) => this.debugLog(`LEFT ${m}`) : undefined);
+    }
     if (DEBUG && state.debugAiVsAi) {
       this.aiControllers.player = new AiController(this.sim, 'player', GAME_CONFIG.difficulties.normal, { aggression: 1.2 }, this.seed + 5, (m) =>
         this.debugLog(`PLAYER-AI ${m}`),
@@ -281,7 +294,7 @@ export class BattleScene extends Phaser.Scene {
     const loser = otherSide(winner);
     this.bridge.setCinematic(winner === 'player' ? 'victory' : 'defeat');
     this.fortresses.collapse(loser, this.sim);
-    this.audio.playStinger(winner === 'player' ? 'victory' : 'defeat');
+    this.audio.playStinger(winner === 'player' || this.spectating ? 'victory' : 'defeat');
     const camera = this.cameras.main;
     const reduced = this.bridge.getState().settings.reducedMotion;
     if (!reduced) {
@@ -323,6 +336,22 @@ export class BattleScene extends Phaser.Scene {
         abilitiesUsed: { ...player.abilitiesUsed },
         goldEarned: Math.round(player.goldEarned),
         doctrines: [...this.sim.sides.player.doctrines],
+        spectator: this.spectating
+          ? (() => {
+              const ps = this.sim.sides.player.stats;
+              const as = this.sim.sides.ai.stats;
+              const echo = (st: typeof ps) => ABILITY_IDS.reduce((sum, id) => sum + st.abilitiesUsed[id], 0);
+              return {
+                left: state.spectate.left,
+                right: state.spectate.right,
+                ages: [this.sim.sides.player.ageIndex, this.sim.sides.ai.ageIndex] as [number, number],
+                kills: [ps.kills, as.kills] as [number, number],
+                turretKills: [ps.turretKills, as.turretKills] as [number, number],
+                fortressDamage: [Math.round(ps.fortressDamageDealt), Math.round(as.fortressDamageDealt)] as [number, number],
+                echoUsed: [echo(ps), echo(as)] as [number, number],
+              };
+            })()
+          : undefined,
       },
       encountered: [...this.encountered],
       usedLastStand: this.usedLastStand,
@@ -375,10 +404,31 @@ export class BattleScene extends Phaser.Scene {
         }
         return;
       }
-      case 'upgrade_turret': {
-        if (!sim.upgradeTurret('player')) {
+      case 'build_turret':
+      case 'upgrade_turret':
+      case 'sell_turret':
+      case 'unlock_turret_slot': {
+        const result =
+          command.type === 'build_turret'
+            ? sim.buildTurret('player', command.slot, command.turretId)
+            : command.type === 'upgrade_turret'
+              ? sim.upgradeTurretAt('player', command.slot)
+              : command.type === 'sell_turret'
+                ? sim.sellTurret('player', command.slot)
+                : sim.unlockTurretSlot('player');
+        if (result !== 'ok') {
           this.audio.ui('deny');
-          this.bridge.toast(sim.getTurretUpgradeCost('player') === null ? 'Turret is fully upgraded for this age.' : 'Not enough gold to upgrade.', 'warn');
+          const messages: Record<string, string> = {
+            insufficient_gold: 'Not enough gold.',
+            slot_locked: 'Open that turret slot first.',
+            slot_occupied: 'That slot already holds a turret.',
+            slot_empty: 'No turret on that slot.',
+            max_level: 'That turret is already Mk III.',
+            max_slots: 'Your fortress already mounts five turrets.',
+            not_available: 'That turret belongs to another age.',
+            disabled: 'Turret upgrades are disabled in this challenge.',
+          };
+          this.bridge.toast(messages[result] ?? 'Cannot do that right now.', 'warn');
         }
         return;
       }
@@ -438,16 +488,18 @@ export class BattleScene extends Phaser.Scene {
 
     const simulate = !paused && assetsReady && (this.phase === 'match' || this.phase === 'attract' || this.phase === 'cinematic');
     if (simulate && !this.sim.finished) {
-      this.accumulatorMs += frameMs;
+      const speed = this.spectating && this.phase === 'match' ? state.spectate.speed : 1;
+      this.accumulatorMs += frameMs * speed;
       let steps = 0;
-      while (this.accumulatorMs >= FIXED_STEP_MS && steps < 8) {
+      const maxSteps = 8 * speed;
+      while (this.accumulatorMs >= FIXED_STEP_MS && steps < maxSteps) {
         this.aiControllers.player?.update(FIXED_STEP_MS);
         this.aiControllers.ai?.update(FIXED_STEP_MS);
         this.sim.step(FIXED_STEP_MS);
         this.accumulatorMs -= FIXED_STEP_MS;
         steps += 1;
       }
-      if (steps === 8) {
+      if (steps === maxSteps) {
         this.accumulatorMs = 0;
       }
     }
@@ -521,6 +573,10 @@ export class BattleScene extends Phaser.Scene {
     if (!inMatch) {
       return;
     }
+    if (this.spectating) {
+      this.commentate(event);
+      return;
+    }
     const ageName = (side: Side) => this.sim.config.ages[this.sim.sides[side].ageIndex]!.fullName;
     switch (event.type) {
       case 'age_advanced':
@@ -533,7 +589,23 @@ export class BattleScene extends Phaser.Scene {
         break;
       case 'turret_upgraded':
         if (event.side === 'player') {
-          this.bridge.toast(`${this.sim.getTurretLevel('player').fullLabel} online.`, 'good');
+          const def = this.sim.getTurretDef(event.turretId);
+          this.bridge.toast(`${def.levels[event.level]!.fullLabel} online.`, 'good');
+        }
+        break;
+      case 'turret_built':
+        if (event.side === 'player') {
+          this.bridge.toast(`${this.sim.getTurretDef(event.turretId).name} mounted on slot ${event.slot + 1}.`, 'good');
+        }
+        break;
+      case 'turret_sold':
+        if (event.side === 'player') {
+          this.bridge.toast(`${this.sim.getTurretDef(event.turretId).name} dismantled: +${event.refund} gold.`, 'info');
+        }
+        break;
+      case 'turret_slot_unlocked':
+        if (event.side === 'player') {
+          this.bridge.toast(`Turret slot ${event.slot + 1} opened. Choose a turret to mount.`, 'good');
         }
         break;
       case 'relic_captured':
@@ -589,8 +661,63 @@ export class BattleScene extends Phaser.Scene {
     for (const entry of queue) {
       queueCounts.set(entry.unitId, (queueCounts.get(entry.unitId) ?? 0) + 1);
     }
-    const turret = sim.getTurretLevel('player');
-    const levels = age.turret.levels;
+    const sideSummary = (side: 'player' | 'ai') => {
+      const turrets = sim.bases[side].turrets.filter((t): t is NonNullable<typeof t> => t !== null);
+      return {
+        turretCount: turrets.length,
+        slotsUnlocked: sim.bases[side].slotsUnlocked,
+        bestTurretLevel: turrets.reduce((best, t) => Math.max(best, t.level), -1),
+      };
+    };
+    const playerBase = sim.bases.player;
+    const fortifications = {
+      slots: playerBase.turrets.map((turret, slot) => {
+        if (slot >= playerBase.slotsUnlocked) {
+          return { slot, state: 'locked' as const, turret: null };
+        }
+        if (!turret) {
+          return { slot, state: 'empty' as const, turret: null };
+        }
+        const def = sim.getTurretDef(turret.typeId);
+        const levelDef = sim.getTurretLevelDef(turret);
+        const upgradeCost = sim.getTurretUpgradeCostAt('player', slot);
+        return {
+          slot,
+          state: 'turret' as const,
+          turret: {
+            typeId: def.id,
+            name: def.name,
+            role: def.role,
+            ageIndex: def.ageIndex,
+            level: turret.level,
+            levelLabel: levelDef.label,
+            dps: Math.round(sim.getTurretDpsOf('player', turret)),
+            range: Math.round(sim.getTurretRangeOf('player', turret)),
+            upgradeCost,
+            nextDps: upgradeCost !== null ? Math.round(sim.getTurretDpsOf('player', turret, turret.level + 1)) : null,
+            sellValue: sim.getSellValue('player', slot),
+            outdated: def.ageIndex < player.ageIndex,
+            engaged: turret.targetUid !== null,
+          },
+        };
+      }),
+      options: sim.getAvailableTurrets('player').map((def) => ({
+        typeId: def.id,
+        name: def.name,
+        role: def.role,
+        description: def.description,
+        buildCost: def.buildCost,
+        dps: Math.round((def.levels[0]!.damage * 1000) / def.levels[0]!.attackIntervalMs),
+        range: def.levels[0]!.range,
+        canHitFlying: def.canHitFlying,
+        affordable: player.gold >= def.buildCost,
+      })),
+      slotsUnlocked: playerBase.slotsUnlocked,
+      maxSlots: sim.config.meta.turretSlots.max,
+      unlockCost: sim.getSlotUnlockCost('player'),
+      upgradesDisabled: Boolean(this.challengeModifiers?.disableTurretUpgrades),
+      power: Math.round(sim.getTurretPower('player')),
+    };
     const abilities = ABILITY_IDS.map((id) => {
       const def = sim.config.echo.abilities[id];
       const status = sim.getAbilityStatus('player', id);
@@ -618,7 +745,7 @@ export class BattleScene extends Phaser.Scene {
         ageIndex: player.ageIndex,
         baseHp: Math.ceil(sim.bases.player.hp),
         baseMaxHp: Math.round(sim.bases.player.maxHp),
-        turretLevel: player.turretLevel,
+        ...sideSummary('player'),
         doctrines: [...player.doctrines],
         population: sim.getPopulation('player'),
       },
@@ -626,14 +753,13 @@ export class BattleScene extends Phaser.Scene {
         ageIndex: sim.sides.ai.ageIndex,
         baseHp: Math.ceil(sim.bases.ai.hp),
         baseMaxHp: Math.round(sim.bases.ai.maxHp),
-        turretLevel: sim.sides.ai.turretLevel,
+        ...sideSummary('ai'),
         doctrines: [...sim.sides.ai.doctrines],
         population: sim.getPopulation('ai'),
       },
       populationCap: sim.config.meta.populationCap,
-      turretLabel: turret.fullLabel,
-      nextTurretLabel: levels[player.turretLevel + 1]?.fullLabel ?? null,
-      turretUpgradeCost: sim.getTurretUpgradeCost('player'),
+      fortifications,
+      spectator: this.spectating ? { player: this.spectatorSide('player'), ai: this.spectatorSide('ai') } : null,
       advanceCost: sim.getAdvanceCost('player'),
       nextAgeLabel: nextAge?.fullName ?? null,
       units: roster.map((unit, index) => ({
@@ -670,6 +796,81 @@ export class BattleScene extends Phaser.Scene {
       aiVsAi: Boolean(this.aiControllers.player),
     };
     this.bridge.setHud(hud);
+  }
+
+  /** Faction display names for watch mode (from the banner palettes). */
+  public factionName(side: Side): string {
+    const palette = this.bridge.getState().progress.cosmetics.palette;
+    const id = side === 'player' ? palette : palette === 'crimson' ? 'azure' : 'crimson';
+    return FACTION_PALETTES[id].name.split(' ')[0] ?? (side === 'player' ? 'Azure' : 'Crimson');
+  }
+
+  private commentate(event: SimEvent): void {
+    const name = (side: Side) => this.factionName(side);
+    const at = this.sim.timeMs;
+    const push = (side: Side | null, text: string, ageIndex = side ? this.sim.sides[side].ageIndex : 0) =>
+      this.bridge.pushFeed({ side, text, ageIndex, atMs: at });
+    switch (event.type) {
+      case 'age_advanced':
+        push(event.side, `${name(event.side)} ascends to the ${this.sim.config.ages[event.ageIndex]!.fullName}.`, event.ageIndex);
+        break;
+      case 'turret_built':
+        push(event.side, `${name(event.side)} mounts a ${this.sim.getTurretDef(event.turretId).name} on slot ${event.slot + 1}.`, event.ageIndex);
+        break;
+      case 'turret_upgraded': {
+        const def = this.sim.getTurretDef(event.turretId);
+        push(event.side, `${name(event.side)} upgrades its ${def.levels[event.level]!.fullLabel}.`, def.ageIndex);
+        break;
+      }
+      case 'turret_sold':
+        push(event.side, `${name(event.side)} dismantles its ${this.sim.getTurretDef(event.turretId).name}.`);
+        break;
+      case 'turret_slot_unlocked':
+        push(event.side, `${name(event.side)} raises turret platform ${event.slot + 1}.`);
+        break;
+      case 'ability_cast':
+        push(event.side, `${name(event.side)} calls ${ECHO_FLAVOUR[AGE_IDS[event.ageIndex]!][event.ability]}!`, event.ageIndex);
+        break;
+      case 'chrono_telegraph':
+        push(event.side, `${name(event.side)} calls ${ECHO_FLAVOUR[AGE_IDS[event.ageIndex]!].chrono_strike}!`, event.ageIndex);
+        break;
+      case 'doctrine_chosen':
+        push(event.side, `${name(event.side)} adopts the ${this.sim.config.doctrines[event.doctrine].name}.`);
+        break;
+      case 'relic_captured':
+        push(event.side, `${name(event.side)} seizes the relic.`);
+        break;
+      case 'last_stand':
+        push(event.side, `${name(event.side)}'s defenders rally for a last stand!`);
+        break;
+      case 'fervor':
+        if (event.stacks === 1 || event.stacks % 3 === 0) {
+          push(null, `Siege Fervor rises (${event.stacks}): walls crack and blades sharpen.`);
+        }
+        break;
+      default:
+        break;
+    }
+  }
+
+  private spectatorSide(side: Side): SpectatorSideHud {
+    const sim = this.sim;
+    const counts = new Map<UnitId, number>();
+    for (const unit of sim.units) {
+      if (unit.alive && unit.side === side && !unit.spectral && !unit.def.hidden) {
+        counts.set(unit.def.id, (counts.get(unit.def.id) ?? 0) + 1);
+      }
+    }
+    return {
+      gold: Math.floor(sim.sides[side].gold),
+      income: sim.getIncomePerSecond(side),
+      echo: sim.sides[side].echo,
+      army: sim.getPopulation(side),
+      kills: sim.sides[side].stats.kills,
+      turrets: sim.bases[side].turrets.map((t) => (t ? { typeId: t.typeId, role: sim.getTurretDef(t.typeId).role, level: t.level, ageIndex: t.ageIndex } : null)),
+      slotsUnlocked: sim.bases[side].slotsUnlocked,
+      topUnits: [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([unitId, count]) => ({ unitId, count })),
+    };
   }
 
   private debugLog(message: string): void {

@@ -1,4 +1,4 @@
-﻿import type { AbilityId, DifficultyId, DoctrineId, Side, UnitClass, UnitId } from '../game/types';
+﻿import type { AbilityId, DifficultyId, DoctrineId, Side, TurretRole, UnitClass, UnitId } from '../game/types';
 import type { QualityPreset } from '../game/view/quality';
 import type { BattlefieldVariant } from '../game/view/BattlefieldRenderer';
 import type { FactionPaletteId } from '../game/view/theme';
@@ -22,9 +22,13 @@ export type AchievementId =
   | 'doctrinaire'
   | 'challenger';
 
+/** 'echoes' is the original adaptive score; 'waterflame' plays the licensed track "Glorious Morning". */
+export type SoundtrackId = 'echoes' | 'waterflame';
+
 export interface Settings {
   masterMuted: boolean;
   musicVolume: number;
+  soundtrack: SoundtrackId;
   sfxVolume: number;
   quality: QualityPreset;
   reducedMotion: boolean;
@@ -106,9 +110,57 @@ export interface SideHud {
   ageIndex: number;
   baseHp: number;
   baseMaxHp: number;
-  turretLevel: number;
+  turretCount: number;
+  slotsUnlocked: number;
+  /** Highest turret mark on the fortress (0 = Mk I), -1 with no turrets. */
+  bestTurretLevel: number;
   doctrines: DoctrineId[];
   population: number;
+}
+
+export interface TurretHud {
+  typeId: string;
+  name: string;
+  role: TurretRole;
+  ageIndex: number;
+  level: number;
+  levelLabel: string;
+  dps: number;
+  range: number;
+  upgradeCost: number | null;
+  nextDps: number | null;
+  sellValue: number;
+  /** Built in an earlier age than the fortress is in now. */
+  outdated: boolean;
+  engaged: boolean;
+}
+
+export interface TurretSlotHud {
+  slot: number;
+  state: 'locked' | 'empty' | 'turret';
+  turret: TurretHud | null;
+}
+
+export interface TurretOptionHud {
+  typeId: string;
+  name: string;
+  role: TurretRole;
+  description: string;
+  buildCost: number;
+  dps: number;
+  range: number;
+  canHitFlying: boolean;
+  affordable: boolean;
+}
+
+export interface FortificationsHud {
+  slots: TurretSlotHud[];
+  options: TurretOptionHud[];
+  slotsUnlocked: number;
+  maxSlots: number;
+  unlockCost: number | null;
+  upgradesDisabled: boolean;
+  power: number;
 }
 
 export interface BattleHud {
@@ -120,9 +172,9 @@ export interface BattleHud {
   player: SideHud;
   ai: SideHud;
   populationCap: number;
-  turretLabel: string;
-  nextTurretLabel: string | null;
-  turretUpgradeCost: number | null;
+  fortifications: FortificationsHud;
+  /** Both commanders' resources while spectating (null in a normal match). */
+  spectator: { player: SpectatorSideHud; ai: SpectatorSideHud } | null;
   advanceCost: number | null;
   nextAgeLabel: string | null;
   units: UnitCardHud[];
@@ -134,8 +186,48 @@ export interface BattleHud {
   aiVsAi: boolean;
 }
 
+/** Watch mode: two AI commanders fight while the player spectates. */
+export interface SpectateSetup {
+  enabled: boolean;
+  left: DifficultyId;
+  right: DifficultyId;
+  speed: 1 | 2 | 4;
+}
+
+/** One line of live battle commentary in watch mode. */
+export interface FeedEntry {
+  id: number;
+  side: Side | null;
+  text: string;
+  ageIndex: number;
+  atMs: number;
+}
+
+export interface SpectatorSideHud {
+  gold: number;
+  income: number;
+  echo: number;
+  army: number;
+  kills: number;
+  turrets: Array<{ typeId: string; role: TurretRole; level: number; ageIndex: number } | null>;
+  slotsUnlocked: number;
+  topUnits: Array<{ unitId: UnitId; count: number }>;
+}
+
+export interface SpectatorSummary {
+  left: DifficultyId;
+  right: DifficultyId;
+  ages: [number, number];
+  kills: [number, number];
+  turretKills: [number, number];
+  fortressDamage: [number, number];
+  echoUsed: [number, number];
+}
+
 export interface MatchSummary {
   winner: Side;
+  /** Present when the match was watched rather than played: no rewards are granted. */
+  spectator?: SpectatorSummary;
   durationMs: number;
   difficulty: DifficultyId;
   challenge: ChallengeId | null;
@@ -184,6 +276,10 @@ export interface GameUiState {
   debugLogs: string[];
   loading: { loaded: number; total: number; ready: boolean };
   cinematic: 'none' | 'victory' | 'defeat';
+  /** The fortification panel (turret slots) and the slot it is focused on. */
+  turretPanel: { open: boolean; slot: number };
+  spectate: SpectateSetup;
+  feed: FeedEntry[];
 }
 
 export type GameCommand =
@@ -192,7 +288,13 @@ export type GameCommand =
   | { type: 'return_to_menu' }
   | { type: 'queue_unit'; unitId: UnitId }
   | { type: 'advance_age' }
-  | { type: 'upgrade_turret' }
+  | { type: 'build_turret'; slot: number; turretId: string }
+  | { type: 'upgrade_turret'; slot: number }
+  | { type: 'sell_turret'; slot: number }
+  | { type: 'unlock_turret_slot' }
+  | { type: 'set_turret_panel'; open: boolean; slot?: number }
+  | { type: 'start_spectate' }
+  | { type: 'set_spectate'; patch: Partial<Omit<SpectateSetup, 'enabled'>> }
   | { type: 'cast_ability'; ability: AbilityId; targetX?: number }
   | { type: 'begin_targeting'; ability: AbilityId }
   | { type: 'cancel_targeting' }

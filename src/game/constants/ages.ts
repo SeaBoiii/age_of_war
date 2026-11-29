@@ -1,5 +1,5 @@
 import { GAME_CONFIG } from '../config/resolveConfig';
-import type { AgeDefinition, AgeId, TurretLevelDefinition } from '../types';
+import type { AgeDefinition, AgeId, TurretDefinition } from '../types';
 
 export const AGE_DEFINITIONS: AgeDefinition[] = GAME_CONFIG.ages;
 export const AGE_COUNT = AGE_DEFINITIONS.length;
@@ -24,19 +24,7 @@ export function canAdvanceAge(ageIndex: number): boolean {
   return ageIndex < AGE_COUNT - 1;
 }
 
-export function getTurretMaxLevel(ageIndex: number): number {
-  return getAgeDefinition(ageIndex).turret.levels.length - 1;
-}
-
-export function getTurretLevelDefinition(ageIndex: number, turretLevel: number): TurretLevelDefinition {
-  const levels = getAgeDefinition(ageIndex).turret.levels;
-  return levels[Math.max(0, Math.min(turretLevel, levels.length - 1))]!;
-}
-
-export function getTurretUpgradeCost(ageIndex: number, turretLevel: number): number | null {
-  return getTurretLevelDefinition(ageIndex, turretLevel).upgradeCost;
-}
-
-export function canUpgradeTurret(ageIndex: number, turretLevel: number): boolean {
-  return getTurretUpgradeCost(ageIndex, turretLevel) !== null;
+/** Turret types a fortress can build while in the given age. */
+export function getAgeTurrets(ageIndex: number): TurretDefinition[] {
+  return getAgeDefinition(ageIndex).turrets;
 }

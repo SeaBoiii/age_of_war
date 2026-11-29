@@ -3,6 +3,7 @@ import type {
   DifficultyDefinition,
   DoctrineId,
   Side,
+  TurretDefinition,
   UnitClass,
   UnitDefinition,
 } from '../../types';
@@ -58,12 +59,11 @@ interface Snapshot {
   underPressure: boolean;
   baseHpRatio: number;
   enemyBaseHpRatio: number;
-  turretLevel: number;
-  enemyTurretLevel: number;
-  turretDps: number;
-  nextTurretDps: number | null;
+  turretPower: number;
+  enemyTurretPower: number;
+  turretCount: number;
+  fortify: FortifyPlan | null;
   advanceCost: number | null;
-  turretUpgradeCost: number | null;
   ally: ClassComposition;
   enemy: ClassComposition;
   rosterPower: number;
@@ -80,7 +80,19 @@ interface Candidate {
   cost: number;
   primary?: UnitDefinition;
   secondary?: UnitDefinition;
+  fortify?: FortifyPlan;
   score: number;
+}
+
+/** The single best fortification move right now: build, upgrade, open a slot or replace an outdated turret. */
+interface FortifyPlan {
+  op: 'build' | 'upgrade' | 'unlock' | 'replace';
+  slot: number;
+  typeId: string | null;
+  cost: number;
+  /** Expected effective damage per second gained. */
+  gain: number;
+  label: string;
 }
 
 const CLASSES: UnitClass[] = ['light', 'heavy', 'ranged', 'cavalry', 'flying', 'siege', 'support', 'magic'];
@@ -215,7 +227,7 @@ export class AiController {
     const dir = sideDirection(side);
     const enemyFront = sim.getFrontX(enemySide);
     const nextAge = state.ageIndex + 1 < sim.config.ages.length ? sim.config.ages[state.ageIndex + 1]! : null;
-    const turretUpgradeCost = sim.getTurretUpgradeCost(side);
+    const enemy = this.composition(enemySide);
 
     return {
       ageIndex: state.ageIndex,
@@ -228,14 +240,13 @@ export class AiController {
       underPressure: (enemyFront - baseX) * dir < 420,
       baseHpRatio: sim.bases[side].hp / sim.bases[side].maxHp,
       enemyBaseHpRatio: sim.bases[enemySide].hp / sim.bases[enemySide].maxHp,
-      turretLevel: state.turretLevel,
-      enemyTurretLevel: enemyState.turretLevel,
-      turretDps: sim.getTurretDps(side),
-      nextTurretDps: turretUpgradeCost !== null ? sim.getTurretDps(side, state.turretLevel + 1) : null,
+      turretPower: sim.getTurretPower(side),
+      enemyTurretPower: sim.getTurretPower(enemySide),
+      turretCount: sim.getTurretCount(side),
+      fortify: this.planFortification(enemy),
       advanceCost: sim.getAdvanceCost(side),
-      turretUpgradeCost,
       ally: this.composition(side),
-      enemy: this.composition(enemySide),
+      enemy,
       rosterPower: this.rosterPower(sim.getRoster(side)),
       nextRosterPower: nextAge ? this.rosterPower(nextAge.unitRoster.map((id) => sim.config.units[id])) : null,
       relicOwner: sim.relic.owner,
@@ -243,6 +254,99 @@ export class AiController {
       echo: state.echo,
       atCap: sim.getPopulation(side) + state.queue.length >= sim.config.meta.populationCap,
     };
+  }
+
+  /** Damage per second a turret level would really deal against the current enemy army. */
+  private effectiveTurretDps(def: TurretDefinition, level: number, enemy: ClassComposition): number {
+    const stats = def.levels[Math.max(0, Math.min(level, def.levels.length - 1))]!;
+    const raw = (stats.damage * 1000) / stats.attackIntervalMs;
+    if (enemy.total === 0) {
+      return raw * (def.role === 'barrage' ? 1.3 : 1);
+    }
+    let weighted = 0;
+    let ground = 0;
+    for (const unitClass of CLASSES) {
+      const count = enemy.byClass[unitClass];
+      if (count === 0) {
+        continue;
+      }
+      if (unitClass === 'flying' && !def.canHitFlying) {
+        continue;
+      }
+      if (unitClass !== 'flying') {
+        ground += count;
+      }
+      weighted += count * (this.sim.config.meta.turretDamageVsClass[unitClass] ?? 1) * (def.bonusVs[unitClass] ?? 1);
+    }
+    let mult = weighted / enemy.total;
+    if (def.role === 'barrage' || stats.splashRadius > 0) {
+      mult *= 1 + 0.16 * Math.min(5, Math.max(0, ground - 1));
+    }
+    if (stats.chain > 0 || stats.pierce > 0) {
+      mult *= 1 + 0.12 * Math.min(3, stats.chain + stats.pierce) * Math.min(1, enemy.total / 4);
+    }
+    return raw * mult;
+  }
+
+  private planFortification(enemy: ClassComposition): FortifyPlan | null {
+    const sim = this.sim;
+    const side = this.side;
+    const base = sim.bases[side];
+    const available = sim.getAvailableTurrets(side);
+    const gold = sim.sides[side].gold;
+    const candidates: FortifyPlan[] = [];
+    const bestBuild = () => {
+      let best: TurretDefinition | null = null;
+      let bestValue = -Infinity;
+      for (const def of available) {
+        const value = this.effectiveTurretDps(def, 0, enemy) / Math.max(1, def.buildCost);
+        if (value > bestValue) {
+          bestValue = value;
+          best = def;
+        }
+      }
+      return best;
+    };
+    const build = bestBuild();
+    for (let slot = 0; slot < base.slotsUnlocked; slot += 1) {
+      const turret = base.turrets[slot];
+      if (!turret) {
+        if (build) {
+          candidates.push({ op: 'build', slot, typeId: build.id, cost: build.buildCost, gain: this.effectiveTurretDps(build, 0, enemy), label: `Build ${build.name}` });
+        }
+        continue;
+      }
+      const def = sim.getTurretDef(turret.typeId);
+      const upgradeCost = sim.getTurretUpgradeCostAt(side, slot);
+      if (upgradeCost !== null) {
+        const gain = this.effectiveTurretDps(def, turret.level + 1, enemy) - this.effectiveTurretDps(def, turret.level, enemy);
+        candidates.push({ op: 'upgrade', slot, typeId: def.id, cost: upgradeCost, gain, label: `Upgrade ${def.name}` });
+      }
+      if (build && def.ageIndex < sim.sides[side].ageIndex) {
+        const gain = this.effectiveTurretDps(build, 0, enemy) - this.effectiveTurretDps(def, turret.level, enemy);
+        const cost = Math.max(1, build.buildCost - sim.getSellValue(side, slot));
+        if (gain > 0) {
+          candidates.push({ op: 'replace', slot, typeId: build.id, cost, gain: gain * 0.9, label: `Replace ${def.name} with ${build.name}` });
+        }
+      }
+    }
+    const unlockCost = sim.getSlotUnlockCost(side);
+    if (unlockCost !== null && build && !candidates.some((c) => c.op === 'build')) {
+      candidates.push({
+        op: 'unlock',
+        slot: base.slotsUnlocked,
+        typeId: null,
+        cost: unlockCost,
+        gain: this.effectiveTurretDps(build, 0, enemy) * (unlockCost / (unlockCost + build.buildCost)) * 0.85,
+        label: 'Open turret slot',
+      });
+    }
+    if (candidates.length === 0) {
+      return null;
+    }
+    // Prefer the best gain per gold among affordable moves; otherwise the best value overall.
+    const ranked = candidates.sort((a, b) => b.gain / b.cost - a.gain / a.cost);
+    return ranked.find((c) => c.cost <= gold) ?? ranked[0]!;
   }
 
   /** How well `unit` trades against the current enemy composition (1 = neutral). */
@@ -304,7 +408,30 @@ export class AiController {
     return this.mode;
   }
 
+  /**
+   * Pinned at its own walls, a side that keeps buying units it cannot win with is lost.
+   * Teching up under siege (bigger walls, a reforged turret, stronger units) is the way out,
+   * so a disciplined commander saves behind its turrets once the next age is within reach.
+   */
+  private siegeTech(s: Snapshot): boolean {
+    if (s.advanceCost === null || s.baseHpRatio < 0.3 || (!s.underPressure && s.enemyAgeIndex <= s.ageIndex)) {
+      return false;
+    }
+    const defended = s.ally.total >= 3 || s.turretCount >= 1;
+    if (!defended) {
+      return false;
+    }
+    // Out-teched: more units of an older age only feed the enemy bounties. Save from the first coin.
+    if (s.enemyAgeIndex > s.ageIndex) {
+      return true;
+    }
+    return s.enemyAgeIndex === s.ageIndex && s.gold >= s.advanceCost * (0.6 - this.difficulty.bankingDiscipline * 0.25);
+  }
+
   private shouldBank(s: Snapshot): boolean {
+    if (this.siegeTech(s)) {
+      return this.rng() < 0.55 + this.difficulty.bankingDiscipline * 0.45;
+    }
     if (s.advanceCost === null || s.underPressure || s.baseHpRatio < 0.5) {
       return false;
     }
@@ -314,7 +441,9 @@ export class AiController {
     const ageBehind = s.enemyAgeIndex > s.ageIndex;
     const winning = s.laneAdvantage >= this.personality.pressureModeThreshold + 30 || s.ally.value > s.enemy.value * 1.5 + 40;
     const overcommitted = s.atCap || s.queueCount >= 3 || s.ally.total >= Math.max(9, s.enemy.total + 4);
-    return (near || ageBehind || winning || overcommitted) && this.rng() < 0.55 + discipline * 0.45;
+    // A long, even war is won by the side that techs first: save once Siege Fervor builds.
+    const stale = this.sim.fervorStacks >= 2 && s.laneAdvantage > -260;
+    return (near || ageBehind || winning || overcommitted || stale) && this.rng() < 0.55 + discipline * 0.45;
   }
 
   private repeatPenalty(kind: ActionKind): number {
@@ -378,8 +507,9 @@ export class AiController {
         }
         score += s.enemyAgeIndex > s.ageIndex ? 55 : 0;
         score += lane > 120 ? 24 : lane < -120 ? -32 : 6;
-        score -= s.underPressure ? 70 : 0;
-        score -= s.baseHpRatio < 0.45 ? 45 : 0;
+        // Under siege, advancing is a defence (walls grow, the fortress turret is reforged) unless already ahead.
+        score -= s.underPressure ? (s.enemyAgeIndex >= s.ageIndex && s.baseHpRatio >= 0.3 ? -20 : 70) : 0;
+        score -= s.baseHpRatio < 0.3 ? 45 : 0;
         score += bank ? 90 : 0;
         score += s.relicOwner === this.side ? 14 : 0;
         if (s.nextRosterPower !== null) {
@@ -388,10 +518,19 @@ export class AiController {
         break;
       }
       case 'upgrade_turret': {
-        const gain = s.nextTurretDps !== null ? Math.max(0, s.nextTurretDps - s.turretDps) : 0;
-        score += Math.min(70, gain * 0.5) + frontlineNeed * 18 + hpRisk;
-        score += s.underPressure ? 40 : -20;
-        score += s.enemyTurretLevel > s.turretLevel ? 10 : 0;
+        const plan = candidate.fortify;
+        const ratio = plan ? plan.gain / Math.max(12, s.turretPower) : 0;
+        score += Math.min(70, ratio * 80) + frontlineNeed * 14 + hpRisk;
+        score += s.underPressure ? 40 : -6;
+        score += s.enemyTurretPower > s.turretPower * 1.4 ? 10 : 0;
+        score -= plan?.op === 'unlock' ? 8 : 0;
+        // A growing fortress is part of every plan: aim for about one more turret per age.
+        const desiredTurrets = Math.min(5, 1 + s.ageIndex + (s.baseHpRatio < 0.7 ? 1 : 0));
+        const deficit = Math.max(0, desiredTurrets - s.turretCount);
+        score += (plan?.op === 'build' || plan?.op === 'unlock' ? deficit * 30 : 0) * this.personality.defenseFocus;
+        score += plan?.op === 'replace' ? 22 : plan?.op === 'upgrade' ? 12 : 0;
+        // Saving for the next age comes first unless the walls are under threat.
+        score -= bank && !s.underPressure ? 95 : 0;
         if (s.advanceCost !== null && s.gold >= s.advanceCost * 0.8 && !s.underPressure) {
           score -= 50;
         }
@@ -425,7 +564,7 @@ export class AiController {
           const remaining = s.advanceCost - s.gold;
           score += remaining > 0 && remaining <= s.advanceCost * 0.4 ? (mode === 'tech' ? 56 : 26) : remaining <= 0 ? -40 : 0;
         }
-        score -= s.underPressure ? 70 : 0;
+        score -= s.underPressure && !bank ? 70 : 0;
         score += bank ? 70 : 0;
         // Never sit on a pile of gold with an empty field.
         score -= s.ally.total === 0 ? 80 : 0;
@@ -439,7 +578,7 @@ export class AiController {
     if (isSpawn) {
       score -= s.atCap ? 400 : 0;
       score += relicPush;
-      score -= bank ? 120 : 0;
+      score -= bank ? (this.siegeTech(s) && s.ally.total >= 3 ? 230 : 120) : 0;
       score -= s.queueCount >= s.queueLimit - 1 ? 60 : s.queueCount * 8;
       score *= this.personality.aggression;
     } else if (candidate.kind === 'advance_age') {
@@ -479,8 +618,8 @@ export class AiController {
     if (s.advanceCost !== null) {
       candidates.push({ kind: 'advance_age', label: 'Advance', cost: s.advanceCost, score: 0 });
     }
-    if (s.turretUpgradeCost !== null) {
-      candidates.push({ kind: 'upgrade_turret', label: 'Turret', cost: s.turretUpgradeCost, score: 0 });
+    if (s.fortify) {
+      candidates.push({ kind: 'upgrade_turret', label: s.fortify.label, cost: s.fortify.cost, fortify: s.fortify, score: 0 });
     }
     if (frontliner) {
       candidates.push({ kind: 'spawn_frontline', label: frontliner.name, cost: frontliner.cost, primary: frontliner, score: 0 });
@@ -532,8 +671,30 @@ export class AiController {
     switch (candidate.kind) {
       case 'advance_age':
         return sim.advanceAge(this.side);
-      case 'upgrade_turret':
-        return sim.upgradeTurret(this.side);
+      case 'upgrade_turret': {
+        const plan = candidate.fortify;
+        if (!plan) {
+          return false;
+        }
+        switch (plan.op) {
+          case 'build':
+            return sim.buildTurret(this.side, plan.slot, plan.typeId!) === 'ok';
+          case 'upgrade':
+            return sim.upgradeTurretAt(this.side, plan.slot) === 'ok';
+          case 'unlock':
+            return sim.unlockTurretSlot(this.side) === 'ok';
+          case 'replace': {
+            const def = sim.config.turrets[plan.typeId!]!;
+            if (sim.sides[this.side].gold + sim.getSellValue(this.side, plan.slot) < def.buildCost) {
+              return false;
+            }
+            sim.sellTurret(this.side, plan.slot);
+            return sim.buildTurret(this.side, plan.slot, def.id) === 'ok';
+          }
+          default:
+            return false;
+        }
+      }
       case 'hold':
         return true;
       case 'spawn_duo': {

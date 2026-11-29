@@ -216,6 +216,18 @@ export function SettingsPanel({ state, onClose = close }: { state: GameUiState; 
           <Toggle label="Mute all sound" value={s.masterMuted} onChange={(v) => update({ masterMuted: v })} />
           <Slider label="Music" value={s.musicVolume} onChange={(v) => update({ musicVolume: v })} />
           <Slider label="Sound effects" value={s.sfxVolume} onChange={(v) => update({ sfxVolume: v })} />
+          <div className="grid gap-1.5">
+            <span className="text-cq-sm text-[var(--ink-soft)]">Soundtrack</span>
+            <div className="segmented grid-cols-2" role="group" aria-label="Soundtrack">
+              <button type="button" aria-pressed={s.soundtrack === 'echoes'} onClick={() => update({ soundtrack: 'echoes' })}>Echoes Score</button>
+              <button type="button" aria-pressed={s.soundtrack === 'waterflame'} onClick={() => update({ soundtrack: 'waterflame' })}>Glorious Morning</button>
+            </div>
+            <p className="text-cq-xs text-[var(--ink-muted)]">
+              {s.soundtrack === 'echoes'
+                ? 'An original, high-energy electronic score with a theme for every age that builds with the battle.'
+                : '"Glorious Morning" by Waterflame, used under licence. One track loops through every age.'}
+            </p>
+          </div>
         </section>
         <div className="divider" />
         <section className="grid gap-3">

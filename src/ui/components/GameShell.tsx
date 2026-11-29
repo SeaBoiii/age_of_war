@@ -4,6 +4,8 @@ import { gameBridge } from '../../state/gameBridge';
 import type { AbilityId } from '../../game/types';
 import { useGameState } from '../hooks/useGameState';
 import { CommandDeck, DoctrinePanel, TargetingHint, Toasts, TopBar } from '../hud/Hud';
+import { FortificationPanel } from '../hud/Fortifications';
+import { SpectatorDeck } from '../hud/Spectator';
 import { Codex, HowToPlay, ProgressPanel, SettingsPanel } from '../menus/Panels';
 import { CinematicBanner, LoadingScreen, MainMenu, PauseMenu, ResultsScreen } from '../menus/Screens';
 import { DebugConsole } from './DebugConsole';
@@ -63,6 +65,8 @@ export function GameShell() {
       if (key === 'escape') {
         if (s.targeting) {
           gameBridge.dispatch({ type: 'cancel_targeting' });
+        } else if (s.turretPanel.open && s.mode === 'playing' && !s.paused) {
+          gameBridge.dispatch({ type: 'set_turret_panel', open: false });
         } else if (s.panel) {
           gameBridge.dispatch({ type: 'set_panel', panel: null });
         } else if (s.mode === 'playing') {
@@ -82,6 +86,14 @@ export function GameShell() {
       if (s.mode !== 'playing' || !s.hud) {
         return;
       }
+      if (/^[1-9]$/.test(key) && s.turretPanel.open) {
+        const slot = Number(key) - 1;
+        if (slot < s.hud.fortifications.maxSlots) {
+          gameBridge.dispatch({ type: 'set_turret_panel', open: true, slot });
+          event.preventDefault();
+        }
+        return;
+      }
       if (/^[1-9]$/.test(key)) {
         const card = s.hud.units[Number(key) - 1];
         if (card) {
@@ -95,7 +107,7 @@ export function GameShell() {
         return;
       }
       if (key === 't') {
-        gameBridge.dispatch({ type: 'upgrade_turret' });
+        gameBridge.dispatch({ type: 'set_turret_panel', open: !s.turretPanel.open });
         return;
       }
       const ability = ABILITY_KEYS[key];
@@ -145,7 +157,9 @@ export function GameShell() {
         <div className="overlay">
           {hudVisible && <TopBar state={state} />}
           {hudVisible && !portrait && <CommandDeck state={state} />}
+          {hudVisible && !portrait && <SpectatorDeck state={state} />}
           {hudVisible && !portrait && <DoctrinePanel state={state} />}
+          {hudVisible && !portrait && !state.hud?.doctrineOffer && <FortificationPanel state={state} />}
           {hudVisible && <Toasts state={state} />}
           {hudVisible && <TargetingHint state={state} />}
           <CinematicBanner state={state} />
@@ -156,7 +170,9 @@ export function GameShell() {
       {portrait && (
         <div className="relative w-full flex-1 overflow-y-auto" style={{ ['--u' as string]: '1.8vw' }}>
           {hudVisible && <DoctrinePanel state={state} stacked />}
+          {hudVisible && !state.hud?.doctrineOffer && <FortificationPanel state={state} stacked />}
           {hudVisible && <CommandDeck state={state} stacked />}
+          {hudVisible && <SpectatorDeck state={state} stacked />}
           {!rotateDismissed && (
             <div className="frame bottom-3 mx-3 mb-3 flex items-center gap-3 p-3 text-sm" style={{ position: 'sticky' }}>
               <span className="rotate-hint inline-block text-2xl" aria-hidden="true">&#9645;</span>

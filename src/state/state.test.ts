@@ -105,7 +105,7 @@ describe('bridge flow', () => {
 describe('config validation', () => {
   it('rejects a turret progression where a new age is weaker than the previous Mk III', () => {
     const broken = structuredClone(rawConfig) as RawGameConfig;
-    broken.ages[1]!.turret.levels[0]!.damage = 1;
+    broken.ages[1]!.turrets[0]!.levels[0]!.damage = 1;
     expect(() => resolveGameConfig(broken)).toThrow(ConfigValidationError);
   });
 

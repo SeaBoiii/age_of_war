@@ -1,12 +1,14 @@
 {
   "meta": {
-    "version": "2.0.0",
+    "version": "3.0.0",
     "baseFortressHp": 2000,
     "startGold": 120,
     "killBountyRatio": 0.4,
     "maxQueue": 5,
     "populationCap": 14,
     "unitDamageScale": 1.3,
+    "turretDamageScale": 1.8,
+    "turretRangeScale": 1.0,
     "worldWidth": 1920,
     "laneY": 800,
     "playerBaseX": 150,
@@ -16,8 +18,9 @@
     "minUnitSpacingPx": 4,
     "flyingHeightPx": 118,
     "doctrineAges": [1, 3],
-    "lateGame": { "startSec": 420, "stackEverySec": 60, "fortressDamageBonusPerStack": 0.22, "turretDamagePenaltyPerStack": 0.06, "unitDamageBonusPerStack": 0.06, "sustainPenaltyPerStack": 0.08, "maxStacks": 10 },
+    "lateGame": { "startSec": 480, "stackEverySec": 60, "fortressDamageBonusPerStack": 0.22, "turretDamagePenaltyPerStack": 0.08, "unitDamageBonusPerStack": 0.06, "sustainPenaltyPerStack": 0.08, "incomeBonusPerStack": 0.08, "maxStacks": 14 },
     "lastStand": { "hpThreshold": 0.35, "cooldownSec": 60, "defenders": 2, "lifetimeSec": 30 },
+    "catchUp": { "advanceDiscountWhenBehind": 0.3, "homeBountyBonus": 0.5, "homeZoneRatio": 0.34 },
     "fortressDamageByClass": {
       "light": 0.9,
       "heavy": 1.0,
@@ -28,7 +31,8 @@
       "support": 0.5,
       "magic": 0.8
     },
-    "turretDamageVsClass": { "heavy": 0.9, "flying": 1.2, "cavalry": 1.1 }
+    "turretDamageVsClass": { "heavy": 0.9, "flying": 1.2, "cavalry": 1.1 },
+    "turretSlots": { "initial": 1, "max": 5, "unlockCosts": [150, 400, 900, 1800], "sellRefund": 0.5 }
   },
   "counters": {
     "light": { "ranged": 1.35, "siege": 1.4, "magic": 1.2, "heavy": 0.75, "flying": 0.55 },
@@ -207,16 +211,59 @@
       "advanceCost": 0,
       "passiveIncome": 6,
       "fortressHpBonus": 0,
-      "turret": {
-        "id": "ballista",
-        "displayName": "Ballista",
-        "projectile": { "style": "bolt", "path": "direct", "speed": 860, "hitRadius": 16 },
-        "levels": [
-          { "label": "Mk I", "cost": null, "damage": 34, "attackRate": 0.8, "rangePx": 360 },
-          { "label": "Mk II", "cost": 150, "damage": 42, "attackRate": 0.9, "rangePx": 380, "pierce": 1 },
-          { "label": "Mk III", "cost": 260, "damage": 52, "attackRate": 1.0, "rangePx": 400, "pierce": 2 }
-        ]
-      },
+      "turrets": [
+        {
+          "id": "ballista",
+          "displayName": "Ballista",
+          "role": "marksman",
+          "description": "A heavy bolt thrower with the longest reach. Later marks pierce through the line.",
+          "buildCost": 120,
+          "aim": "direct",
+          "targeting": "nearest",
+          "canHitFlying": true,
+          "bonusVs": {"heavy": 1.2, "siege": 1.25},
+          "projectile": {"style": "bolt", "path": "direct", "speed": 860, "hitRadius": 16},
+          "levels": [
+            {"label": "Mk I", "cost": null, "damage": 34, "attackRate": 0.8, "rangePx": 360},
+            {"label": "Mk II", "cost": 150, "damage": 42, "attackRate": 0.9, "rangePx": 380, "pierce": 1},
+            {"label": "Mk III", "cost": 260, "damage": 52, "attackRate": 1.0, "rangePx": 400, "pierce": 2}
+          ]
+        },
+        {
+          "id": "stone_thrower",
+          "displayName": "Stone Thrower",
+          "role": "barrage",
+          "description": "A counterweight catapult that lobs boulders onto packed ranks. Cannot hit flyers.",
+          "buildCost": 140,
+          "aim": "lob",
+          "targeting": "cluster",
+          "canHitFlying": false,
+          "bonusVs": {"light": 1.15, "ranged": 1.2, "magic": 1.1},
+          "projectile": {"style": "cannonball", "path": "arc", "speed": 560, "hitRadius": 20},
+          "levels": [
+            {"label": "Mk I", "cost": null, "damage": 40, "attackRate": 0.5, "rangePx": 330, "splashRadius": 55},
+            {"label": "Mk II", "cost": 160, "damage": 50, "attackRate": 0.55, "rangePx": 345, "splashRadius": 65},
+            {"label": "Mk III", "cost": 280, "damage": 64, "attackRate": 0.6, "rangePx": 360, "splashRadius": 75}
+          ]
+        },
+        {
+          "id": "volley_loft",
+          "displayName": "Volley Loft",
+          "role": "rapid",
+          "description": "A loft of archers loosing rapid volleys. Deadly to flyers and riders.",
+          "buildCost": 110,
+          "aim": "direct",
+          "targeting": "air",
+          "canHitFlying": true,
+          "bonusVs": {"flying": 1.6, "cavalry": 1.2},
+          "projectile": {"style": "arrow", "path": "direct", "speed": 980, "hitRadius": 14},
+          "levels": [
+            {"label": "Mk I", "cost": null, "damage": 12, "attackRate": 2.0, "rangePx": 300},
+            {"label": "Mk II", "cost": 140, "damage": 15, "attackRate": 2.2, "rangePx": 315},
+            {"label": "Mk III", "cost": 240, "damage": 18, "attackRate": 2.5, "rangePx": 330, "pierce": 1}
+          ]
+        }
+      ],
       "units": [
         {
           "id": "militia_swordsman",
@@ -277,19 +324,62 @@
       "index": 1,
       "displayName": "Arcane Age",
       "tagline": "The world remembers how to glow.",
-      "advanceCost": 300,
+      "advanceCost": 260,
       "passiveIncome": 11,
       "fortressHpBonus": 1000,
-      "turret": {
-        "id": "runed_ballista",
-        "displayName": "Runed Ballista",
-        "projectile": { "style": "bolt", "path": "direct", "speed": 920, "hitRadius": 18 },
-        "levels": [
-          { "label": "Mk I", "cost": null, "damage": 70, "attackRate": 0.82, "rangePx": 390, "slow": { "durationSec": 1.5, "moveSpeedMultiplier": 0.8 } },
-          { "label": "Mk II", "cost": 300, "damage": 86, "attackRate": 0.9, "rangePx": 410, "pierce": 1, "slow": { "durationSec": 1.8, "moveSpeedMultiplier": 0.75 } },
-          { "label": "Mk III", "cost": 460, "damage": 104, "attackRate": 1.0, "rangePx": 430, "pierce": 2, "slow": { "durationSec": 2.0, "moveSpeedMultiplier": 0.7 } }
-        ]
-      },
+      "turrets": [
+        {
+          "id": "runed_ballista",
+          "displayName": "Runed Ballista",
+          "role": "marksman",
+          "description": "Rune-etched bolts slow their target; later marks pierce through the line.",
+          "buildCost": 240,
+          "aim": "direct",
+          "targeting": "nearest",
+          "canHitFlying": true,
+          "bonusVs": {"heavy": 1.2, "siege": 1.25},
+          "projectile": {"style": "bolt", "path": "direct", "speed": 920, "hitRadius": 18},
+          "levels": [
+            {"label": "Mk I", "cost": null, "damage": 70, "attackRate": 0.82, "rangePx": 390, "slow": {"durationSec": 1.5, "moveSpeedMultiplier": 0.8}},
+            {"label": "Mk II", "cost": 300, "damage": 86, "attackRate": 0.9, "rangePx": 410, "pierce": 1, "slow": {"durationSec": 1.8, "moveSpeedMultiplier": 0.75}},
+            {"label": "Mk III", "cost": 460, "damage": 104, "attackRate": 1.0, "rangePx": 430, "pierce": 2, "slow": {"durationSec": 2.0, "moveSpeedMultiplier": 0.7}}
+          ]
+        },
+        {
+          "id": "ember_font",
+          "displayName": "Ember Font",
+          "role": "barrage",
+          "description": "A brazier of living flame that lobs embers into crowds. Cannot hit flyers.",
+          "buildCost": 280,
+          "aim": "lob",
+          "targeting": "cluster",
+          "canHitFlying": false,
+          "bonusVs": {"light": 1.15, "ranged": 1.2, "magic": 1.1},
+          "projectile": {"style": "firebolt", "path": "arc", "speed": 600, "hitRadius": 20},
+          "levels": [
+            {"label": "Mk I", "cost": null, "damage": 80, "attackRate": 0.5, "rangePx": 345, "splashRadius": 65},
+            {"label": "Mk II", "cost": 300, "damage": 98, "attackRate": 0.55, "rangePx": 360, "splashRadius": 75},
+            {"label": "Mk III", "cost": 460, "damage": 118, "attackRate": 0.6, "rangePx": 375, "splashRadius": 85}
+          ]
+        },
+        {
+          "id": "frost_spire",
+          "displayName": "Frost Spire",
+          "role": "rapid",
+          "description": "A crystal spire firing rapid frost motes that slow the enemy. Excellent against flyers.",
+          "buildCost": 220,
+          "aim": "direct",
+          "targeting": "air",
+          "canHitFlying": true,
+          "bonusVs": {"flying": 1.6, "cavalry": 1.2},
+          "projectile": {"style": "orb", "path": "direct", "speed": 900, "hitRadius": 16},
+          "levels": [
+            {"label": "Mk I", "cost": null, "damage": 24, "attackRate": 2.0, "rangePx": 315, "slow": {"durationSec": 1.2, "moveSpeedMultiplier": 0.82}},
+            {"label": "Mk II", "cost": 280, "damage": 29, "attackRate": 2.2, "rangePx": 330, "slow": {"durationSec": 1.4, "moveSpeedMultiplier": 0.78}},
+            {"label": "Mk III", "cost": 440, "damage": 34, "attackRate": 2.5, "rangePx": 345, "slow": {"durationSec": 1.6, "moveSpeedMultiplier": 0.72}}
+          ]
+        }
+      ],
       "units": [
         {
           "id": "ward_acolyte",
@@ -354,19 +444,62 @@
       "index": 2,
       "displayName": "Beast Age",
       "tagline": "Claw, root and thunder answer the call.",
-      "advanceCost": 720,
+      "advanceCost": 610,
       "passiveIncome": 21,
       "fortressHpBonus": 1600,
-      "turret": {
-        "id": "thunder_harpoon",
-        "displayName": "Thunder Harpoon",
-        "projectile": { "style": "harpoon", "path": "direct", "speed": 1000, "hitRadius": 18 },
-        "levels": [
-          { "label": "Mk I", "cost": null, "damage": 150, "attackRate": 0.78, "rangePx": 420, "chain": 1, "knockbackPx": 22 },
-          { "label": "Mk II", "cost": 620, "damage": 180, "attackRate": 0.86, "rangePx": 440, "chain": 2, "knockbackPx": 26 },
-          { "label": "Mk III", "cost": 950, "damage": 215, "attackRate": 0.95, "rangePx": 460, "chain": 3, "knockbackPx": 30 }
-        ]
-      },
+      "turrets": [
+        {
+          "id": "thunder_harpoon",
+          "displayName": "Thunder Harpoon",
+          "role": "marksman",
+          "description": "Storm-charged harpoons arc lightning to nearby foes and knock them back.",
+          "buildCost": 480,
+          "aim": "direct",
+          "targeting": "nearest",
+          "canHitFlying": true,
+          "bonusVs": {"heavy": 1.2, "siege": 1.25},
+          "projectile": {"style": "harpoon", "path": "direct", "speed": 1000, "hitRadius": 18},
+          "levels": [
+            {"label": "Mk I", "cost": null, "damage": 150, "attackRate": 0.78, "rangePx": 420, "chain": 1, "knockbackPx": 22},
+            {"label": "Mk II", "cost": 620, "damage": 180, "attackRate": 0.86, "rangePx": 440, "chain": 2, "knockbackPx": 26},
+            {"label": "Mk III", "cost": 950, "damage": 215, "attackRate": 0.95, "rangePx": 460, "chain": 3, "knockbackPx": 30}
+          ]
+        },
+        {
+          "id": "boulder_sling",
+          "displayName": "Boulder Sling",
+          "role": "barrage",
+          "description": "A great sling of living wood that hurls boulders into massed foes. Cannot hit flyers.",
+          "buildCost": 540,
+          "aim": "lob",
+          "targeting": "cluster",
+          "canHitFlying": false,
+          "bonusVs": {"light": 1.15, "ranged": 1.2, "magic": 1.1},
+          "projectile": {"style": "cannonball", "path": "arc", "speed": 620, "hitRadius": 22},
+          "levels": [
+            {"label": "Mk I", "cost": null, "damage": 160, "attackRate": 0.5, "rangePx": 360, "splashRadius": 75, "knockbackPx": 14},
+            {"label": "Mk II", "cost": 600, "damage": 200, "attackRate": 0.55, "rangePx": 375, "splashRadius": 85, "knockbackPx": 16},
+            {"label": "Mk III", "cost": 920, "damage": 245, "attackRate": 0.6, "rangePx": 390, "splashRadius": 95, "knockbackPx": 18}
+          ]
+        },
+        {
+          "id": "thorn_spitter",
+          "displayName": "Thorn Spitter",
+          "role": "rapid",
+          "description": "A carnivorous bloom spitting volleys of thorns. It shreds flyers and riders.",
+          "buildCost": 440,
+          "aim": "direct",
+          "targeting": "air",
+          "canHitFlying": true,
+          "bonusVs": {"flying": 1.6, "cavalry": 1.2},
+          "projectile": {"style": "arrow", "path": "direct", "speed": 1050, "hitRadius": 14},
+          "levels": [
+            {"label": "Mk I", "cost": null, "damage": 46, "attackRate": 2.0, "rangePx": 330},
+            {"label": "Mk II", "cost": 560, "damage": 56, "attackRate": 2.2, "rangePx": 345},
+            {"label": "Mk III", "cost": 880, "damage": 66, "attackRate": 2.5, "rangePx": 360, "slow": {"durationSec": 1.0, "moveSpeedMultiplier": 0.8}}
+          ]
+        }
+      ],
       "units": [
         {
           "id": "wolf_rider",
@@ -432,19 +565,62 @@
       "index": 3,
       "displayName": "Runeforge Age",
       "tagline": "Steam, stone and bound lightning.",
-      "advanceCost": 1550,
+      "advanceCost": 1300,
       "passiveIncome": 40,
       "fortressHpBonus": 2400,
-      "turret": {
-        "id": "runecannon",
-        "displayName": "Runecannon",
-        "projectile": { "style": "cannonball", "path": "direct", "speed": 1050, "hitRadius": 22 },
-        "levels": [
-          { "label": "Mk I", "cost": null, "damage": 330, "attackRate": 0.66, "rangePx": 450, "splashRadius": 60 },
-          { "label": "Mk II", "cost": 1250, "damage": 400, "attackRate": 0.7, "rangePx": 470, "splashRadius": 70 },
-          { "label": "Mk III", "cost": 1900, "damage": 480, "attackRate": 0.74, "rangePx": 490, "splashRadius": 85 }
-        ]
-      },
+      "turrets": [
+        {
+          "id": "runecannon",
+          "displayName": "Runecannon",
+          "role": "marksman",
+          "description": "A rune-forged cannon whose shells burst on impact.",
+          "buildCost": 950,
+          "aim": "direct",
+          "targeting": "nearest",
+          "canHitFlying": true,
+          "bonusVs": {"heavy": 1.2, "siege": 1.25},
+          "projectile": {"style": "cannonball", "path": "direct", "speed": 1050, "hitRadius": 22},
+          "levels": [
+            {"label": "Mk I", "cost": null, "damage": 330, "attackRate": 0.66, "rangePx": 450, "splashRadius": 60},
+            {"label": "Mk II", "cost": 1250, "damage": 400, "attackRate": 0.7, "rangePx": 470, "splashRadius": 70},
+            {"label": "Mk III", "cost": 1900, "damage": 480, "attackRate": 0.74, "rangePx": 490, "splashRadius": 85}
+          ]
+        },
+        {
+          "id": "rocket_battery",
+          "displayName": "Rocket Battery",
+          "role": "barrage",
+          "description": "Racks of rune rockets that rain down on grouped enemies. Cannot hit flyers.",
+          "buildCost": 1050,
+          "aim": "lob",
+          "targeting": "cluster",
+          "canHitFlying": false,
+          "bonusVs": {"light": 1.15, "ranged": 1.2, "magic": 1.1},
+          "projectile": {"style": "bomb", "path": "arc", "speed": 700, "hitRadius": 22},
+          "levels": [
+            {"label": "Mk I", "cost": null, "damage": 300, "attackRate": 0.55, "rangePx": 380, "splashRadius": 80},
+            {"label": "Mk II", "cost": 1200, "damage": 370, "attackRate": 0.6, "rangePx": 395, "splashRadius": 90},
+            {"label": "Mk III", "cost": 1850, "damage": 450, "attackRate": 0.65, "rangePx": 410, "splashRadius": 100}
+          ]
+        },
+        {
+          "id": "storm_coil",
+          "displayName": "Storm Coil",
+          "role": "rapid",
+          "description": "A crackling coil that chains lightning between rapid strikes.",
+          "buildCost": 880,
+          "aim": "direct",
+          "targeting": "air",
+          "canHitFlying": true,
+          "bonusVs": {"flying": 1.6, "cavalry": 1.2},
+          "projectile": {"style": "spark", "path": "instant", "speed": 4000, "hitRadius": 16},
+          "levels": [
+            {"label": "Mk I", "cost": null, "damage": 85, "attackRate": 2.0, "rangePx": 340, "chain": 1},
+            {"label": "Mk II", "cost": 1100, "damage": 104, "attackRate": 2.2, "rangePx": 355, "chain": 2},
+            {"label": "Mk III", "cost": 1750, "damage": 124, "attackRate": 2.5, "rangePx": 370, "chain": 3}
+          ]
+        }
+      ],
       "units": [
         {
           "id": "runic_golem",
@@ -528,19 +704,62 @@
       "index": 4,
       "displayName": "Astral Age",
       "tagline": "Beyond the sky, the war continues.",
-      "advanceCost": 3200,
+      "advanceCost": 2700,
       "passiveIncome": 76,
       "fortressHpBonus": 3400,
-      "turret": {
-        "id": "starfall_prism",
-        "displayName": "Starfall Prism",
-        "projectile": { "style": "beam", "path": "instant", "speed": 4000, "hitRadius": 20 },
-        "levels": [
-          { "label": "Mk I", "cost": null, "damage": 660, "attackRate": 0.56, "rangePx": 480, "splashRadius": 70 },
-          { "label": "Mk II", "cost": 2600, "damage": 760, "attackRate": 0.62, "rangePx": 500, "splashRadius": 80 },
-          { "label": "Mk III", "cost": 3800, "damage": 900, "attackRate": 0.7, "rangePx": 520, "splashRadius": 95 }
-        ]
-      },
+      "turrets": [
+        {
+          "id": "starfall_prism",
+          "displayName": "Starfall Prism",
+          "role": "marksman",
+          "description": "A prism that focuses starlight into a bursting beam.",
+          "buildCost": 1900,
+          "aim": "direct",
+          "targeting": "nearest",
+          "canHitFlying": true,
+          "bonusVs": {"heavy": 1.2, "siege": 1.25},
+          "projectile": {"style": "beam", "path": "instant", "speed": 4000, "hitRadius": 20},
+          "levels": [
+            {"label": "Mk I", "cost": null, "damage": 660, "attackRate": 0.56, "rangePx": 480, "splashRadius": 70},
+            {"label": "Mk II", "cost": 2600, "damage": 760, "attackRate": 0.62, "rangePx": 500, "splashRadius": 80},
+            {"label": "Mk III", "cost": 3800, "damage": 900, "attackRate": 0.7, "rangePx": 520, "splashRadius": 95}
+          ]
+        },
+        {
+          "id": "nova_mortar",
+          "displayName": "Nova Mortar",
+          "role": "barrage",
+          "description": "Lobs collapsing novas that devastate crowds. Cannot hit flyers.",
+          "buildCost": 2100,
+          "aim": "lob",
+          "targeting": "cluster",
+          "canHitFlying": false,
+          "bonusVs": {"light": 1.15, "ranged": 1.2, "magic": 1.1},
+          "projectile": {"style": "meteor", "path": "arc", "speed": 720, "hitRadius": 24},
+          "levels": [
+            {"label": "Mk I", "cost": null, "damage": 540, "attackRate": 0.55, "rangePx": 400, "splashRadius": 90},
+            {"label": "Mk II", "cost": 2400, "damage": 660, "attackRate": 0.6, "rangePx": 415, "splashRadius": 100},
+            {"label": "Mk III", "cost": 3600, "damage": 800, "attackRate": 0.66, "rangePx": 430, "splashRadius": 115}
+          ]
+        },
+        {
+          "id": "void_lance",
+          "displayName": "Void Lance",
+          "role": "rapid",
+          "description": "Rapid lances of void light that pierce through every enemy in line.",
+          "buildCost": 1750,
+          "aim": "direct",
+          "targeting": "air",
+          "canHitFlying": true,
+          "bonusVs": {"flying": 1.6, "cavalry": 1.2},
+          "projectile": {"style": "beam", "path": "instant", "speed": 4000, "hitRadius": 18},
+          "levels": [
+            {"label": "Mk I", "cost": null, "damage": 160, "attackRate": 2.0, "rangePx": 360, "pierce": 1},
+            {"label": "Mk II", "cost": 2300, "damage": 196, "attackRate": 2.2, "rangePx": 375, "pierce": 2},
+            {"label": "Mk III", "cost": 3500, "damage": 236, "attackRate": 2.5, "rangePx": 390, "pierce": 3, "slow": {"durationSec": 1.2, "moveSpeedMultiplier": 0.8}}
+          ]
+        }
+      ],
       "units": [
         {
           "id": "portal_knight",

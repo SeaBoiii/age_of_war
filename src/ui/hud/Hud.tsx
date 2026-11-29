@@ -21,6 +21,7 @@ import {
 } from '../icons';
 import { portraitUrl } from '../assetUrl';
 import { Corners, RingGauge, TrailBar } from '../ornaments';
+import { factionInfo } from '../faction';
 
 const fmtTime = (ms: number) => {
   const s = Math.floor(ms / 1000);
@@ -67,10 +68,11 @@ function usePulseClass<T extends HTMLElement>(value: number, className: string, 
 // Top bar
 // ---------------------------------------------------------------------------
 
-function MkPips({ level }: { level: number }) {
+function MkPips({ level, count, slots }: { level: number; count: number; slots: number }) {
   return (
-    <span className="flex items-center gap-[calc(var(--u)*0.35)]" title={`Turret Mk ${['I', 'II', 'III'][level]}`}>
+    <span className="flex items-center gap-[calc(var(--u)*0.35)]" title={`${count} of ${slots} turret slots manned${level >= 0 ? `, best Mk ${['I', 'II', 'III'][level]}` : ''}`}>
       <TurretIcon size={fs(10, 1.6)} className="text-[var(--ink-muted)]" />
+      <span className="tabular-nums text-[var(--ink-soft)]">{count}/{slots}</span>
       {[0, 1, 2].map((l) => (
         <span key={l} className="inline-block rotate-45" style={{ width: px(0.75), height: px(0.75), background: l <= level ? 'var(--gold)' : 'rgba(255,255,255,0.14)', boxShadow: l <= level ? '0 0 6px rgba(255,211,107,0.7)' : 'none' }} />
       ))}
@@ -88,7 +90,7 @@ function DoctrineBadge({ doctrine }: { doctrine: DoctrineId }) {
   );
 }
 
-function FortressPlaque({ side, hud, color }: { side: 'player' | 'ai'; hud: BattleHud; color: string }) {
+function FortressPlaque({ side, hud, color, label }: { side: 'player' | 'ai'; hud: BattleHud; color: string; label?: string }) {
   const data = side === 'player' ? hud.player : hud.ai;
   const age = GAME_CONFIG.ages[data.ageIndex]!;
   const ratio = Math.max(0, Math.min(1, data.baseHp / Math.max(1, data.baseMaxHp)));
@@ -101,7 +103,7 @@ function FortressPlaque({ side, hud, color }: { side: 'player' | 'ai'; hud: Batt
       <AgeEmblem age={age.id} size={px(5.8)} className="age-emblem-glow" style={{ order: mirrored ? 2 : 0 }} />
       <div className="min-w-0" style={{ order: 1 }}>
         <div className={`mini-hide flex items-baseline justify-between gap-2 ${mirrored ? 'flex-row-reverse' : ''}`}>
-          <span className="engraved-label truncate" style={{ fontSize: fs(10, 1.55), color }}>{side === 'player' ? 'Your Stronghold' : 'Enemy Stronghold'}</span>
+          <span className="engraved-label truncate" style={{ fontSize: fs(10, 1.55), color }}>{label ?? (side === 'player' ? 'Your Stronghold' : 'Enemy Stronghold')}</span>
           <span className="compact-hide truncate italic text-[var(--ink-muted)]" style={{ fontSize: fs(10, 1.5) }}>{age.fullName}</span>
         </div>
         <div className="mt-[calc(var(--u)*0.45)]">
@@ -110,7 +112,7 @@ function FortressPlaque({ side, hud, color }: { side: 'player' | 'ai'; hud: Batt
         <div className={`mini-hide mt-[calc(var(--u)*0.4)] flex items-center justify-between gap-2 ${mirrored ? 'flex-row-reverse' : ''}`} style={{ fontSize: fs(10, 1.4) }}>
           <span className="tabular-nums text-[var(--ink-soft)]">{Math.ceil(data.baseHp).toLocaleString()} <span className="text-[var(--ink-muted)]">/ {data.baseMaxHp.toLocaleString()}</span></span>
           <span className={`flex items-center gap-[calc(var(--u)*0.5)] ${mirrored ? 'flex-row-reverse' : ''}`}>
-            <MkPips level={data.turretLevel} />
+            <MkPips level={data.bestTurretLevel} count={data.turretCount} slots={data.slotsUnlocked} />
             {data.doctrines.map((d, i) => <DoctrineBadge key={`${d}-${i}`} doctrine={d} />)}
           </span>
         </div>
@@ -168,10 +170,10 @@ export function TopBar({ state }: { state: GameUiState }) {
   const colors = teamCss(state);
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-[calc(var(--u)*1)] p-[calc(var(--u)*1.1)]">
-      <div className="pointer-events-auto"><FortressPlaque side="player" hud={hud} color={colors.player} /></div>
+      <div className="pointer-events-auto"><FortressPlaque side="player" hud={hud} color={colors.player} label={hud.spectator ? `${factionInfo(state, 'player').name} Stronghold` : undefined} /></div>
       <div className="pointer-events-auto"><RelicMedallion hud={hud} colors={colors} /></div>
       <div className="pointer-events-auto flex items-start gap-[calc(var(--u)*0.8)]">
-        <FortressPlaque side="ai" hud={hud} color={colors.ai} />
+        <FortressPlaque side="ai" hud={hud} color={colors.ai} label={hud.spectator ? `${factionInfo(state, 'ai').name} Stronghold` : undefined} />
         <div className="flex flex-col gap-[calc(var(--u)*0.7)]">
           <IronButton label="Pause (Esc)" onClick={() => { click(); gameBridge.dispatch({ type: 'toggle_pause' }); }}>
             <PauseIcon size={px(2.2)} className="text-[var(--ink)]" />
@@ -352,7 +354,13 @@ function CommandOrb({ ability, hud, state }: { ability: BattleHud['abilities'][n
 function TreasuryModule({ hud, state }: { hud: BattleHud; state: GameUiState }) {
   const nextAge = hud.player.ageIndex + 1 < GAME_CONFIG.ages.length ? GAME_CONFIG.ages[hud.player.ageIndex + 1]! : null;
   const canAdvance = hud.advanceCost !== null && hud.gold >= hud.advanceCost;
-  const canTurret = hud.turretUpgradeCost !== null && hud.gold >= hud.turretUpgradeCost;
+  const f = hud.fortifications;
+  const emptySlots = f.slots.filter((slot) => slot.state === 'empty').length;
+  const cheapestBuild = Math.min(...f.options.map((o) => o.buildCost));
+  const cheapestUpgrade = Math.min(...f.slots.map((slot) => slot.turret?.upgradeCost ?? Infinity));
+  const nextSpend = emptySlots > 0 ? cheapestBuild : Math.min(cheapestUpgrade, f.unlockCost ?? Infinity);
+  const canTurret = Number.isFinite(nextSpend) && hud.gold >= nextSpend;
+  const panelOpen = state.turretPanel.open;
   const goldRef = usePulseClass<HTMLSpanElement>(hud.gold, 'bump', true);
   const costs = hud.abilities.map((a) => a.cost);
   return (
@@ -389,18 +397,19 @@ function TreasuryModule({ hud, state }: { hud: BattleHud; state: GameUiState }) 
             {hud.advanceCost !== null && <span className="flex items-center gap-0.5 tabular-nums font-bold" style={{ fontSize: fs(10, 1.4), color: canAdvance ? 'var(--gold)' : 'var(--bad)' }}><GoldIcon size="1em" />{fmtGold(hud.advanceCost)}</span>}
           </span>
         </button>
-        <button type="button" className={`plaque ${canTurret ? 'ready' : ''}`} disabled={hud.turretUpgradeCost === null} aria-disabled={!canTurret}
-          title={hud.nextTurretLabel ? `Upgrade to ${hud.nextTurretLabel} (T)` : `${hud.turretLabel} is fully upgraded`}
-          onClick={() => { click(); gameBridge.dispatch({ type: 'upgrade_turret' }); }}>
+        <button type="button" className={`plaque ${canTurret ? 'ready' : ''} ${panelOpen ? 'active' : ''}`} aria-expanded={panelOpen}
+          title="Fortifications: build, upgrade and sell turrets (T)"
+          onClick={() => { click(); gameBridge.dispatch({ type: 'set_turret_panel', open: !panelOpen }); }}>
           {state.settings.showHotkeys && <span className="keycap absolute right-[calc(var(--u)*-0.5)] top-[calc(var(--u)*-0.6)]" style={{ fontSize: fs(9, 1.2) }}>T</span>}
           <span className="icon-well" style={{ width: px(4.6), height: px(4.6) }}>
-            <RingGauge value={hud.turretUpgradeCost ? hud.gold / hud.turretUpgradeCost : 1} color={canTurret ? 'var(--gold)' : 'var(--bronze)'} width={3} glow={canTurret} />
+            <RingGauge value={Number.isFinite(nextSpend) ? hud.gold / nextSpend : 1} color={canTurret ? 'var(--gold)' : 'var(--bronze)'} width={3} glow={canTurret} />
             <TurretIcon size={px(2.6)} className="text-[var(--bronze-hi)]" />
+            {emptySlots > 0 && <span className="plaque-badge" aria-label={`${emptySlots} empty slot${emptySlots > 1 ? 's' : ''}`}>{emptySlots}</span>}
           </span>
           <span className="flex min-w-0 flex-col leading-tight">
-            <span className="compact-hide engraved-label truncate" style={{ fontSize: fs(9, 1.2) }}>Fortify</span>
-            <span className="font-display truncate font-bold" style={{ fontSize: fs(10, 1.5) }}>{hud.nextTurretLabel ? `Mk ${['II', 'III'][hud.player.turretLevel] ?? ''}` : 'Mk III'}</span>
-            {hud.turretUpgradeCost !== null ? <span className="flex items-center gap-0.5 tabular-nums font-bold" style={{ fontSize: fs(10, 1.4), color: canTurret ? 'var(--gold)' : 'var(--bad)' }}><GoldIcon size="1em" />{fmtGold(hud.turretUpgradeCost)}</span> : <span className="text-[var(--ink-muted)]" style={{ fontSize: fs(10, 1.3) }}>Maximum</span>}
+            <span className="compact-hide engraved-label truncate" style={{ fontSize: fs(9, 1.2) }}>Turrets</span>
+            <span className="font-display truncate font-bold tabular-nums" style={{ fontSize: fs(10, 1.5) }}>{hud.player.turretCount}/{f.maxSlots}</span>
+            <span className="truncate tabular-nums text-[var(--ink-muted)]" style={{ fontSize: fs(9, 1.25) }}>{f.power} dps</span>
           </span>
         </button>
       </div>
