@@ -103,73 +103,6 @@ def build_fortress(stage):
     return root
 
 
-KIT_SCALE = 1.85  # KayKit castle pieces: one hex unit = 1.85 m, so the keep stands ~7.4 m tall
-SLOT0_DECK_M = 5.15  # top of the gatehouse tower = slot 1's turret deck (fortressSlots.json h=318 minus the mount drop)
-SOOT = [0.0, 0.12, 0.3, 0.48, 0.66]
-
-
-def build_fortress_kit(stage):
-    """Stone castle from KayKit Medieval Hexagon pieces: keep, curtain wall, gatehouse tower (turret deck), watchtower."""
-    from lib import kaymedieval as km
-    dmg = st.Damage(stage, seed=11)
-    kit = km.Kit(f'hearth_fort{stage}')
-    S = KIT_SCALE
-    root = empty('Fortress', rotation=(0, 0, -14))
-    box('mound', (8.2, 5.2, 0.3), (-0.9, 1.9, -0.1), aow.preset('dirt'), root, bevel=0.12, taper=(0.94, 0.92))
-
-    # Keep (back left). Gone at stage 4: two ruined halls and scaffolding stand in its place.
-    if stage < 4:
-        castle = kit.piece('building_castle_blue', root, (-2.15, 2.15, 0.0), rotation=8, scale=S * 0.86,
-                           tilt=dmg.tilt(0.08) if stage >= 3 else (0, 0, 0))
-    else:
-        castle = None
-        kit.piece('building_destroyed', root, (-2.4, 2.0, 0.0), rotation=20, scale=S * 1.25)
-        kit.piece('building_destroyed', root, (-0.8, 2.6, 0.0), rotation=-150, scale=S)
-    if stage == 2 or stage == 3:
-        kit.piece('building_scaffolding', root, (-3.4, 0.9, 0.0), rotation=12, scale=S * 0.55)
-
-    # Curtain wall from the keep to the gatehouse.
-    kit.piece('wall_straight', root, (-2.7, 0.55, 0.0), scale=S, tilt=dmg.tilt(0.25) if stage >= 3 else (0, 0, 0), sink=dmg.sink(0.6))
-
-    # Gatehouse: the gate wall with the turret tower on top. Its x is chosen so the tower centre projects onto slot 1.
-    gate_x, gate_y = 0.52, 0.45
-    kit.piece('wall_straight_gate', root, (gate_x, gate_y, 0.0), scale=S)
-    tower_z = SLOT0_DECK_M - 1.5 * S
-    if stage < 4:
-        kit.piece('building_tower_base_blue', root, (gate_x, gate_y + 0.05, tower_z), rotation=0, scale=S,
-                  tilt=dmg.tilt(0.06) if stage >= 3 else (0, 0, 0))
-
-    # Archery yard on the lane side (the slot 2 tower rises here when it is opened).
-    if dmg.keep(0.7):
-        kit.piece('tent', root, (2.75, 1.7, 0.0), rotation=-25, scale=2.5, tilt=dmg.tilt(0.6))
-    if dmg.keep(0.9):
-        kit.piece('target', root, (3.45, 0.9, 0.0), rotation=-70, scale=3.0, tilt=dmg.tilt(0.8))
-
-    # Team flags on the walls, supplies by the gate.
-    for k, (x, y, z) in enumerate(((-3.9, 0.6, 2.05), (-1.4, 0.6, 2.05), (2.35, 0.5, 2.6))):
-        if dmg.keep(0.9):
-            kit.piece('flag_blue', root, (x, y, z), rotation=90, scale=3.6, tilt=dmg.tilt(0.5))
-    props = [('barrel', (2.35, -0.35), 0, 2.6), ('barrel', (2.75, -0.15), 30, 2.6), ('crate_A_big', (2.05, 0.05), 15, 2.6),
-             ('crate_B_small', (-1.15, -0.25), -20, 2.8), ('weaponrack', (-0.55, -0.1), 0, 3.2), ('sack', (2.95, -0.55), 0, 2.6)]
-    for name, (x, y), rot, scale in props:
-        if dmg.keep(0.8):
-            kit.piece(name, root, (x, y, 0.0), rotation=rot, scale=scale, tilt=dmg.tilt(0.6))
-    if stage >= 2:
-        for k in range(2 + stage * 2):
-            x = -3.6 + (k * 1.37) % 7.2
-            kit.piece(['rock_single_A', 'rock_single_C', 'rock_single_E', 'resource_stone'][k % 4], root, (x, -0.2 + (k % 3) * 0.35, 0.0),
-                      rotation=k * 47, scale=S * (1.1 + 0.25 * (k % 3)))
-
-    kit.theme(rules=[{'hue': 0.07, 'tol': 0.05, 'sat_min': 0.2, 'sat_mul': 1.05}], team=True, soot=SOOT[stage])
-    if stage < 4 and dmg.stage < 3:
-        st.torch(root, (2.0, 0.0, 0.0), name='torch_gate', flame=True)
-    if castle is not None and stage == 0:
-        # Report where the keep's spire tip lands so FortressRenderer's pennant can sit on it.
-        tip = max((o.matrix_world @ v.co for o in castle.children_recursive if o.type == 'MESH' for v in o.data.vertices), key=lambda p: p.z)
-        print('[hearth] spire tip (frame px):', aow.project_to_frame(tip, *FORTRESS['frame']))
-    return root
-
-
 def _ballista_mount(level):
     # Turntable top sits at the origin (the turret pivot); the pedestal extends down onto the keep deck.
     root = empty('Mount')
@@ -279,6 +212,25 @@ def build_relic_crystal():
         a = k * 2 * math.pi / 3
         sphere(f'shard{k}', 0.1, (math.cos(a) * 0.26, math.sin(a) * 0.26, -0.15), crystal, root, scale=(0.6, 0.6, 1.4), segments=9, rings=5,
                rotation=(math.degrees(math.sin(a)) * 0.4, -math.degrees(math.cos(a)) * 0.4, 0))
+    return root
+
+
+
+def _spire_tip(ctx):
+    """Highest point of the keep (the castle's spire) in world space, or None."""
+    if ctx.keep is None:
+        return None
+    return max((o.matrix_world @ v.co for o in ctx.keep.children_recursive if o.type == 'MESH' for v in o.data.vertices), key=lambda p: p.z)
+
+
+def build_fortress_kit(stage):
+    """Stone castle from KayKit Medieval Hexagon pieces (see lib/fortkit.py)."""
+    from lib import fortkit
+    root, ctx = fortkit.build(stage, 'hearth', seed=11)
+    if stage < 4 and stage < 3:
+        st.torch(root, (2.0, 0.0, 0.0), name='torch_gate', flame=True)
+    if stage == 0:
+        fortkit.report_pennant(ctx, FORTRESS, 'hearth')
     return root
 
 

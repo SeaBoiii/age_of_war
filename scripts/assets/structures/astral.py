@@ -109,7 +109,77 @@ def build_relic_crystal():
     return root
 
 
-FORTRESS = {'build': build_fortress, 'frame': (540, 540), 'anchor': (280, 500)}
+
+def _spire_tip(ctx):
+    """Highest point of the keep (the castle's spire) in world space, or None."""
+    if ctx.keep is None:
+        return None
+    return max((o.matrix_world @ v.co for o in ctx.keep.children_recursive if o.type == 'MESH' for v in o.data.vertices), key=lambda p: p.z)
+
+
+def _kit_ground(root, dmg, stage):
+    """A floating island tethered by star conduits; it drops to the ground when the citadel falls."""
+    m = mats()
+    lift = 0.95 if stage < 4 else 0.12
+    island = empty('island', location=(-0.9, 1.6, lift), parent=root, rotation=dmg.tilt(0.3))
+    lathe('island_rock', [(0.0, -1.3), (1.1, -0.9), (2.7, -0.34), (3.8, 0.0), (3.9, 0.15), (0.0, 0.2)], (0, 0, 0), m['rock'], island,
+          segments=36, scale=(1.08, 0.78, 1.0))
+    for k, (x, y) in enumerate(((-3.6, 0.5), (1.4, 0.4), (-1.4, 3.2))):
+        box(f'anchor{k}', (0.6, 0.6, 0.5), (x, y, 0.25), m['dark'], root, bevel=0.06, taper=(0.7, 0.7))
+        sphere(f'anchor_glow{k}', 0.14, (x, y - 0.25, 0.4), m['star'], root, segments=14, rings=10)
+        if stage < 4 and dmg.keep(1.0):
+            conduit(f'conduit{k}', Vector((x, y, 0.45)), Vector((x * 0.55 - 0.4, y * 0.5 + 0.7, lift - 0.4)), m['star'], root, 0.05)
+    for k in range(5):
+        a = k * 1.3
+        sphere(f'island_crystal{k}', 0.18, (-0.9 + math.cos(a) * 1.8, 1.6 + math.sin(a) * 1.0, lift - 0.7 - 0.1 * k), m['crystal'], root,
+               scale=(0.5, 0.5, 1.5), rotation=(180, 0, 0), segments=8, rings=5)
+    return lift + 0.15
+
+
+def _kit_yard(ctx):
+    """A shimmering ring gate on the lane side."""
+    m = mats()
+    gate = empty('ring_gate', location=(3.0, 0.6, 0), parent=ctx.root)
+    if ctx.dmg.keep(0.8):
+        torus('gate_ring', 0.95, 0.1, (0, 0, 1.15), m['plate'], gate, rotation=(90, 0, 0), major_segments=32, minor_segments=8, scale=(0.8, 1, 1.25))
+        torus('gate_glow', 0.82, 0.04, (0, -0.06, 1.15), m['star'], gate, rotation=(90, 0, 0), major_segments=32, minor_segments=6,
+              scale=(0.8, 1, 1.25))
+
+
+def _kit_accents(ctx):
+    """Marble and gold citadel: a star crystal on the spire, orbiting gold rings and floating crystals."""
+    m = mats()
+    dmg, root, z = ctx.dmg, ctx.root, ctx.z
+    tip = _spire_tip(ctx)
+    if tip is not None and ctx.stage < 3:
+        sphere('spire_star', 0.3, (tip.x, tip.y, tip.z + 0.5), m['crystal'], None, scale=(0.6, 0.6, 1.8), segments=10, rings=6)
+        torus('spire_orbit', 0.5, 0.035, (tip.x, tip.y, tip.z + 0.4), m['gold'], None, rotation=(70, 0, 20), major_segments=28, minor_segments=5)
+        ctx.pennant = tip
+    if ctx.keep is not None and dmg.keep(0.7):
+        torus('keep_orbit', 1.7, 0.045, (ctx.keep_pos[0], ctx.keep_pos[1], z + 3.2), m['gold'], root, rotation=(12, 0, 0), major_segments=48,
+              minor_segments=6)
+    gx, gy = ctx.gate
+    if ctx.stage < 4 and dmg.keep(0.6):
+        torus('gate_orbit', 1.05, 0.04, (gx, gy + 0.05, ctx.deck - 1.0), m['star'], root, major_segments=36, minor_segments=6)
+    for k, (x, y, cz) in enumerate(((-3.8, 1.6, 5.6), (-0.4, 2.8, 6.6), (2.0, 1.0, 6.2))):
+        if ctx.stage < 3 and dmg.keep(0.5):
+            sphere(f'float_star{k}', 0.2, (x, y, cz), m['crystal'], root, scale=(0.55, 0.55, 1.6), segments=8, rings=5, rotation=(0, 20 * k, 15 * k))
+
+
+def build_fortress_kit(stage):
+    from lib import fortkit
+    root, ctx = fortkit.build(stage, 'astral', seed=51, ground=_kit_ground, yard=_kit_yard, accents=_kit_accents, props=False)
+    if stage == 0:
+        fortkit.report_pennant(ctx, FORTRESS, 'astral')
+    return root
+
+
+def _fortress(stage):
+    from lib import kaymedieval as km
+    return build_fortress_kit(stage) if km.available() else build_fortress(stage)
+
+
+FORTRESS = {'build': _fortress, 'frame': (540, 540), 'anchor': (280, 500)}
 TURRET = {'mount': build_mount, 'head': turrets.starfall_prism, 'mount_frame': (110, 70), 'mount_anchor': (55, 22),
           'head_frame': (240, 170), 'head_anchor': (84, 90)}
 RELIC = {'build': build_relic, 'crystal': build_relic_crystal, 'frame': (300, 220), 'anchor': (150, 200),

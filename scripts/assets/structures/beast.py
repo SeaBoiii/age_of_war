@@ -122,7 +122,94 @@ def build_relic_crystal():
     return root
 
 
-FORTRESS = {'build': build_fortress, 'frame': (540, 540), 'anchor': (280, 500)}
+
+def _spire_tip(ctx):
+    """Highest point of the keep (the castle's spire) in world space, or None."""
+    if ctx.keep is None:
+        return None
+    return max((o.matrix_world @ v.co for o in ctx.keep.children_recursive if o.type == 'MESH' for v in o.data.vertices), key=lambda p: p.z)
+
+
+def _kit_keep(ctx):
+    """The great living tree stands where the other ages raise a keep."""
+    m = mats()
+    dmg, rng = ctx.dmg, random.Random(4)
+    tree = empty('tree', location=(ctx.keep_pos[0], ctx.keep_pos[1] + 0.2, ctx.z), parent=ctx.root, rotation=dmg.tilt(0.4))
+    trunk_h = 6.0 if ctx.stage < 4 else 2.2
+    cylinder('trunk', 1.25, trunk_h, (0, 0, trunk_h / 2), st.pick(dmg, m['bark']), tree, radius_top=0.95, segments=32, bevel=0.02)
+    for k in range(8):
+        a = k * 2 * math.pi / 8 + 0.3
+        cylinder(f'root{k}', 0.3, 2.3, (math.cos(a) * 1.35, math.sin(a) * 1.05, 0.45), m['bark_dark'], tree,
+                 rotation=(math.degrees(math.sin(a)) * 0.9, -math.degrees(math.cos(a)) * 0.9, 0), radius_top=0.07, segments=14, bevel=0)
+    if ctx.stage < 4:
+        box('deck', (2.4, 2.0, 0.18), (0.4, -0.3, 4.6), aow.preset('wood_dark'), tree, bevel=0.04)
+        for k, x in enumerate((-0.6, 1.4)):
+            cylinder(f'deck_post{k}', 0.08, 1.2, (x, -1.2, 4.0), aow.preset('wood_dark'), tree, segments=14, bevel=0)
+        canopy_n = [11, 8, 5, 3][min(3, ctx.stage)]
+        for k in range(canopy_n):
+            a = k * 2 * math.pi / max(1, canopy_n)
+            sphere(f'canopy{k}', rng.uniform(1.0, 1.45), (math.cos(a) * 1.4 - 0.3, math.sin(a) * 1.0 + 0.5, trunk_h + rng.uniform(0.2, 1.3)),
+                   m['leaf'], tree, scale=(1.2, 1.0, 0.8), segments=24, rings=14)
+        sphere('knot_glow', 0.26, (0.85, -0.95, 3.0), m['glow'], tree, scale=(0.6, 0.5, 1.0), segments=18, rings=13)
+        box('door', (0.8, 0.2, 1.4), (0.2, -1.25, 0.75), aow.preset('wood_dark'), tree, bevel=0.05)
+        # A bare pole: the game's waving team pennant flies from its tip (FortressRenderer PENNANT_OFFSET).
+        cylinder('pennant_pole', 0.045, 1.7, (-0.5, -1.1, 4.7 + 0.85), m['bark'], tree, segments=12, bevel=0)
+        sphere('pennant_finial', 0.08, (-0.5, -1.1, 4.7 + 1.72), m['bone'], tree, segments=12, rings=8)
+        import bpy
+        from mathutils import Vector
+        bpy.context.view_layer.update()
+        ctx.pennant = tree.matrix_world @ Vector((-0.5, -1.1, 4.7 + 1.7))
+    else:
+        st.rubble(tree, (0, -0.5), (1.4, 0.6), 14, dmg, m['bark_dark'], name='splinters', size=(0.2, 0.5))
+
+
+def _kit_yard(ctx):
+    """Hide tents and horned totems on the lane side."""
+    m = mats()
+    dmg = ctx.dmg
+    for k, (x, y, rot) in enumerate(((2.55, 1.9, -20), (3.35, 0.95, 25))):
+        if dmg.keep(0.7):
+            ctx.kit.piece('tent', ctx.root, (x, y, ctx.z), rotation=rot, scale=2.5, tilt=dmg.tilt(0.6))
+    gx, gy = ctx.gate
+    for side, x in (('back', gx - 2.1), ('front', gx + 2.15)):
+        if dmg.keep(0.6):
+            totem = empty(f'totem_{side}', location=(x, gy - 0.55, ctx.z), parent=ctx.root, rotation=dmg.tilt(0.4))
+            cylinder(f'totem_pole_{side}', 0.2, 2.9, (0, 0, 1.45), m['bark'], totem, radius_top=0.16, segments=18, bevel=0.01)
+            for k in range(2):
+                cylinder(f'horn_{side}{k}', 0.07, 0.65, (0, 0, 2.75 - k * 0.55), m['bone'], totem, rotation=(0, 60 * (1 if k else -1), 0),
+                         radius_top=0.01, segments=14, bevel=0)
+            sphere(f'totem_eye_{side}', 0.09, (0.18, -0.06, 2.2), m['glow'], totem, segments=14, rings=10)
+
+
+def _kit_accents(ctx):
+    """Roots and moss over the stonework, and old trees around the hold."""
+    m = mats()
+    dmg, root, z = ctx.dmg, ctx.root, ctx.z
+    for k in range(6):
+        if dmg.keep(0.7):
+            x = -3.9 + k * 0.85
+            cylinder(f'wall_root{k}', 0.08, 1.9, (x, 0.05, z + 1.0), m['bark_dark'], root, rotation=(0, 55 + k * 14, 0), radius_top=0.03, segments=10,
+                     bevel=0)
+            sphere(f'wall_moss{k}', 0.22, (x + 0.2, 0.25, z + 2.05), m['moss'], root, scale=(1.5, 0.9, 0.45), segments=14, rings=10)
+    for k, (x, y, s) in enumerate(((-4.3, 3.2, 2.1), (1.4, 3.6, 1.9))):
+        if dmg.keep(0.6):
+            ctx.kit.piece('trees_B_large', root, (x, y, z), rotation=k * 70, scale=s)
+
+
+def build_fortress_kit(stage):
+    from lib import fortkit
+    root, ctx = fortkit.build(stage, 'beast', seed=31, keep=_kit_keep, yard=_kit_yard, accents=_kit_accents)
+    if stage == 0:
+        fortkit.report_pennant(ctx, FORTRESS, 'beast')
+    return root
+
+
+def _fortress(stage):
+    from lib import kaymedieval as km
+    return build_fortress_kit(stage) if km.available() else build_fortress(stage)
+
+
+FORTRESS = {'build': _fortress, 'frame': (540, 540), 'anchor': (280, 500)}
 TURRET = {'mount': build_mount, 'head': turrets.thunder_harpoon, 'mount_frame': (110, 70), 'mount_anchor': (55, 22),
           'head_frame': (230, 170), 'head_anchor': (84, 90)}
 RELIC = {'build': build_relic, 'crystal': build_relic_crystal, 'frame': (300, 200), 'anchor': (150, 180),

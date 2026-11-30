@@ -50,11 +50,12 @@ const DAMAGE_POINTS = [
 ];
 
 const PENNANT_OFFSET: Record<AgeId, { x: number; y: number }> = {
-  hearth: { x: -86, y: -378 },
-  arcane: { x: -40, y: -440 },
-  beast: { x: -50, y: -430 },
-  runeforge: { x: -60, y: -420 },
-  astral: { x: -30, y: -460 },
+  // Spire tips of the castle-kit fortresses (printed by scripts/assets/build_structures.py), the Beast tree's pole.
+  hearth: { x: -86, y: -376 },
+  arcane: { x: -86, y: -380 },
+  beast: { x: -127, y: -372 },
+  runeforge: { x: -86, y: -376 },
+  astral: { x: -86, y: -437 },
 };
 
 const LOB_ANGLE = 1.05;
