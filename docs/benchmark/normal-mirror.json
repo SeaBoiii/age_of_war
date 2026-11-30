@@ -1,0 +1,96 @@
+{
+  "config": "3.0.0",
+  "options": {
+    "matches": 200,
+    "seed": 777,
+    "durationSec": 1200,
+    "stepMs": 33.333333333333336,
+    "startAge": 1,
+    "playerDifficulty": "normal",
+    "aiDifficulty": "normal",
+    "suite": false,
+    "json": false,
+    "outPath": "docs/benchmark/normal-mirror.json",
+    "verbose": false
+  },
+  "report": {
+    "normal_vs_normal": {
+      "matches": 200,
+      "playerWinRate": 0.43,
+      "aiWinRate": 0.57,
+      "drawRate": 0,
+      "timeoutRate": 0.005,
+      "durationSec": {
+        "mean": 474.79550000002115,
+        "p10": 300.83333333334133,
+        "p50": 402.29999999994897,
+        "p90": 828.3000000002319
+      },
+      "firstCombatSec": {
+        "mean": 13.916000000000063,
+        "p90": 14.233333333333414
+      },
+      "finalAge": {
+        "player": 2.26,
+        "ai": 2.525
+      },
+      "meanAgeReachedSec": [
+        {
+          "age": 2,
+          "player": 228.04444444444238,
+          "ai": 246.66844783714916,
+          "reachedRate": 0.605
+        },
+        {
+          "age": 3,
+          "player": 330.9993650793618,
+          "ai": 351.37599999999344,
+          "reachedRate": 0.575
+        },
+        {
+          "age": 4,
+          "player": 612.2681159420451,
+          "ai": 661.4379310345604,
+          "reachedRate": 0.13
+        },
+        {
+          "age": 5,
+          "player": 779.9666666668422,
+          "ai": 867.3600000002759,
+          "reachedRate": 0.0825
+        }
+      ],
+      "kills": {
+        "player": 133.735,
+        "ai": 140.36
+      },
+      "deployed": {
+        "player": 141.13,
+        "ai": 136.525
+      },
+      "abilitiesPerMatch": {
+        "player": 19.765,
+        "ai": 20.68
+      },
+      "relicShare": {
+        "player": 0.3364412634501461,
+        "ai": 0.37429567577992523
+      },
+      "peakUnits": {
+        "mean": 24.17,
+        "max": 30
+      },
+      "leadChanges": 1.68,
+      "lastStandsPerMatch": 1.065,
+      "turrets": {
+        "built": 1.4125,
+        "upgrades": 1.775,
+        "slots": 2.145,
+        "sold": 0.5225,
+        "killShare": 0.09020800516763107,
+        "final": 1.89
+      }
+    }
+  },
+  "elapsedSec": 26.739
+}

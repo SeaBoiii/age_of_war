@@ -1,0 +1,113 @@
+{
+  "_comment": "Turret pivots per age fortress: x = pixels toward the enemy from the fortress anchor, h = pixels above the lane. Slot 1 sits on the fortress; slots 2-5 sit on platform towers that build_structures.py renders to match these heights.",
+  "hearth": [
+    {
+      "x": 34,
+      "h": 318
+    },
+    {
+      "x": 210,
+      "h": 205
+    },
+    {
+      "x": -255,
+      "h": 232
+    },
+    {
+      "x": 296,
+      "h": 138
+    },
+    {
+      "x": -150,
+      "h": 372
+    }
+  ],
+  "arcane": [
+    {
+      "x": 34,
+      "h": 318
+    },
+    {
+      "x": 210,
+      "h": 205
+    },
+    {
+      "x": -255,
+      "h": 232
+    },
+    {
+      "x": 296,
+      "h": 138
+    },
+    {
+      "x": -150,
+      "h": 372
+    }
+  ],
+  "beast": [
+    {
+      "x": 34,
+      "h": 318
+    },
+    {
+      "x": 210,
+      "h": 205
+    },
+    {
+      "x": -255,
+      "h": 232
+    },
+    {
+      "x": 296,
+      "h": 138
+    },
+    {
+      "x": -150,
+      "h": 372
+    }
+  ],
+  "runeforge": [
+    {
+      "x": 34,
+      "h": 318
+    },
+    {
+      "x": 210,
+      "h": 205
+    },
+    {
+      "x": -255,
+      "h": 232
+    },
+    {
+      "x": 296,
+      "h": 138
+    },
+    {
+      "x": -150,
+      "h": 372
+    }
+  ],
+  "astral": [
+    {
+      "x": 34,
+      "h": 318
+    },
+    {
+      "x": 210,
+      "h": 205
+    },
+    {
+      "x": -255,
+      "h": 232
+    },
+    {
+      "x": 296,
+      "h": 138
+    },
+    {
+      "x": -150,
+      "h": 372
+    }
+  ]
+}

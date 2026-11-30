@@ -1,665 +1,917 @@
 {
   "meta": {
-    "version": "0.1.0",
-    "goldPerSecond": 8,
-    "killBountyRatio": 0.3,
-    "baseHP": 1200,
-    "laneLengthPx": 1600,
-    "notes": [
-      "DPS is not stored directly; compute as damage * attackRate (ignoring special procs).",
-      "Range on units is stored as forward unit steps (0 = melee reach). Runtime converts this to lane distance.",
-      "onHitEffects/onSpawnEffects are data-driven descriptors; implement in your combat resolver."
+    "version": "3.0.0",
+    "baseFortressHp": 2000,
+    "startGold": 120,
+    "killBountyRatio": 0.4,
+    "maxQueue": 5,
+    "populationCap": 14,
+    "unitDamageScale": 1.3,
+    "turretDamageScale": 1.95,
+    "turretRangeScale": 1.0,
+    "turretUpgradeCostScale": 0.75,
+    "worldWidth": 1920,
+    "laneY": 800,
+    "playerBaseX": 150,
+    "aiBaseX": 1770,
+    "baseTouchRangePx": 104,
+    "spawnOffsetPx": 128,
+    "minUnitSpacingPx": 4,
+    "flyingHeightPx": 118,
+    "doctrineAges": [1, 3],
+    "lateGame": { "startSec": 420, "stackEverySec": 60, "fortressDamageBonusPerStack": 0.22, "turretDamagePenaltyPerStack": 0.1, "unitDamageBonusPerStack": 0.06, "sustainPenaltyPerStack": 0.08, "incomeBonusPerStack": 0.08, "maxStacks": 14 },
+    "lastStand": { "hpThreshold": 0.35, "cooldownSec": 60, "defenders": 2, "lifetimeSec": 30 },
+    "catchUp": { "advanceDiscountWhenBehind": 0.3, "homeBountyBonus": 0.5, "homeZoneRatio": 0.34 },
+    "fortressDamageByClass": {
+      "light": 0.9,
+      "heavy": 1.0,
+      "ranged": 0.7,
+      "cavalry": 0.9,
+      "flying": 0.85,
+      "siege": 2.4,
+      "support": 0.5,
+      "magic": 0.8
+    },
+    "turretDamageVsClass": { "heavy": 0.9, "flying": 1.2, "cavalry": 1.1 },
+    "turretSlots": { "initial": 1, "max": 5, "unlockCosts": [120, 320, 720, 1500], "sellRefund": 0.5 }
+  },
+  "counters": {
+    "light": { "ranged": 1.35, "siege": 1.4, "magic": 1.2, "heavy": 0.75, "flying": 0.55 },
+    "heavy": { "light": 1.3, "cavalry": 1.6, "flying": 0.6 },
+    "ranged": { "flying": 1.6, "light": 1.15, "heavy": 0.7 },
+    "cavalry": { "ranged": 1.6, "magic": 1.5, "siege": 1.5, "heavy": 0.7, "flying": 0.5 },
+    "flying": { "light": 1.25, "heavy": 1.2, "ranged": 0.8 },
+    "siege": { "heavy": 1.3, "light": 0.8 },
+    "support": { "flying": 0.6 },
+    "magic": { "heavy": 1.45, "support": 1.2, "cavalry": 0.85 }
+  },
+  "echo": {
+    "max": 100,
+    "start": 15,
+    "perKill": 2.5,
+    "perKillSameOrHigherAge": 1.5,
+    "perEngagedUnitPerSec": 0.14,
+    "maxEngagedPerSec": 1.1,
+    "perFortressDamagePct": 0.9,
+    "onAdvance": 25,
+    "globalLockoutSec": 3.5,
+    "abilities": [
+      {
+        "id": "rally",
+        "displayName": "Rally",
+        "hotkey": "Q",
+        "cost": 30,
+        "cooldownSec": 24,
+        "description": "Allies near your frontline surge forward: faster movement and attacks.",
+        "durationSec": 7,
+        "radiusPx": 340,
+        "moveSpeedBonus": 0.4,
+        "attackSpeedBonus": 0.35
+      },
+      {
+        "id": "aegis",
+        "displayName": "Aegis",
+        "hotkey": "W",
+        "cost": 40,
+        "cooldownSec": 30,
+        "description": "Your four frontmost warriors gain a protective barrier.",
+        "durationSec": 8,
+        "targets": 4,
+        "barrierByAge": [110, 240, 500, 1050, 2100]
+      },
+      {
+        "id": "ancestral_echo",
+        "displayName": "Ancestral Echo",
+        "hotkey": "R",
+        "cost": 50,
+        "cooldownSec": 42,
+        "description": "Summon spectral champions of an earlier era beside your frontline.",
+        "summonsByAge": [
+          { "unit": "militia_swordsman", "count": 2, "statScale": 1.2, "lifetimeSec": 18 },
+          { "unit": "pike_guard", "count": 2, "statScale": 2.1, "lifetimeSec": 18 },
+          { "unit": "ward_acolyte", "count": 2, "statScale": 2.3, "lifetimeSec": 18 },
+          { "unit": "wolf_rider", "count": 2, "statScale": 2.2, "lifetimeSec": 18 },
+          { "unit": "runic_golem", "count": 2, "statScale": 1.9, "lifetimeSec": 18 }
+        ]
+      },
+      {
+        "id": "chrono_strike",
+        "displayName": "Chrono Strike",
+        "hotkey": "F",
+        "cost": 65,
+        "cooldownSec": 38,
+        "description": "After a clear warning, a fracture in time strikes the chosen area and slows survivors.",
+        "radiusPx": 120,
+        "delaySec": 1.4,
+        "damageByAge": [110, 240, 500, 1050, 2100],
+        "slow": { "durationSec": 2.5, "multiplier": 0.6 }
+      }
     ]
   },
+  "relic": {
+    "x": 960,
+    "radiusPx": 150,
+    "captureRatePerSec": 0.1,
+    "extraUnitRateBonus": 0.15,
+    "maxRatePerSec": 0.22,
+    "incomeBonusRatio": 0.18,
+    "echoPerSec": 0.55,
+    "surgeEverySec": 30,
+    "surgeShieldRatio": 0.12
+  },
+  "doctrines": [
+    {
+      "id": "vanguard",
+      "displayName": "Vanguard Doctrine",
+      "summary": "Frontline warriors (light, heavy, cavalry, support) gain +18% health.",
+      "tradeoff": "Ranged and magical units deal 10% less damage.",
+      "frontlineHpMult": 1.18,
+      "backlineDamageMult": 0.9
+    },
+    {
+      "id": "arcane",
+      "displayName": "Arcane Doctrine",
+      "summary": "Echo commands cost 20% less, hit 25% harder, and Echo builds 15% faster.",
+      "tradeoff": "Your fortress turret deals 12% less damage.",
+      "echoCostMult": 0.8,
+      "echoPotencyMult": 1.25,
+      "echoGainMult": 1.15,
+      "turretDamageMult": 0.88
+    },
+    {
+      "id": "siege",
+      "displayName": "Siege Doctrine",
+      "summary": "+40% damage to fortresses, siege units +15% damage, turret range +40.",
+      "tradeoff": "All of your units have 7% less health.",
+      "fortressDamageMult": 1.4,
+      "siegeDamageMult": 1.15,
+      "turretRangeBonus": 40,
+      "allHpMult": 0.93
+    }
+  ],
+  "difficulties": [
+    {
+      "id": "casual",
+      "displayName": "Casual",
+      "description": "A relaxed commander. Slow to react, rarely uses Echo commands. Has 15% less income.",
+      "decisionIntervalMs": 1700,
+      "mistakeChance": 0.3,
+      "counterAwareness": 0.25,
+      "abilityUseChance": 0.35,
+      "abilityReactionMs": 2600,
+      "incomeMultiplier": 0.85,
+      "bankingDiscipline": 0.4,
+      "relicAwareness": 0.2,
+      "fortifyDrive": 0.8
+    },
+    {
+      "id": "normal",
+      "displayName": "Normal",
+      "description": "A capable general that reads the lane and answers your army composition.",
+      "decisionIntervalMs": 1150,
+      "mistakeChance": 0.12,
+      "counterAwareness": 0.6,
+      "abilityUseChance": 0.7,
+      "abilityReactionMs": 1300,
+      "incomeMultiplier": 1.0,
+      "bankingDiscipline": 0.75,
+      "relicAwareness": 0.6,
+      "fortifyDrive": 0.9
+    },
+    {
+      "id": "veteran",
+      "displayName": "Veteran",
+      "description": "Sharp counters, disciplined age timing and well-timed commands, plus a documented +6% income bonus.",
+      "decisionIntervalMs": 850,
+      "mistakeChance": 0.04,
+      "counterAwareness": 0.9,
+      "abilityUseChance": 0.9,
+      "abilityReactionMs": 650,
+      "incomeMultiplier": 1.06,
+      "bankingDiscipline": 0.9,
+      "relicAwareness": 0.9,
+      "fortifyDrive": 1.0
+    },
+    {
+      "id": "nightmare",
+      "displayName": "Nightmare",
+      "description": "Near-optimal decisions and instant reactions, plus a documented +12% income bonus.",
+      "decisionIntervalMs": 850,
+      "mistakeChance": 0,
+      "counterAwareness": 1.0,
+      "abilityUseChance": 1.0,
+      "abilityReactionMs": 300,
+      "incomeMultiplier": 1.12,
+      "bankingDiscipline": 1.0,
+      "relicAwareness": 1.0,
+      "fortifyDrive": 1.0
+    }
+  ],
   "ages": [
     {
       "id": "hearth",
-      "index": 1,
+      "index": 0,
       "displayName": "Hearth Age",
+      "tagline": "Timber walls, iron resolve.",
       "advanceCost": 0,
-      "baseWeapon": {
-        "id": "ballista",
-        "displayName": "Ballista",
-        "upgradeCost": 350,
-        "hpBonus": 0,
-        "damage": 12,
-        "attackRate": 1.1,
-        "range": 900,
-        "projectileSpeed": 900,
-        "tags": [
-          "baseWeapon",
-          "piercing:0"
-        ],
-        "onHitEffects": []
-      },
+      "passiveIncome": 6,
+      "fortressHpBonus": 0,
+      "turrets": [
+        {
+          "id": "ballista",
+          "displayName": "Ballista",
+          "role": "marksman",
+          "description": "A heavy bolt thrower with the longest reach. Later marks pierce through the line.",
+          "buildCost": 120,
+          "aim": "direct",
+          "targeting": "nearest",
+          "canHitFlying": true,
+          "bonusVs": {"heavy": 1.2, "siege": 1.25},
+          "projectile": {"style": "bolt", "path": "direct", "speed": 860, "hitRadius": 16},
+          "levels": [
+            {"label": "Mk I", "cost": null, "damage": 34, "attackRate": 0.8, "rangePx": 360},
+            {"label": "Mk II", "cost": 150, "damage": 42, "attackRate": 0.9, "rangePx": 380, "pierce": 1},
+            {"label": "Mk III", "cost": 260, "damage": 52, "attackRate": 1.0, "rangePx": 400, "pierce": 2}
+          ]
+        },
+        {
+          "id": "stone_thrower",
+          "displayName": "Stone Thrower",
+          "role": "barrage",
+          "description": "A counterweight catapult that lobs boulders onto packed ranks. Cannot hit flyers.",
+          "buildCost": 140,
+          "aim": "lob",
+          "targeting": "cluster",
+          "canHitFlying": false,
+          "bonusVs": {"light": 1.15, "ranged": 1.2, "magic": 1.1},
+          "projectile": {"style": "cannonball", "path": "arc", "speed": 560, "hitRadius": 20},
+          "levels": [
+            {"label": "Mk I", "cost": null, "damage": 40, "attackRate": 0.5, "rangePx": 330, "splashRadius": 55},
+            {"label": "Mk II", "cost": 160, "damage": 50, "attackRate": 0.55, "rangePx": 345, "splashRadius": 65},
+            {"label": "Mk III", "cost": 280, "damage": 64, "attackRate": 0.6, "rangePx": 360, "splashRadius": 75}
+          ]
+        },
+        {
+          "id": "volley_loft",
+          "displayName": "Volley Loft",
+          "role": "rapid",
+          "description": "A loft of archers loosing rapid volleys. Deadly to flyers and riders.",
+          "buildCost": 110,
+          "aim": "direct",
+          "targeting": "air",
+          "canHitFlying": true,
+          "bonusVs": {"flying": 1.6, "cavalry": 1.2},
+          "projectile": {"style": "arrow", "path": "direct", "speed": 980, "hitRadius": 14},
+          "levels": [
+            {"label": "Mk I", "cost": null, "damage": 12, "attackRate": 2.0, "rangePx": 300},
+            {"label": "Mk II", "cost": 140, "damage": 15, "attackRate": 2.2, "rangePx": 315},
+            {"label": "Mk III", "cost": 240, "damage": 18, "attackRate": 2.5, "rangePx": 330, "pierce": 1}
+          ]
+        }
+      ],
       "units": [
         {
           "id": "militia_swordsman",
           "displayName": "Militia Swordsman",
-          "role": "brawler",
-          "cost": 15,
-          "cooldownSec": 1,
-          "hp": 190,
-          "damage": 20,
+          "role": "Light infantry",
+          "class": "light",
+          "cost": 20,
+          "spawnSec": 0.9,
+          "hp": 150,
+          "damage": 17,
           "attackRate": 1.1,
-          "range": 0,
-          "speed": 80,
-          "tags": [
-            "melee",
-            "light"
-          ],
-          "onHitEffects": [],
-          "onSpawnEffects": []
+          "rangePx": 40,
+          "speed": 66,
+          "windupSec": 0.2,
+          "bodyWidth": 38,
+          "heightPx": 96,
+          "tags": ["melee"]
         },
         {
           "id": "hedge_archer",
           "displayName": "Hedge Archer",
-          "role": "ranged",
-          "cost": 25,
-          "cooldownSec": 1.5,
-          "hp": 120,
-          "damage": 12,
-          "attackRate": 1.5,
-          "range": 1,
-          "speed": 70,
-          "projectile": {
-            "speed": 750,
-            "radius": 3,
-            "pierce": 0,
-            "splashRadius": 0
-          },
-          "tags": [
-            "ranged",
-            "light"
-          ],
-          "onHitEffects": [],
-          "onSpawnEffects": []
+          "role": "Ranged skirmisher",
+          "class": "ranged",
+          "cost": 30,
+          "spawnSec": 1.2,
+          "hp": 90,
+          "damage": 14,
+          "attackRate": 0.95,
+          "rangePx": 250,
+          "speed": 58,
+          "windupSec": 0.32,
+          "bodyWidth": 34,
+          "heightPx": 94,
+          "tags": ["ranged"],
+          "projectile": { "style": "arrow", "path": "arc", "speed": 640, "hitRadius": 16 }
         },
         {
           "id": "pike_guard",
           "displayName": "Pike Guard",
-          "role": "tank",
-          "cost": 100,
-          "cooldownSec": 2.5,
-          "hp": 560,
-          "damage": 32,
-          "attackRate": 1.4,
-          "range": 1,
-          "speed": 64,
-          "tags": [
-            "melee",
-            "tank",
-            "antiMelee"
-          ],
-          "onHitEffects": [],
-          "onSpawnEffects": [
-            {
-              "type": "damageTakenMultiplier",
-              "appliesTo": "self",
-              "sourceTags": [
-                "melee"
-              ],
-              "multiplier": 0.9,
-              "durationSec": -1
-            }
-          ]
+          "role": "Heavy infantry - anti-cavalry",
+          "class": "heavy",
+          "cost": 50,
+          "spawnSec": 1.8,
+          "hp": 340,
+          "damage": 24,
+          "attackRate": 0.8,
+          "rangePx": 58,
+          "speed": 48,
+          "windupSec": 0.34,
+          "bodyWidth": 42,
+          "heightPx": 108,
+          "tags": ["melee", "reach"]
+        },
+        {
+          "id": "firepot_thrower",
+          "displayName": "Firepot Thrower",
+          "role": "Siege grenadier - lobs blazing pots",
+          "class": "siege",
+          "cost": 55,
+          "spawnSec": 1.4,
+          "hp": 130,
+          "damage": 26,
+          "attackRate": 0.55,
+          "rangePx": 230,
+          "speed": 54,
+          "windupSec": 0.5,
+          "bodyWidth": 38,
+          "heightPx": 98,
+          "tags": ["ranged"],
+          "projectile": {"style": "bomb", "path": "arc", "speed": 520, "hitRadius": 20, "splashRadius": 48, "splashFalloff": 0.6}
         }
       ]
     },
     {
       "id": "arcane",
-      "index": 2,
+      "index": 1,
       "displayName": "Arcane Age",
-      "advanceCost": 600,
-      "baseWeapon": {
-        "id": "runed_ballista",
-        "displayName": "Runed Ballista",
-        "upgradeCost": 950,
-        "damage": 18,
-        "attackRate": 1.2,
-        "range": 950,
-        "projectileSpeed": 950,
-        "tags": [
-          "baseWeapon",
-          "piercing:0",
-          "debuff"
-        ],
-        "onHitEffects": [
-          {
-            "type": "applyStatus",
-            "statusId": "weaken",
-            "durationSec": 2.5,
-            "params": {
-              "damageMultiplier": 0.9
-            }
-          }
-        ]
-      },
+      "tagline": "The world remembers how to glow.",
+      "advanceCost": 260,
+      "passiveIncome": 11,
+      "fortressHpBonus": 1000,
+      "turrets": [
+        {
+          "id": "runed_ballista",
+          "displayName": "Runed Ballista",
+          "role": "marksman",
+          "description": "Rune-etched bolts slow their target; later marks pierce through the line.",
+          "buildCost": 240,
+          "aim": "direct",
+          "targeting": "nearest",
+          "canHitFlying": true,
+          "bonusVs": {"heavy": 1.2, "siege": 1.25},
+          "projectile": {"style": "bolt", "path": "direct", "speed": 920, "hitRadius": 18},
+          "levels": [
+            {"label": "Mk I", "cost": null, "damage": 70, "attackRate": 0.82, "rangePx": 390, "slow": {"durationSec": 1.5, "moveSpeedMultiplier": 0.8}},
+            {"label": "Mk II", "cost": 300, "damage": 86, "attackRate": 0.9, "rangePx": 410, "pierce": 1, "slow": {"durationSec": 1.8, "moveSpeedMultiplier": 0.75}},
+            {"label": "Mk III", "cost": 460, "damage": 104, "attackRate": 1.0, "rangePx": 430, "pierce": 2, "slow": {"durationSec": 2.0, "moveSpeedMultiplier": 0.7}}
+          ]
+        },
+        {
+          "id": "ember_font",
+          "displayName": "Ember Font",
+          "role": "barrage",
+          "description": "A brazier of living flame that lobs embers into crowds. Cannot hit flyers.",
+          "buildCost": 280,
+          "aim": "lob",
+          "targeting": "cluster",
+          "canHitFlying": false,
+          "bonusVs": {"light": 1.15, "ranged": 1.2, "magic": 1.1},
+          "projectile": {"style": "firebolt", "path": "arc", "speed": 600, "hitRadius": 20},
+          "levels": [
+            {"label": "Mk I", "cost": null, "damage": 80, "attackRate": 0.5, "rangePx": 345, "splashRadius": 65},
+            {"label": "Mk II", "cost": 300, "damage": 98, "attackRate": 0.55, "rangePx": 360, "splashRadius": 75},
+            {"label": "Mk III", "cost": 460, "damage": 118, "attackRate": 0.6, "rangePx": 375, "splashRadius": 85}
+          ]
+        },
+        {
+          "id": "frost_spire",
+          "displayName": "Frost Spire",
+          "role": "rapid",
+          "description": "A crystal spire firing rapid frost motes that slow the enemy. Excellent against flyers.",
+          "buildCost": 220,
+          "aim": "direct",
+          "targeting": "air",
+          "canHitFlying": true,
+          "bonusVs": {"flying": 1.6, "cavalry": 1.2},
+          "projectile": {"style": "orb", "path": "direct", "speed": 900, "hitRadius": 16},
+          "levels": [
+            {"label": "Mk I", "cost": null, "damage": 24, "attackRate": 2.0, "rangePx": 315, "slow": {"durationSec": 1.2, "moveSpeedMultiplier": 0.82}},
+            {"label": "Mk II", "cost": 280, "damage": 29, "attackRate": 2.2, "rangePx": 330, "slow": {"durationSec": 1.4, "moveSpeedMultiplier": 0.78}},
+            {"label": "Mk III", "cost": 440, "damage": 34, "attackRate": 2.5, "rangePx": 345, "slow": {"durationSec": 1.6, "moveSpeedMultiplier": 0.72}}
+          ]
+        }
+      ],
       "units": [
         {
           "id": "ward_acolyte",
           "displayName": "Ward Acolyte",
-          "role": "support_tank",
-          "cost": 50,
-          "cooldownSec": 1.1,
-          "hp": 380,
-          "damage": 10,
-          "attackRate": 1.5,
-          "range": 0,
-          "speed": 60,
-          "tags": [
-            "melee",
-            "support",
-            "tank"
-          ],
-          "onHitEffects": [],
-          "onSpawnEffects": [
-            {
-              "type": "grantShield",
-              "targetRule": "nearestAlly",
-              "amount": 70,
-              "durationSec": -1
-            }
-          ]
+          "role": "Support frontliner - shields allies",
+          "class": "support",
+          "cost": 45,
+          "spawnSec": 1.2,
+          "hp": 360,
+          "damage": 16,
+          "attackRate": 1.0,
+          "rangePx": 42,
+          "speed": 58,
+          "windupSec": 0.26,
+          "bodyWidth": 42,
+          "heightPx": 104,
+          "tags": ["melee"],
+          "abilities": { "barrierPulse": { "amount": 70, "radius": 170, "everySec": 3.5, "maxShield": 140 } }
         },
         {
           "id": "battlemage",
           "displayName": "Battlemage",
-          "role": "burst_ranged",
-          "cost": 75,
-          "cooldownSec": 1.6,
-          "hp": 160,
-          "damage": 14,
-          "attackRate": 2,
-          "range": 1,
-          "speed": 70,
-          "projectile": {
-            "speed": 850,
-            "radius": 4,
-            "pierce": 0,
-            "splashRadius": 0
-          },
-          "tags": [
-            "ranged",
-            "magic",
-            "burst"
-          ],
-          "onHitEffects": [
-            {
-              "type": "procEveryN",
-              "n": 4,
-              "effect": {
-                "type": "bonusDamageMultiplier",
-                "multiplier": 2,
-                "appliesTo": "thisHit"
-              }
-            }
-          ],
-          "onSpawnEffects": []
+          "role": "Magical artillery - every 4th bolt hits twice as hard",
+          "class": "magic",
+          "cost": 65,
+          "spawnSec": 1.4,
+          "hp": 190,
+          "damage": 34,
+          "attackRate": 0.8,
+          "rangePx": 260,
+          "speed": 62,
+          "windupSec": 0.4,
+          "bodyWidth": 36,
+          "heightPx": 100,
+          "tags": ["ranged"],
+          "projectile": { "style": "orb", "path": "direct", "speed": 720, "hitRadius": 18, "splashRadius": 36, "splashFalloff": 0.6 },
+          "abilities": { "procEveryN": { "n": 4, "damageMultiplier": 2 } }
         },
         {
           "id": "hexer",
           "displayName": "Hexer",
-          "role": "control",
-          "cost": 500,
-          "cooldownSec": 2.7,
-          "hp": 860,
-          "damage": 96,
-          "attackRate": 2.6,
-          "range": 2,
-          "speed": 90,
-          "projectile": {
-            "speed": 800,
-            "radius": 4,
-            "pierce": 0,
-            "splashRadius": 0
-          },
-          "tags": [
-            "ranged",
-            "magic",
-            "control",
-            "debuff"
-          ],
-          "onHitEffects": [
-            {
-              "type": "applyStatus",
-              "statusId": "slow",
-              "durationSec": 2.5,
-              "params": {
-                "speedMultiplier": 0.8
-              }
-            }
-          ],
-          "onSpawnEffects": []
+          "role": "Control caster - weakens groups",
+          "class": "magic",
+          "cost": 85,
+          "spawnSec": 1.7,
+          "hp": 230,
+          "damage": 22,
+          "attackRate": 0.75,
+          "rangePx": 240,
+          "speed": 60,
+          "windupSec": 0.45,
+          "bodyWidth": 36,
+          "heightPx": 100,
+          "tags": ["ranged"],
+          "projectile": { "style": "hex", "path": "arc", "speed": 560, "hitRadius": 20, "splashRadius": 54, "splashFalloff": 1 },
+          "abilities": { "hex": { "durationSec": 3, "attackSpeedMultiplier": 0.7, "moveSpeedMultiplier": 0.75, "damageTakenMultiplier": 1.15, "radius": 54 } }
+        },
+        {
+          "id": "spellblade",
+          "displayName": "Spellblade",
+          "role": "Rune duellist - every third strike is empowered",
+          "class": "light",
+          "cost": 75,
+          "spawnSec": 1.3,
+          "hp": 300,
+          "damage": 28,
+          "attackRate": 1.25,
+          "rangePx": 44,
+          "speed": 72,
+          "windupSec": 0.2,
+          "bodyWidth": 38,
+          "heightPx": 102,
+          "tags": ["melee"],
+          "abilities": {"procEveryN": {"n": 3, "damageMultiplier": 1.8}}
         }
       ]
     },
     {
       "id": "beast",
-      "index": 3,
+      "index": 2,
       "displayName": "Beast Age",
-      "advanceCost": 950,
-      "baseWeapon": {
-        "id": "thunder_harpoon",
-        "displayName": "Thunder Harpoon",
-        "upgradeCost": 2200,
-        "damage": 28,
-        "attackRate": 1,
-        "range": 1000,
-        "projectileSpeed": 1100,
-        "tags": [
-          "baseWeapon",
-          "knockback"
-        ],
-        "onHitEffects": [
-          {
-            "type": "procEveryN",
-            "n": 5,
-            "effect": {
-              "type": "knockback",
-              "distancePx": 40,
-              "excludeTargetTags": [
-                "tank"
-              ]
-            }
-          }
-        ]
-      },
+      "tagline": "Claw, root and thunder answer the call.",
+      "advanceCost": 610,
+      "passiveIncome": 21,
+      "fortressHpBonus": 1600,
+      "turrets": [
+        {
+          "id": "thunder_harpoon",
+          "displayName": "Thunder Harpoon",
+          "role": "marksman",
+          "description": "Storm-charged harpoons arc lightning to nearby foes and knock them back.",
+          "buildCost": 480,
+          "aim": "direct",
+          "targeting": "nearest",
+          "canHitFlying": true,
+          "bonusVs": {"heavy": 1.2, "siege": 1.25},
+          "projectile": {"style": "harpoon", "path": "direct", "speed": 1000, "hitRadius": 18},
+          "levels": [
+            {"label": "Mk I", "cost": null, "damage": 150, "attackRate": 0.78, "rangePx": 420, "chain": 1, "knockbackPx": 22},
+            {"label": "Mk II", "cost": 620, "damage": 180, "attackRate": 0.86, "rangePx": 440, "chain": 2, "knockbackPx": 26},
+            {"label": "Mk III", "cost": 950, "damage": 215, "attackRate": 0.95, "rangePx": 460, "chain": 3, "knockbackPx": 30}
+          ]
+        },
+        {
+          "id": "boulder_sling",
+          "displayName": "Boulder Sling",
+          "role": "barrage",
+          "description": "A great sling of living wood that hurls boulders into massed foes. Cannot hit flyers.",
+          "buildCost": 540,
+          "aim": "lob",
+          "targeting": "cluster",
+          "canHitFlying": false,
+          "bonusVs": {"light": 1.15, "ranged": 1.2, "magic": 1.1},
+          "projectile": {"style": "cannonball", "path": "arc", "speed": 620, "hitRadius": 22},
+          "levels": [
+            {"label": "Mk I", "cost": null, "damage": 160, "attackRate": 0.5, "rangePx": 360, "splashRadius": 75, "knockbackPx": 14},
+            {"label": "Mk II", "cost": 600, "damage": 200, "attackRate": 0.55, "rangePx": 375, "splashRadius": 85, "knockbackPx": 16},
+            {"label": "Mk III", "cost": 920, "damage": 245, "attackRate": 0.6, "rangePx": 390, "splashRadius": 95, "knockbackPx": 18}
+          ]
+        },
+        {
+          "id": "thorn_spitter",
+          "displayName": "Thorn Spitter",
+          "role": "rapid",
+          "description": "A carnivorous bloom spitting volleys of thorns. It shreds flyers and riders.",
+          "buildCost": 440,
+          "aim": "direct",
+          "targeting": "air",
+          "canHitFlying": true,
+          "bonusVs": {"flying": 1.6, "cavalry": 1.2},
+          "projectile": {"style": "arrow", "path": "direct", "speed": 1050, "hitRadius": 14},
+          "levels": [
+            {"label": "Mk I", "cost": null, "damage": 46, "attackRate": 2.0, "rangePx": 330},
+            {"label": "Mk II", "cost": 560, "damage": 56, "attackRate": 2.2, "rangePx": 345},
+            {"label": "Mk III", "cost": 880, "damage": 66, "attackRate": 2.5, "rangePx": 360, "slow": {"durationSec": 1.0, "moveSpeedMultiplier": 0.8}}
+          ]
+        }
+      ],
       "units": [
         {
           "id": "wolf_rider",
           "displayName": "Wolf Rider",
-          "role": "charger",
-          "cost": 200,
-          "cooldownSec": 1.2,
-          "hp": 320,
-          "damage": 16,
-          "attackRate": 1.6,
-          "range": 0,
-          "speed": 110,
-          "tags": [
-            "melee",
-            "fast",
-            "charge"
-          ],
-          "onHitEffects": [
-            {
-              "type": "conditionalFirstHitAfter",
-              "condition": {
-                "type": "timeSinceLastAttackAtLeast",
-                "sec": 2
-              },
-              "effect": {
-                "type": "bonusFlatDamage",
-                "amount": 60
-              }
-            }
-          ],
-          "onSpawnEffects": []
+          "role": "Cavalry - charges ranged lines",
+          "class": "cavalry",
+          "cost": 95,
+          "spawnSec": 1.2,
+          "hp": 520,
+          "damage": 40,
+          "attackRate": 1.0,
+          "rangePx": 44,
+          "speed": 125,
+          "windupSec": 0.22,
+          "bodyWidth": 64,
+          "heightPx": 118,
+          "tags": ["melee", "mounted"],
+          "abilities": { "charge": { "idleSec": 2.5, "damageMultiplier": 2.5, "knockbackPx": 24 } }
         },
         {
           "id": "treant",
           "displayName": "Treant",
-          "role": "super_tank",
-          "cost": 400,
-          "cooldownSec": 1.75,
-          "hp": 720,
-          "damage": 18,
-          "attackRate": 1,
-          "range": 0,
-          "speed": 45,
-          "tags": [
-            "melee",
-            "tank",
-            "heavy"
-          ],
-          "onHitEffects": [],
-          "onSpawnEffects": [
-            {
-              "type": "damageTakenMultiplier",
-              "appliesTo": "self",
-              "sourceTags": [
-                "ranged"
-              ],
-              "multiplier": 0.85,
-              "durationSec": -1
-            }
-          ]
+          "role": "Living fortress - regenerates, cleaves",
+          "class": "heavy",
+          "cost": 180,
+          "spawnSec": 2.3,
+          "hp": 1500,
+          "damage": 52,
+          "attackRate": 0.6,
+          "rangePx": 56,
+          "speed": 38,
+          "windupSec": 0.5,
+          "bodyWidth": 70,
+          "heightPx": 180,
+          "tags": ["melee", "large"],
+          "abilities": {
+            "regen": { "percentPerSec": 0.015, "afterSec": 3 },
+            "cleave": { "everyNth": 3, "radius": 72, "damageRatio": 0.7 }
+          }
         },
         {
           "id": "wyvern_skirmisher",
           "displayName": "Wyvern Skirmisher",
-          "role": "ranged_splash",
-          "cost": 1000,
-          "cooldownSec": 2.9,
-          "hp": 2200,
-          "damage": 210,
-          "attackRate": 2.7,
-          "range": 3,
-          "speed": 125,
-          "projectile": {
-            "speed": 900,
-            "radius": 8,
-            "pierce": 0,
-            "splashRadius": 130
-          },
-          "tags": [
-            "ranged",
-            "beast",
-            "splash"
-          ],
-          "onHitEffects": [
-            {
-              "type": "splashDamage",
-              "radiusPx": 130,
-              "damage": 160,
-              "falloff": "none"
-            }
-          ],
-          "onSpawnEffects": []
+          "role": "Flying artillery - splash fire",
+          "class": "flying",
+          "cost": 160,
+          "spawnSec": 1.7,
+          "hp": 560,
+          "damage": 46,
+          "attackRate": 0.7,
+          "rangePx": 250,
+          "speed": 86,
+          "windupSec": 0.36,
+          "bodyWidth": 70,
+          "heightPx": 120,
+          "tags": ["ranged", "flying"],
+          "projectile": { "style": "firebolt", "path": "arc", "speed": 620, "hitRadius": 22, "splashRadius": 70, "splashFalloff": 0.6 }
+        },
+        {
+          "id": "spirit_shaman",
+          "displayName": "Spirit Shaman",
+          "role": "Entangling caster - hexes groups",
+          "class": "magic",
+          "cost": 140,
+          "spawnSec": 1.6,
+          "hp": 480,
+          "damage": 40,
+          "attackRate": 0.7,
+          "rangePx": 250,
+          "speed": 56,
+          "windupSec": 0.45,
+          "bodyWidth": 40,
+          "heightPx": 112,
+          "tags": ["ranged"],
+          "projectile": {"style": "hex", "path": "arc", "speed": 580, "hitRadius": 20, "splashRadius": 60, "splashFalloff": 0.7},
+          "abilities": {"hex": {"durationSec": 3, "attackSpeedMultiplier": 0.75, "moveSpeedMultiplier": 0.7, "damageTakenMultiplier": 1.12, "radius": 60}}
         }
       ]
     },
     {
       "id": "runeforge",
-      "index": 4,
+      "index": 3,
       "displayName": "Runeforge Age",
-      "advanceCost": 1400,
-      "baseWeapon": {
-        "id": "runecannon",
-        "displayName": "Runecannon",
-        "upgradeCost": 9000,
-        "damage": 52,
-        "attackRate": 0.7,
-        "range": 1050,
-        "projectileSpeed": 1200,
-        "tags": [
-          "baseWeapon",
-          "piercing:1"
-        ],
-        "onHitEffects": [
-          {
-            "type": "pierce",
-            "count": 1,
-            "damageMultiplierToPierced": 0.5
-          }
-        ]
-      },
+      "tagline": "Steam, stone and bound lightning.",
+      "advanceCost": 1300,
+      "passiveIncome": 40,
+      "fortressHpBonus": 2400,
+      "turrets": [
+        {
+          "id": "runecannon",
+          "displayName": "Runecannon",
+          "role": "marksman",
+          "description": "A rune-forged cannon whose shells burst on impact.",
+          "buildCost": 950,
+          "aim": "direct",
+          "targeting": "nearest",
+          "canHitFlying": true,
+          "bonusVs": {"heavy": 1.2, "siege": 1.25},
+          "projectile": {"style": "cannonball", "path": "direct", "speed": 1050, "hitRadius": 22},
+          "levels": [
+            {"label": "Mk I", "cost": null, "damage": 330, "attackRate": 0.66, "rangePx": 450, "splashRadius": 60},
+            {"label": "Mk II", "cost": 1250, "damage": 400, "attackRate": 0.7, "rangePx": 470, "splashRadius": 70},
+            {"label": "Mk III", "cost": 1900, "damage": 480, "attackRate": 0.74, "rangePx": 490, "splashRadius": 85}
+          ]
+        },
+        {
+          "id": "rocket_battery",
+          "displayName": "Rocket Battery",
+          "role": "barrage",
+          "description": "Racks of rune rockets that rain down on grouped enemies. Cannot hit flyers.",
+          "buildCost": 1050,
+          "aim": "lob",
+          "targeting": "cluster",
+          "canHitFlying": false,
+          "bonusVs": {"light": 1.15, "ranged": 1.2, "magic": 1.1},
+          "projectile": {"style": "bomb", "path": "arc", "speed": 700, "hitRadius": 22},
+          "levels": [
+            {"label": "Mk I", "cost": null, "damage": 300, "attackRate": 0.55, "rangePx": 380, "splashRadius": 80},
+            {"label": "Mk II", "cost": 1200, "damage": 370, "attackRate": 0.6, "rangePx": 395, "splashRadius": 90},
+            {"label": "Mk III", "cost": 1850, "damage": 450, "attackRate": 0.65, "rangePx": 410, "splashRadius": 100}
+          ]
+        },
+        {
+          "id": "storm_coil",
+          "displayName": "Storm Coil",
+          "role": "rapid",
+          "description": "A crackling coil that chains lightning between rapid strikes.",
+          "buildCost": 880,
+          "aim": "direct",
+          "targeting": "air",
+          "canHitFlying": true,
+          "bonusVs": {"flying": 1.6, "cavalry": 1.2},
+          "projectile": {"style": "spark", "path": "instant", "speed": 4000, "hitRadius": 16},
+          "levels": [
+            {"label": "Mk I", "cost": null, "damage": 85, "attackRate": 2.0, "rangePx": 340, "chain": 1},
+            {"label": "Mk II", "cost": 1100, "damage": 104, "attackRate": 2.2, "rangePx": 355, "chain": 2},
+            {"label": "Mk III", "cost": 1750, "damage": 124, "attackRate": 2.5, "rangePx": 370, "chain": 3}
+          ]
+        }
+      ],
       "units": [
         {
           "id": "runic_golem",
           "displayName": "Runic Golem",
-          "role": "bruiser_tank",
-          "cost": 1500,
-          "cooldownSec": 1.35,
-          "hp": 900,
-          "damage": 20,
-          "attackRate": 1.3,
-          "range": 0,
-          "speed": 40,
-          "tags": [
-            "melee",
-            "tank",
-            "construct"
-          ],
-          "onHitEffects": [],
-          "onSpawnEffects": [
-            {
-              "type": "statusImmunity",
-              "appliesTo": "self",
-              "statusIds": [
-                "slow",
-                "weaken"
-              ],
-              "durationSec": -1
-            }
-          ]
+          "role": "Construct juggernaut - immune to debuffs",
+          "class": "heavy",
+          "cost": 300,
+          "spawnSec": 2.3,
+          "hp": 3200,
+          "damage": 120,
+          "attackRate": 0.55,
+          "rangePx": 56,
+          "speed": 36,
+          "windupSec": 0.5,
+          "bodyWidth": 74,
+          "heightPx": 168,
+          "tags": ["melee", "large", "construct"],
+          "abilities": { "debuffImmune": true, "cleave": { "everyNth": 2, "radius": 64, "damageRatio": 0.5 } }
         },
         {
           "id": "rune_gunner",
           "displayName": "Rune Gunner",
-          "role": "piercing_ranged",
-          "cost": 2000,
-          "cooldownSec": 1.9,
-          "hp": 280,
-          "damage": 19,
-          "attackRate": 2,
-          "range": 2,
-          "speed": 65,
-          "projectile": {
-            "speed": 1050,
-            "radius": 4,
-            "pierce": 2,
-            "splashRadius": 0
-          },
-          "tags": [
-            "ranged",
-            "piercing"
-          ],
-          "onHitEffects": [
-            {
-              "type": "pierce",
-              "count": 2,
-              "damageMultiplierToPierced": 0.6
-            }
-          ],
-          "onSpawnEffects": []
+          "role": "Piercing rifleman",
+          "class": "ranged",
+          "cost": 200,
+          "spawnSec": 1.5,
+          "hp": 760,
+          "damage": 82,
+          "attackRate": 1.0,
+          "rangePx": 290,
+          "speed": 62,
+          "windupSec": 0.26,
+          "bodyWidth": 40,
+          "heightPx": 104,
+          "tags": ["ranged"],
+          "projectile": { "style": "bullet", "path": "direct", "speed": 1150, "hitRadius": 16, "pierce": 2, "pierceDamageRatio": 0.6 }
         },
         {
           "id": "siege_artificer",
           "displayName": "Siege Artificer",
-          "role": "summoner",
-          "cost": 7000,
-          "cooldownSec": 3.2,
-          "hp": 9000,
-          "damage": 950,
-          "attackRate": 3.2,
-          "range": 4,
-          "speed": 105,
-          "projectile": {
-            "speed": 1300,
-            "radius": 8,
-            "pierce": 0,
-            "splashRadius": 0
-          },
-          "tags": [
-            "ranged",
-            "support"
-          ],
-          "onHitEffects": [],
-          "onSpawnEffects": [
-            {
-              "type": "spawnUnit",
-              "unitRef": "sentry_totem",
-              "spawnRule": "nearSelfBehind",
-              "maxSimultaneous": 1,
-              "durationSec": 12
-            }
-          ]
+          "role": "Siege engineer - deploys a Sentry Totem",
+          "class": "siege",
+          "cost": 340,
+          "spawnSec": 2.5,
+          "hp": 1300,
+          "damage": 190,
+          "attackRate": 0.42,
+          "rangePx": 320,
+          "speed": 52,
+          "windupSec": 0.5,
+          "bodyWidth": 44,
+          "heightPx": 110,
+          "tags": ["ranged"],
+          "projectile": { "style": "bomb", "path": "arc", "speed": 600, "hitRadius": 24, "splashRadius": 70, "splashFalloff": 0.55 },
+          "abilities": { "deploy": { "unit": "sentry_totem", "afterDistancePx": 240, "lifetimeSec": 15 } }
         },
         {
           "id": "sentry_totem",
           "displayName": "Sentry Totem",
-          "role": "deployable_turret",
+          "role": "Deployable rune turret",
+          "class": "siege",
           "cost": 0,
-          "cooldownSec": 0,
-          "hp": 6000,
-          "damage": 700,
-          "attackRate": 3,
-          "range": 5,
+          "spawnSec": 0,
+          "hp": 900,
+          "damage": 50,
+          "attackRate": 1.6,
+          "rangePx": 280,
           "speed": 0,
-          "projectile": {
-            "speed": 1400,
-            "radius": 7,
-            "pierce": 0,
-            "splashRadius": 0
-          },
-          "tags": [
-            "deployable",
-            "turret",
-            "stationary"
-          ],
-          "onHitEffects": [],
-          "onSpawnEffects": [
-            {
-              "type": "lifetime",
-              "durationSec": 12
-            }
-          ]
+          "windupSec": 0.12,
+          "bodyWidth": 40,
+          "heightPx": 92,
+          "tags": ["ranged", "stationary", "construct"],
+          "hidden": true,
+          "projectile": { "style": "spark", "path": "direct", "speed": 1100, "hitRadius": 14 },
+          "abilities": { "debuffImmune": true }
+        },
+        {
+          "id": "gyrocopter",
+          "displayName": "Gyrocopter",
+          "role": "Flying gunship - strafes from above",
+          "class": "flying",
+          "cost": 260,
+          "spawnSec": 1.8,
+          "hp": 900,
+          "damage": 52,
+          "attackRate": 1.4,
+          "rangePx": 220,
+          "speed": 92,
+          "windupSec": 0.18,
+          "bodyWidth": 70,
+          "heightPx": 110,
+          "tags": ["ranged", "flying"],
+          "projectile": {"style": "bullet", "path": "direct", "speed": 1100, "hitRadius": 16}
         }
       ]
     },
     {
       "id": "astral",
-      "index": 5,
+      "index": 4,
       "displayName": "Astral Age",
-      "advanceCost": 2100,
-      "baseWeapon": {
-        "id": "starfall_prism",
-        "displayName": "Starfall Prism",
-        "upgradeCost": 28000,
-        "damage": 85,
-        "attackRate": 0.6,
-        "range": 1100,
-        "projectileSpeed": 1400,
-        "tags": [
-          "baseWeapon",
-          "aoe"
-        ],
-        "onHitEffects": [
-          {
-            "type": "procEveryN",
-            "n": 6,
-            "effect": {
-              "type": "aoeDamage",
-              "radiusPx": 70,
-              "damage": 60,
-              "falloff": "none"
-            }
-          }
-        ]
-      },
+      "tagline": "Beyond the sky, the war continues.",
+      "advanceCost": 2700,
+      "passiveIncome": 76,
+      "fortressHpBonus": 3400,
+      "turrets": [
+        {
+          "id": "starfall_prism",
+          "displayName": "Starfall Prism",
+          "role": "marksman",
+          "description": "A prism that focuses starlight into a bursting beam.",
+          "buildCost": 1900,
+          "aim": "direct",
+          "targeting": "nearest",
+          "canHitFlying": true,
+          "bonusVs": {"heavy": 1.2, "siege": 1.25},
+          "projectile": {"style": "beam", "path": "instant", "speed": 4000, "hitRadius": 20},
+          "levels": [
+            {"label": "Mk I", "cost": null, "damage": 660, "attackRate": 0.56, "rangePx": 480, "splashRadius": 70},
+            {"label": "Mk II", "cost": 2600, "damage": 760, "attackRate": 0.62, "rangePx": 500, "splashRadius": 80},
+            {"label": "Mk III", "cost": 3800, "damage": 900, "attackRate": 0.7, "rangePx": 520, "splashRadius": 95}
+          ]
+        },
+        {
+          "id": "nova_mortar",
+          "displayName": "Nova Mortar",
+          "role": "barrage",
+          "description": "Lobs collapsing novas that devastate crowds. Cannot hit flyers.",
+          "buildCost": 2100,
+          "aim": "lob",
+          "targeting": "cluster",
+          "canHitFlying": false,
+          "bonusVs": {"light": 1.15, "ranged": 1.2, "magic": 1.1},
+          "projectile": {"style": "meteor", "path": "arc", "speed": 720, "hitRadius": 24},
+          "levels": [
+            {"label": "Mk I", "cost": null, "damage": 540, "attackRate": 0.55, "rangePx": 400, "splashRadius": 90},
+            {"label": "Mk II", "cost": 2400, "damage": 660, "attackRate": 0.6, "rangePx": 415, "splashRadius": 100},
+            {"label": "Mk III", "cost": 3600, "damage": 800, "attackRate": 0.66, "rangePx": 430, "splashRadius": 115}
+          ]
+        },
+        {
+          "id": "void_lance",
+          "displayName": "Void Lance",
+          "role": "rapid",
+          "description": "Rapid lances of void light that pierce through every enemy in line.",
+          "buildCost": 1750,
+          "aim": "direct",
+          "targeting": "air",
+          "canHitFlying": true,
+          "bonusVs": {"flying": 1.6, "cavalry": 1.2},
+          "projectile": {"style": "beam", "path": "instant", "speed": 4000, "hitRadius": 18},
+          "levels": [
+            {"label": "Mk I", "cost": null, "damage": 160, "attackRate": 2.0, "rangePx": 360, "pierce": 1},
+            {"label": "Mk II", "cost": 2300, "damage": 196, "attackRate": 2.2, "rangePx": 375, "pierce": 2},
+            {"label": "Mk III", "cost": 3500, "damage": 236, "attackRate": 2.5, "rangePx": 390, "pierce": 3, "slow": {"durationSec": 1.2, "moveSpeedMultiplier": 0.8}}
+          ]
+        }
+      ],
       "units": [
         {
           "id": "portal_knight",
           "displayName": "Portal Knight",
-          "role": "blink_frontline",
-          "cost": 5000,
-          "cooldownSec": 1.5,
-          "hp": 820,
-          "damage": 21,
-          "attackRate": 2,
-          "range": 0,
-          "speed": 85,
-          "tags": [
-            "melee",
-            "tank",
-            "mobility"
-          ],
-          "onHitEffects": [],
-          "onSpawnEffects": [
-            {
-              "type": "oncePerLifeTrigger",
-              "trigger": {
-                "type": "hpBelowPercent",
-                "percent": 60
-              },
-              "effect": [
-                {
-                  "type": "blinkForward",
-                  "distancePx": 220
-                },
-                {
-                  "type": "cleanseStatuses",
-                  "statusIds": [
-                    "slow",
-                    "weaken"
-                  ]
-                }
-              ]
-            }
-          ]
+          "role": "Phase-stepping heavy knight - dives the backline",
+          "class": "heavy",
+          "cost": 560,
+          "spawnSec": 2.0,
+          "hp": 5200,
+          "damage": 210,
+          "attackRate": 0.8,
+          "rangePx": 48,
+          "speed": 64,
+          "windupSec": 0.3,
+          "bodyWidth": 48,
+          "heightPx": 124,
+          "tags": ["melee"],
+          "abilities": { "phaseStep": { "everySec": 9, "searchRangePx": 380, "invulnerableSec": 0.5 } }
         },
         {
           "id": "starcaller",
           "displayName": "Starcaller",
-          "role": "artillery_aoe",
-          "cost": 6000,
-          "cooldownSec": 2.1,
-          "hp": 360,
-          "damage": 55,
-          "attackRate": 1,
-          "range": 3,
-          "speed": 55,
-          "projectile": {
-            "speed": 500,
-            "radius": 6,
-            "pierce": 0,
-            "splashRadius": 85
-          },
-          "tags": [
-            "ranged",
-            "magic",
-            "artillery",
-            "splash"
-          ],
-          "onHitEffects": [
-            {
-              "type": "splashDamage",
-              "radiusPx": 85,
-              "damage": 35,
-              "falloff": "linear"
-            }
-          ],
-          "onSpawnEffects": []
+          "role": "Celestial artillery - meteor splash",
+          "class": "magic",
+          "cost": 640,
+          "spawnSec": 2.2,
+          "hp": 1300,
+          "damage": 420,
+          "attackRate": 0.42,
+          "rangePx": 360,
+          "speed": 50,
+          "windupSec": 0.6,
+          "bodyWidth": 40,
+          "heightPx": 114,
+          "tags": ["ranged"],
+          "projectile": { "style": "meteor", "path": "arc", "speed": 560, "hitRadius": 26, "splashRadius": 95, "splashFalloff": 0.5 }
         },
         {
           "id": "void_reaper",
           "displayName": "Void Reaper",
-          "role": "execute_melee",
-          "cost": 200000,
-          "cooldownSec": 3.5,
-          "hp": 22000,
-          "damage": 2200,
-          "attackRate": 3.5,
-          "range": 2,
-          "speed": 170,
-          "tags": [
-            "melee",
-            "assassin",
-            "execute"
-          ],
-          "onHitEffects": [
-            {
-              "type": "conditionalDamageMultiplier",
-              "condition": {
-                "type": "targetHpBelowPercent",
-                "percent": 45
-              },
-              "multiplier": 2.8
-            }
-          ],
-          "onSpawnEffects": []
+          "role": "Executioner - finishes the wounded, drains life",
+          "class": "light",
+          "cost": 760,
+          "spawnSec": 2.5,
+          "hp": 3800,
+          "damage": 360,
+          "attackRate": 0.75,
+          "rangePx": 52,
+          "speed": 96,
+          "windupSec": 0.28,
+          "bodyWidth": 50,
+          "heightPx": 134,
+          "tags": ["melee"],
+          "abilities": { "execute": { "thresholdPct": 40, "damageMultiplier": 2.2 }, "lifesteal": { "ratio": 0.25 } }
+        },
+        {
+          "id": "comet_lancer",
+          "displayName": "Comet Lancer",
+          "role": "Star-sled cavalry - devastating opening charge",
+          "class": "cavalry",
+          "cost": 620,
+          "spawnSec": 1.7,
+          "hp": 3600,
+          "damage": 200,
+          "attackRate": 0.85,
+          "rangePx": 62,
+          "speed": 120,
+          "windupSec": 0.24,
+          "bodyWidth": 72,
+          "heightPx": 128,
+          "tags": ["melee", "mounted"],
+          "abilities": {"charge": {"idleSec": 2.5, "damageMultiplier": 2.4, "knockbackPx": 36}}
         }
       ]
-    }
-  ],
-  "statusEffects": [
-    {
-      "id": "slow",
-      "displayName": "Slow",
-      "stacking": "refresh",
-      "params": {
-        "speedMultiplier": 0.8
-      }
-    },
-    {
-      "id": "weaken",
-      "displayName": "Weaken",
-      "stacking": "refresh",
-      "params": {
-        "damageMultiplier": 0.9
-      }
     }
   ]
 }

@@ -1,0 +1,11 @@
+[
+  { "waitFor": "window.__aowBridge && window.__aowBridge.getState().loading.ready", "timeout": 30000 },
+  { "eval": "window.__aowBridge.dispatch({type:'set_debug_ai_vs_ai', value: true}); window.__aowBridge.dispatch({type:'start_match'}); 'started'" },
+  { "eval": "window.__fps=[]; (function loop(t0){ let last=performance.now(); let frames=0; function f(){ frames++; const n=performance.now(); if(n-last>=1000){ window.__fps.push(frames); frames=0; last=n;} requestAnimationFrame(f);} requestAnimationFrame(f); })(); 'fps probe'" },
+  { "wait": 30000 },
+  { "shot": "perf-30s" },
+  { "eval": "JSON.stringify({fps: window.__fps, time: Math.round(window.__aowBridge.getState().hud.timeMs/1000), pop: [window.__aowBridge.getState().hud.player.population, window.__aowBridge.getState().hud.ai.population]})" },
+  { "wait": 30000 },
+  { "shot": "perf-60s" },
+  { "eval": "JSON.stringify({fps: window.__fps.slice(-30), time: Math.round(window.__aowBridge.getState().hud.timeMs/1000), heap: performance.memory ? Math.round(performance.memory.usedJSHeapSize/1e6) : null})" }
+]

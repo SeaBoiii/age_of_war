@@ -1,0 +1,130 @@
+{
+ "age": "runeforge",
+ "layers": [
+  {
+   "name": "sky",
+   "file": "sky.webp",
+   "width": 1056,
+   "height": 560,
+   "anchorX": 528,
+   "anchorY": 560,
+   "worldY": 700,
+   "scroll": 0.05,
+   "displayScale": 2.0,
+   "depth": -100
+  },
+  {
+   "name": "far",
+   "file": "far.webp",
+   "width": 2112,
+   "height": 480,
+   "anchorX": 1056,
+   "anchorY": 465,
+   "worldY": 660,
+   "scroll": 0.25,
+   "displayScale": 1.0,
+   "depth": -90
+  },
+  {
+   "name": "mid",
+   "file": "mid.webp",
+   "width": 2112,
+   "height": 480,
+   "anchorX": 1056,
+   "anchorY": 460,
+   "worldY": 772,
+   "scroll": 0.55,
+   "displayScale": 1.0,
+   "depth": -80
+  },
+  {
+   "name": "ground",
+   "file": "ground.webp",
+   "width": 2112,
+   "height": 470,
+   "anchorX": 1056,
+   "anchorY": 160,
+   "worldY": 800,
+   "scroll": 1.0,
+   "displayScale": 1.0,
+   "depth": -70
+  }
+ ],
+ "props": {
+  "cloud_0": {
+   "kind": "cloud"
+  },
+  "cloud_1": {
+   "kind": "cloud"
+  },
+  "rock_0": {
+   "kind": "static"
+  },
+  "rock_1": {
+   "kind": "static"
+  },
+  "log_crate": {
+   "kind": "static"
+  },
+  "bush_anvil": {
+   "kind": "static"
+  },
+  "tuft_cog": {
+   "kind": "static"
+  }
+ },
+ "points": {
+  "mid.chimney0": {
+   "x": 196.8118815422058,
+   "y": 150.97023010253906
+  },
+  "mid.chimney1": {
+   "x": 438.20055770874023,
+   "y": 142.08930015563965
+  },
+  "mid.chimney2": {
+   "x": 670.6867561340332,
+   "y": 171.0707187652588
+  },
+  "mid.chimney3": {
+   "x": 1538.4350395202637,
+   "y": 134.0493392944336
+  },
+  "mid.chimney4": {
+   "x": 1778.0715065002441,
+   "y": 133.26619148254395
+  },
+  "mid.chimney5": {
+   "x": 2025.8145904541016,
+   "y": 161.0167694091797
+  },
+  "mid.chimney_t0": {
+   "x": 335.7063045501709,
+   "y": 120.58210372924805
+  },
+  "mid.chimney_t1": {
+   "x": 680.2136077880859,
+   "y": 120.58210372924805
+  },
+  "mid.chimney_t2": {
+   "x": 1010.9852828979492,
+   "y": 120.58210372924805
+  },
+  "mid.chimney_t3": {
+   "x": 1422.2402801513672,
+   "y": 120.58210372924805
+  },
+  "mid.chimney_t4": {
+   "x": 1738.4290580749512,
+   "y": 120.58210372924805
+  }
+ },
+ "palette": {
+  "fog": "#d99a72",
+  "ambient": "#ffb07a",
+  "particle": "ember",
+  "accent": "#ff8a3c",
+  "skyTop": "#3a1f22",
+  "water": "#ff7a2a"
+ }
+}

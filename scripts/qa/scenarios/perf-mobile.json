@@ -1,0 +1,11 @@
+[
+  { "viewport": [844, 390, 2, true] },
+  { "waitFor": "window.__aowBridge && window.__aowBridge.getState().loading.ready", "timeout": 60000 },
+  { "eval": "window.__aowBridge.dispatch({type:'update_settings',patch:{quality:'medium'}}); 'medium'" },
+  { "throttle": 4 },
+  { "eval": "window.__aowBridge.dispatch({type:'set_debug_ai_vs_ai', value: true}); window.__aowBridge.dispatch({type:'start_match'}); 'started'" },
+  { "eval": "window.__fps=[]; (function(){ let last=performance.now(); let frames=0; function f(){ frames++; const n=performance.now(); if(n-last>=1000){ window.__fps.push(frames); frames=0; last=n;} requestAnimationFrame(f);} requestAnimationFrame(f); })(); 'fps probe'" },
+  { "wait": 45000 },
+  { "shot": "perf-mobile-45s" },
+  { "eval": "JSON.stringify({fps: window.__fps.slice(-30), time: Math.round(window.__aowBridge.getState().hud.timeMs/1000), pop: [window.__aowBridge.getState().hud.player.population, window.__aowBridge.getState().hud.ai.population], heap: performance.memory ? Math.round(performance.memory.usedJSHeapSize/1e6) : null})" }
+]
