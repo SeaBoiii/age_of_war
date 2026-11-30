@@ -7,6 +7,17 @@ same pipeline as the KayKit units: sampled clips, a team pennant, a 1.5x render 
 """
 
 UNITS = {
+    # Tripo H3.1 image-to-3D mesh (decimated to 40k faces and turned to face forward), rigged with Meshy clips. There is no
+    # separate idle clip: idle is the guard beat at the start of the fighting walk, and the hit flinch is the first
+    # recoil of the fall.
+    'militia_swordsman': {
+        'kaykit': True, 'age': 'hearth', 'source': 'Generated militia swordsman (Higgsfield: Tripo image-to-3D, Meshy rig)',
+        'generated': {'base': 'swordsman_model.glb', 'clips': ['swordsman_attack.glb', 'swordsman_death.glb']},
+        'clips': {'idle': ('Walk_Fight_Forward', 10, 0.0, 0.08), 'walk': ('Walk_Fight_Forward', 18),
+                  'attack': ('Right_Hand_Sword_Slash', 14), 'hit': ('dying_backwards', 6, 0.0, 0.1),
+                  'death': ('dying_backwards', 16)},
+        'frame': (270, 215), 'anchor': (145, 196), 'team': False, 'portrait': {},
+    },
     'treant': {
         'kaykit': True, 'age': 'beast', 'source': 'Generated treant (Higgsfield image-to-3D, Meshy rig)',
         'generated': {'base': 'treant_model.glb', 'clips': ['treant_attack.glb', 'treant_death.glb', 'treant_idle.glb']},

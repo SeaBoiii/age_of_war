@@ -187,10 +187,11 @@ export function MainMenu({ state }: { state: GameUiState }) {
       <div className="relative grid h-full grid-cols-1 grid-rows-1 @xl:grid-cols-[minmax(0,40cqw)_1fr]">
         <aside className="flex min-h-0 flex-col justify-between gap-[1.8cqh] px-[max(16px,3.6cqw)] py-[4cqh]">
           <header className="rise-in">
-            <CrestTrack highest={state.progress.highestAgeReached} />
-            <h1 className="title-metal brand-mark mt-[1.4cqh] whitespace-nowrap leading-[0.95]" style={{ fontSize: 'max(30px, min(7.6cqh, 8.6cqw))' }}>Age of War</h1>
-            <div className="mt-[1.2cqh] flex flex-wrap items-center gap-x-[1.4cqh] gap-y-1">
-              <Ribbon tone="bronze" style={{ fontSize: cq(12, 2.3), letterSpacing: '0.34em' }}>Echoes</Ribbon>
+            <h1 className="brand-logo">
+              <img src={assetUrl('assets/ui/art/logo.webp')} alt="Age of War: Echoes" draggable={false} />
+            </h1>
+            <div className="brand-sub mt-[0.8cqh] flex flex-wrap items-center gap-x-[1.4cqh] gap-y-1">
+              <CrestTrack highest={state.progress.highestAgeReached} size="3.4cqh" />
               <span className="italic text-[var(--ink-soft)]" style={{ fontSize: cq(12, 2.1) }}>Chronicles of Ascension</span>
             </div>
           </header>
@@ -711,28 +712,63 @@ const LOADING_TIPS = [
   'Each age re-forges your fortress, turret and army.',
 ];
 
+/** Minimum time the splash stays up (so the logo is seen even from a warm cache) and its fade-out. */
+const SPLASH_MIN_MS = 1800;
+const SPLASH_FADE_MS = 750;
+/** The splash plays once per page load; a layout switch (rotating a phone) remounts the screens but must not replay it. */
+let splashFinished = false;
+
 export function LoadingScreen({ state }: { state: GameUiState }) {
-  if (state.loading.ready) {
+  const [shownAt] = useState(() => performance.now());
+  const [phase, setPhase] = useState<'loading' | 'leaving' | 'gone'>(() => (splashFinished ? 'gone' : 'loading'));
+  const ready = state.loading.ready;
+  useEffect(() => {
+    if (!ready || phase !== 'loading') {
+      return;
+    }
+    const wait = Math.max(0, SPLASH_MIN_MS - (performance.now() - shownAt));
+    const leave = window.setTimeout(() => setPhase('leaving'), wait);
+    return () => window.clearTimeout(leave);
+  }, [ready, phase, shownAt]);
+  useEffect(() => {
+    if (phase !== 'leaving') {
+      return;
+    }
+    const gone = window.setTimeout(() => {
+      splashFinished = true;
+      setPhase('gone');
+    }, SPLASH_FADE_MS);
+    return () => window.clearTimeout(gone);
+  }, [phase]);
+  if (phase === 'gone') {
     return null;
   }
-  const ratio = state.loading.loaded / Math.max(1, state.loading.total);
+  const ratio = ready ? 1 : state.loading.loaded / Math.max(1, state.loading.total);
   const pct = Math.round(ratio * 100);
+  const logo = assetUrl('assets/ui/art/logo.webp');
   return (
-    <div className="loading-root absolute inset-0 z-50 flex flex-col items-center justify-center gap-[2.4cqh] px-6 text-center"
-      style={{ backgroundImage: `linear-gradient(180deg, rgba(6,9,18,0.55) 0%, rgba(6,9,18,0.35) 40%, rgba(6,9,18,0.9) 100%), url(${assetUrl('assets/ui/art/keyart.webp')})` }}>
-      <CrestTrack highest={Math.min(4, Math.floor(ratio * 5))} size="6cqh" />
-      <div>
-        <div className="title-metal brand-mark leading-none" style={{ fontSize: cq(26, 7) }}>Age of War</div>
-        <Ribbon tone="bronze" className="mt-[1cqh]" style={{ fontSize: cq(11, 2), letterSpacing: '0.34em' }}>Echoes</Ribbon>
-      </div>
-      <div className="w-[min(80vw,46cqw)]">
-        <div className="meter h-[max(8px,1.3cqh)]"><div className="fill" style={{ width: `${pct}%`, background: 'linear-gradient(90deg,#a8722a,#ffd36b)' }} /></div>
-        <div className="mt-[1cqh] flex justify-between text-[var(--ink-muted)]" style={{ fontSize: cq(11, 1.7) }}>
-          <span>Raising the banners...</span>
-          <span className="tabular-nums">{pct}%</span>
+    <div className={`splash-root absolute inset-0 z-50 ${phase === 'leaving' ? 'leaving' : ''}`} role="status" aria-label={ready ? 'Ready' : `Loading ${pct}%`}
+      style={{ ['--splash-fade' as string]: `${SPLASH_FADE_MS}ms` }}>
+      <div className="splash-art" style={{ backgroundImage: `url(${assetUrl('assets/ui/art/splash.webp')})` }} aria-hidden="true" />
+      <div className="splash-shade" aria-hidden="true" />
+      <div className="relative flex h-full flex-col items-center justify-between px-6 pb-[6cqh] pt-[5cqh] text-center">
+        <div className="splash-logo">
+          <img src={logo} alt="Age of War: Echoes" draggable={false} />
+          <span className="splash-sheen" aria-hidden="true" style={{ maskImage: `url(${logo})`, WebkitMaskImage: `url(${logo})` }} />
+        </div>
+        <div className="flex w-full flex-col items-center gap-[1.6cqh]">
+          <p className="max-w-[60ch] italic text-[var(--ink-soft)]" style={{ fontSize: cq(11, 1.8), textShadow: '0 1px 3px rgba(0,0,0,0.8)' }}>
+            {ready ? 'The banners are raised.' : LOADING_TIPS[Math.floor(ratio * LOADING_TIPS.length) % LOADING_TIPS.length]}
+          </p>
+          <div className="w-[min(80vw,46cqw)]">
+            <div className="meter h-[max(8px,1.3cqh)]"><div className="fill" style={{ width: `${pct}%`, background: 'linear-gradient(90deg,#a8722a,#ffd36b)' }} /></div>
+            <div className="mt-[1cqh] flex justify-between text-[var(--ink-muted)]" style={{ fontSize: cq(11, 1.7) }}>
+              <span>{ready ? 'Ready' : 'Raising the banners...'}</span>
+              <span className="tabular-nums">{pct}%</span>
+            </div>
+          </div>
         </div>
       </div>
-      <p className="max-w-[60ch] italic text-[var(--ink-soft)]" style={{ fontSize: cq(11, 1.8) }}>{LOADING_TIPS[Math.floor(ratio * LOADING_TIPS.length) % LOADING_TIPS.length]}</p>
     </div>
   );
 }

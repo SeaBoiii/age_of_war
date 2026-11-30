@@ -7,7 +7,8 @@ Sources are the PNGs downloaded to assets-build/gen/ (git-ignored); outputs are 
   * icon_<name>.png   -> public/assets/ui/art/<name>.webp      (trimmed, square, 256px)
   * crest_<age>.png   -> public/assets/ui/art/crest_<age>.webp (trimmed, square, 256px)
   * sky_<age>.png     -> public/assets/environments/<age>/sky.webp + layers.json 'sky' entry
-  * keyart.png        -> public/assets/ui/art/keyart.webp
+  * keyart.png, splash.png -> public/assets/ui/art/<name>.webp (1920px wide backdrops)
+  * logo.png          -> public/assets/ui/art/logo.webp (transparent, trimmed, 1200px wide)
 Provenance (model, prompt summary, job id) lives in scripts/assets/generated_manifest.json.
 """
 import json
@@ -87,20 +88,37 @@ def import_skies():
 
 
 def import_keyart():
-    src = os.path.join(GEN, 'keyart.png')
+    count = 0
+    for name in ('keyart', 'splash'):
+        src = os.path.join(GEN, f'{name}.png')
+        if not os.path.exists(src):
+            continue
+        img = Image.open(src).convert('RGB')
+        width = 1920
+        img = img.resize((width, round(img.height * width / img.width)), Image.LANCZOS)
+        img.save(os.path.join(UI_ART, f'{name}.webp'), 'WEBP', quality=84, method=6)
+        count += 1
+    return count
+
+
+def import_logo():
+    src = os.path.join(GEN, 'logo.png')
     if not os.path.exists(src):
         return 0
-    img = Image.open(src).convert('RGB')
-    width = 1920
+    img = Image.open(src).convert('RGBA')
+    bbox = img.getchannel('A').point(lambda a: 255 if a > 8 else 0).getbbox()
+    if bbox:
+        img = img.crop(bbox)
+    width = 1200
     img = img.resize((width, round(img.height * width / img.width)), Image.LANCZOS)
-    img.save(os.path.join(UI_ART, 'keyart.webp'), 'WEBP', quality=82, method=6)
+    img.save(os.path.join(UI_ART, 'logo.webp'), 'WEBP', quality=90, method=6)
     return 1
 
 
 def main():
     if not os.path.isdir(GEN):
         sys.exit(f'{GEN} not found: download the generated PNGs first')
-    print(f'[import_generated] icons/crests {import_icons()}, skies {import_skies()}, key art {import_keyart()}')
+    print(f'[import_generated] icons/crests {import_icons()}, skies {import_skies()}, key art {import_keyart()}, logo {import_logo()}')
 
 
 main()
