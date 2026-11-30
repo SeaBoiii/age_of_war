@@ -144,7 +144,7 @@ function resolveAbilities(raw: RawUnitConfig): UnitAbilities {
   return abilities;
 }
 
-function resolveUnit(raw: RawUnitConfig, age: RawAgeConfig, bountyRatio: number, damageScale: number): UnitDefinition {
+function resolveUnit(raw: RawUnitConfig, age: RawAgeConfig, bountyRatio: number, damageScale: number, speedScale = 1): UnitDefinition {
   assert(isUnitId(raw.id), `unknown unit id "${raw.id}" in age ${age.id}`);
   assert(UNIT_CLASSES.includes(raw.class), `${raw.id} has unknown class ${raw.class}`);
   const tags = raw.tags ?? [];
@@ -167,7 +167,7 @@ function resolveUnit(raw: RawUnitConfig, age: RawAgeConfig, bountyRatio: number,
     attackIntervalMs,
     windupMs,
     attackRange: positive(raw.rangePx, `${raw.id}.rangePx`),
-    moveSpeed: positive(raw.speed, `${raw.id}.speed`, true),
+    moveSpeed: positive(raw.speed, `${raw.id}.speed`, true) * speedScale,
     bodyWidth: positive(raw.bodyWidth, `${raw.id}.bodyWidth`),
     heightPx: positive(raw.heightPx, `${raw.id}.heightPx`),
     bounty: Math.round(raw.cost * bountyRatio),
@@ -314,7 +314,7 @@ export function resolveGameConfig(raw: RawGameConfig): ResolvedGameConfig {
     assert(AGE_IDS[age.index] === age.id, `age at index ${age.index} must be ${AGE_IDS[age.index]}`);
     for (const rawUnit of age.units) {
       assert(!units.has(rawUnit.id as UnitId), `duplicate unit id ${rawUnit.id}`);
-      units.set(rawUnit.id as UnitId, resolveUnit(rawUnit, age, bountyRatio, Math.max(0.1, meta.unitDamageScale ?? 1)));
+      units.set(rawUnit.id as UnitId, resolveUnit(rawUnit, age, bountyRatio, Math.max(0.1, meta.unitDamageScale ?? 1), Math.max(0.25, meta.unitSpeedScale ?? 1)));
     }
   }
   for (const id of UNIT_IDS) {
@@ -461,6 +461,20 @@ export function resolveGameConfig(raw: RawGameConfig): ResolvedGameConfig {
       minUnitSpacingPx: meta.minUnitSpacingPx,
       flyingHeightPx: meta.flyingHeightPx,
       doctrineAges: meta.doctrineAges,
+      ageGatesMs: (meta.ageGatesSec ?? []).map((sec) => Math.max(0, sec * 1000)),
+      ageDiffusion: { decayMs: Math.max(1, (meta.ageDiffusion?.decaySec ?? 1e6) * 1000), minCostFraction: Math.min(1, Math.max(0.01, meta.ageDiffusion?.minCostFraction ?? 1)) },
+      bastion: { untilMs: Math.max(0, (meta.bastion?.untilSec ?? 0) * 1000), floorRatio: Math.min(0.9, Math.max(0, meta.bastion?.floorRatio ?? 0)) },
+      drills: {
+        maxRanks: Math.max(0, Math.floor(meta.drills?.maxRanks ?? 0)),
+        baseCost: Math.max(1, meta.drills?.baseCost ?? 1000),
+        costGrowth: Math.max(1, meta.drills?.costGrowth ?? 1.5),
+        damagePerRank: Math.max(0, meta.drills?.damagePerRank ?? 0),
+        hpPerRank: Math.max(0, meta.drills?.hpPerRank ?? 0),
+      },
+      ageWard: {
+        startMultiplier: Math.min(1, Math.max(0.05, meta.ageWard?.startMultiplier ?? 1)),
+        fullAtMs: Math.max(1, (meta.ageWard?.fullAtSec ?? 1) * 1000),
+      },
       lateGame: {
         startMs: meta.lateGame.startSec * 1000,
         stackEveryMs: meta.lateGame.stackEverySec * 1000,
@@ -469,6 +483,7 @@ export function resolveGameConfig(raw: RawGameConfig): ResolvedGameConfig {
         unitDamageBonusPerStack: meta.lateGame.unitDamageBonusPerStack ?? 0,
         sustainPenaltyPerStack: meta.lateGame.sustainPenaltyPerStack ?? 0,
         incomeBonusPerStack: meta.lateGame.incomeBonusPerStack ?? 0,
+        momentumPerStack: meta.lateGame.momentumPerStack ?? 0,
         maxStacks: meta.lateGame.maxStacks,
       },
       catchUp: {

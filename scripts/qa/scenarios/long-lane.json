@@ -1,0 +1,23 @@
+[
+  { "viewport": [1280, 720] },
+  { "waitFor": "window.__aowBridge && window.__aowBridge.getState().loading.ready", "timeout": 60000 },
+  { "wait": 1500 },
+  { "eval": "window.__aowBridge.dispatch({type:'start_match'}); 'started'" },
+  { "wait": 2500 },
+  { "eval": "(()=>{const s=window.__aowGame.scene.getScene('battle'); s.sim.sides.player.gold=3000; ['militia_swordsman','hedge_archer','pike_guard','firepot_thrower','militia_swordsman'].forEach(u=>window.__aowBridge.dispatch({type:'queue_unit',unitId:u})); return 'queued'})()" },
+  { "wait": 6000 },
+  { "shot": "ll-01-home" },
+  { "eval": "window.__aowBridge.dispatch({type:'camera',action:'follow'}); 'follow'" },
+  { "wait": 16000 },
+  { "shot": "ll-02-follow-clash" },
+  { "eval": "window.__aowBridge.dispatch({type:'camera',action:'enemy'}); 'enemy'" },
+  { "wait": 2000 },
+  { "shot": "ll-03-enemy-base" },
+  { "eval": "window.__aowBridge.dispatch({type:'camera',action:'jump',x:1920}); 'mid'" },
+  { "wait": 2000 },
+  { "shot": "ll-04-mid-relic" },
+  { "eval": "(()=>{const s=window.__aowGame.scene.getScene('battle'); return JSON.stringify({center: Math.round(s.cameraRig.center), view: Math.round(s.cameraRig.viewWidth), live: window.__aowBridge.live.unitCount})})()" },
+  { "viewport": [844, 390, 2, true] },
+  { "wait": 1500 },
+  { "shot": "ll-05-phone" }
+]

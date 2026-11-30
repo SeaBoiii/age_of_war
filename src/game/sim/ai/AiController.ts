@@ -10,6 +10,9 @@ import type {
 import { createRng, type Rng } from '../rng';
 import { MatchSim, otherSide, sideDirection } from '../MatchSim';
 
+/** Lane length the AI's distance thresholds were tuned on. */
+const REFERENCE_LANE_PX = 1620;
+
 /**
  * Adaptive opponent. This is an evolution of the original `AiSystem` utility
  * scorer (strategy modes + candidate scoring + short lookahead) running against
@@ -123,6 +126,8 @@ export class AiController {
 
   private readonly personality: AiPersonality;
 
+  private drillTimerMs = 0;
+
   private decisionAccumulatorMs = 0;
 
   private abilityAccumulatorMs = 0;
@@ -158,6 +163,11 @@ export class AiController {
   }
 
   public update(deltaMs: number): void {
+    this.drillTimerMs += deltaMs;
+    if (this.drillTimerMs >= 1000) {
+      this.drillTimerMs = 0;
+      this.considerDrills();
+    }
     if (this.sim.finished) {
       return;
     }
@@ -236,7 +246,8 @@ export class AiController {
       income: sim.getIncomePerSecond(side),
       queueCount: state.queue.length,
       queueLimit: sim.config.meta.maxQueue,
-      laneAdvantage: sim.getLaneAdvantage(side),
+      // Lane thresholds below were tuned on a 1,620px lane; normalise so they hold on any lane length.
+      laneAdvantage: sim.getLaneAdvantage(side) * (REFERENCE_LANE_PX / Math.max(1, Math.abs(sim.config.meta.aiBaseX - sim.config.meta.playerBaseX))),
       underPressure: (enemyFront - baseX) * dir < 420,
       baseHpRatio: sim.bases[side].hp / sim.bases[side].maxHp,
       enemyBaseHpRatio: sim.bases[enemySide].hp / sim.bases[enemySide].maxHp,
@@ -244,7 +255,8 @@ export class AiController {
       enemyTurretPower: sim.getTurretPower(enemySide),
       turretCount: sim.getTurretCount(side),
       fortify: this.planFortification(enemy),
-      advanceCost: sim.getAdvanceCost(side),
+      // Save toward an age only once its gate is close; before that, spend on the war.
+      advanceCost: sim.getAdvanceGateRemainingMs(side) > 25_000 ? null : sim.getAdvanceCost(side),
       ally: this.composition(side),
       enemy,
       rosterPower: this.rosterPower(sim.getRoster(side)),
@@ -524,8 +536,11 @@ export class AiController {
         score += s.enemyAgeIndex > s.ageIndex ? 55 : 0;
         score += lane > 120 ? 24 : lane < -120 ? -32 : 6;
         // Under siege, advancing is a defence (walls grow, the fortress turret is reforged) unless already ahead.
-        score -= s.underPressure ? (s.enemyAgeIndex >= s.ageIndex && s.baseHpRatio >= 0.3 ? -20 : 70) : 0;
-        score -= s.baseHpRatio < 0.3 ? 45 : 0;
+        // Falling behind in age is the worst place to be: catching up is discounted and always worth it.
+        const behind = s.enemyAgeIndex > s.ageIndex;
+        score -= s.underPressure ? (behind ? -60 : s.enemyAgeIndex >= s.ageIndex && s.baseHpRatio >= 0.3 ? -20 : 70) : 0;
+        score -= s.baseHpRatio < 0.3 && !behind ? 45 : 0;
+        score += behind ? 40 * (s.enemyAgeIndex - s.ageIndex) : 0;
         score += bank ? 90 : 0;
         score += s.relicOwner === this.side ? 14 : 0;
         if (s.nextRosterPower !== null) {
@@ -842,6 +857,23 @@ export class AiController {
         return { ok: s.underPressure || (echoRich && Math.abs(s.laneAdvantage) < 260) || (engaged >= 3 && s.laneAdvantage < -80) };
       default:
         return { ok: false };
+    }
+  }
+
+  /** Surplus gold becomes Veteran Drills: when the army is at its cap or the treasury overflows. */
+  private considerDrills(): void {
+    const sim = this.sim;
+    const side = this.side;
+    const cost = sim.getDrillCost(side);
+    if (cost === null) {
+      return;
+    }
+    const state = sim.sides[side];
+    const advance = sim.getAdvanceCost(side);
+    const reserve = (advance !== null && sim.getAdvanceGateRemainingMs(side) < 25_000 ? advance : 0) + 150;
+    const atCap = sim.getPopulation(side) + state.queue.length >= sim.config.meta.populationCap;
+    if (state.gold - cost >= reserve && (atCap || state.gold >= cost * 2.2)) {
+      sim.buyDrill(side);
     }
   }
 

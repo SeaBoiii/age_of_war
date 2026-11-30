@@ -220,6 +220,8 @@ export interface RawGameConfigMeta {
   /** Multiplier on every turret Mk II/III upgrade price. */
   turretUpgradeCostScale?: number;
   worldWidth: number;
+  /** Multiplier on every unit's march speed (the lane is long; armies should still meet briskly). */
+  unitSpeedScale?: number;
   laneY: number;
   playerBaseX: number;
   aiBaseX: number;
@@ -228,6 +230,16 @@ export interface RawGameConfigMeta {
   minUnitSpacingPx: number;
   flyingHeightPx: number;
   doctrineAges: number[];
+  /** Ward of Ages: fortresses shrug off most siege damage early on, so every war climbs through the ages. */
+  ageWard?: { startMultiplier: number; fullAtSec: number };
+  /** Earliest match time (s) each later age can be reached: [age 2, age 3, age 4, age 5]. */
+  ageGatesSec?: number[];
+  /** Bastion of Ages: until this time a fortress cannot drop below floorRatio of its health. */
+  bastion?: { untilSec: number; floorRatio: number };
+  /** After an age's gate opens, its price falls to minCostFraction over decaySec (knowledge spreads). */
+  ageDiffusion?: { decaySec: number; minCostFraction: number };
+  /** Veteran Drills: a ranked gold sink. Each rank adds damage and health to every warrior. */
+  drills?: { maxRanks: number; baseCost: number; costGrowth: number; damagePerRank: number; hpPerRank: number };
   lateGame: {
     startSec: number;
     stackEverySec: number;
@@ -239,6 +251,8 @@ export interface RawGameConfigMeta {
     sustainPenaltyPerStack?: number;
     /** Passive income bonus per stack: a long war funds the breakthrough. */
     incomeBonusPerStack?: number;
+    /** Extra damage per stack for warriors fighting in the enemy's half of the lane (breaks long-lane stalemates). */
+    momentumPerStack?: number;
     maxStacks: number;
   };
   lastStand: { hpThreshold: number; cooldownSec: number; defenders: number; lifetimeSec: number };

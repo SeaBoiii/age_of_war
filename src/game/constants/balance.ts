@@ -5,6 +5,8 @@ const meta = GAME_CONFIG.meta;
 /** Logical world size. Everything in the simulation is expressed in these pixels. */
 export const WORLD_WIDTH = meta.worldWidth;
 export const WORLD_HEIGHT = 1080;
+/** The camera shows this much of the (longer) world; the battlefield scrolls horizontally. */
+export const VIEW_WIDTH = 1920;
 export const LANE_Y = meta.laneY;
 
 export const PLAYER_BASE_X = meta.playerBaseX;

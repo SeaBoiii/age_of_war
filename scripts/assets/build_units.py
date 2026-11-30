@@ -29,7 +29,8 @@ from lib import aow  # noqa: E402
 def load_registry():
     registry = {}
     import importlib
-    for module_name in ('units.hearth', 'units.arcane', 'units.beast', 'units.runeforge', 'units.astral', 'units.vanguard'):
+    for module_name in ('units.hearth', 'units.arcane', 'units.beast', 'units.runeforge', 'units.astral', 'units.vanguard',
+                        'units.kaykit_units', 'units.generated_units'):
         try:
             module = importlib.import_module(module_name)
         except ModuleNotFoundError:
@@ -38,7 +39,192 @@ def load_registry():
     return registry
 
 
+KAYKIT_RENDER_SCALE = 1.5  # KayKit units render at 1.5x pixels per metre and draw at 2/3 size (crisper)
+CLIP_ORDER = ('idle', 'walk', 'attack', 'hit', 'death')
+
+
+def kaykit_look():
+    """AgX with a medium-high contrast look gives KayKit's soft gradients more depth than 'Standard'."""
+    vs = bpy.context.scene.view_settings
+    try:
+        vs.view_transform = 'AgX'
+        vs.look = 'AgX - Medium High Contrast'
+    except TypeError:
+        pass
+
+
+def unit_config(unit_id):
+    import json
+    path = os.path.join(aow.repo_root(), 'src', 'game', 'config', 'gameConfig.json')
+    with open(path, encoding='utf-8') as fh:
+        config = json.load(fh)
+    for age in config['ages']:
+        for unit in age['units']:
+            if unit['id'] == unit_id:
+                return unit
+    raise KeyError(unit_id)
+
+
+def build_kaykit_unit(unit_id, spec, preview=False, skip_portrait=False):
+    from lib import kaykit
+    from units import kaykit_units
+
+    root = aow.repo_root()
+    tmp = os.path.join(root, 'assets-build', 'tmp', unit_id)
+    if os.path.isdir(tmp):
+        shutil.rmtree(tmp)
+    os.makedirs(tmp, exist_ok=True)
+    started = time.time()
+    cfg = unit_config(unit_id)
+    rs = KAYKIT_RENDER_SCALE
+    aow.reset_scene()
+    width, height = (int(round(v * rs)) for v in spec['frame'])
+    anchor = tuple(int(round(v * rs)) for v in spec['anchor'])
+    aow.setup_render(width, height, samples=spec.get('samples', 24))
+    kaykit_look()
+    aow.setup_world(spec.get('world', (0.5, 0.55, 0.65)), spec.get('world_strength', 0.45))
+    aow.setup_studio_lights(key=3.0, fill=0.6, rim=2.0)
+    aow.setup_camera(width, height, anchor_px=anchor, px_per_m=aow.PX_PER_M * rs)
+
+    height_m = cfg['heightPx'] / aow.PX_PER_M
+    if spec.get('generated'):
+        gen = os.path.join(root, 'assets-build', 'gen')
+        char = kaykit.load_generated(os.path.join(gen, spec['generated']['base']),
+                                     [os.path.join(gen, f) for f in spec['generated']['clips']], height_m)
+        kaykit.back_pennant(char, unit_id, height_m)
+    else:
+        char = kaykit.load(spec['character'], keep=spec['keep'], hide=spec['hide'], height_m=height_m)
+        for pack, weapon, socket in spec['weapons']:
+            kaykit.attach_weapon(char, pack, weapon, socket)
+        for prop, socket in spec['props']:
+            kaykit.attach(char, kaykit_units.PROPS[prop](), socket)
+        if spec.get('gear'):
+            spec['gear'](char)
+        if spec.get('pennant'):
+            kaykit.pennant(char, unit_id)
+        team_rule = kaykit.cape_team_rule(char) if spec.get('team') else None
+        kaykit.recolour(char, spec['recolour'], team_rule=team_rule, tag=unit_id, team_parts=spec.get('team_parts', ('Cape', 'Cloak')))
+    width_m = cfg.get('bodyWidth', 40) / aow.PX_PER_M
+    aow.ground_shadow(max(0.3, width_m * 0.6), max(0.16, width_m * 0.32))
+
+    clips = {}
+    for name in CLIP_ORDER:
+        entry = spec['clips'][name]
+        action, frames = entry[0], entry[1]
+        start = entry[2] if len(entry) > 2 else 0.0
+        end = entry[3] if len(entry) > 3 else 1.0
+        if name == 'walk':
+            fps = kaykit.walk_fps(char, action, frames, cfg['speed'] or 60)
+            clips[name] = kaykit.clip(char, action, frames, loop=True, start=start, end=end, fps=fps)
+        elif name == 'attack':
+            impact = spec.get('impact') or kaykit.auto_impact(char, action, start, end)
+            clips[name] = kaykit.clip(char, action, frames, start=start, end=end, impact=impact)
+        elif name == 'idle':
+            seconds = kaykit.action_length(char, action) / kaykit.SOURCE_FPS * (end - start)
+            clips[name] = kaykit.clip(char, action, frames, loop=True, start=start, end=end, fps=frames / max(0.6, seconds))
+        else:
+            clips[name] = kaykit.clip(char, action, frames, start=start, end=end)
+
+    sequence = []
+    for name in CLIP_ORDER:
+        c = clips[name]
+        for i, sample in enumerate(c['samples']):
+            sequence.append((name, i, c['action'], sample))
+    if preview:
+        sequence = [s for s in sequence if s[1] == 0 or (s[0] == 'attack' and s[1] == clips['attack']['impact'])]
+
+    def render_pass(prefix):
+        paths = []
+        for k, (name, i, action, sample) in enumerate(sequence):
+            kaykit.set_action(char, action, sample)
+            path = os.path.join(tmp, f'{prefix}_{k:04d}.png')
+            aow.render_still(path)
+            paths.append(path)
+        return paths
+
+    base_paths = render_pass('base')
+    team_paths = []
+    if aow.scene_has_team_material():
+        aow.set_team_pass(True)
+        team_paths = render_pass('team')
+        aow.set_team_pass(False)
+    names = [f'{name}_{i:02d}' for (name, i, _, _) in sequence]
+    meta = {name: {'frames': len(clips[name]['samples']), 'fps': clips[name]['fps'], 'loop': clips[name]['loop'],
+                   'impact': clips[name]['impact']} for name in CLIP_ORDER}
+
+    out_dir = os.path.join(root, 'public', 'assets', 'atlases', 'units')
+    suffix = '_preview' if preview else ''
+    atlas_shape = aow.build_sprite_atlas(
+        base_paths, team_paths, names,
+        os.path.join(out_dir, unit_id + suffix + '.webp'),
+        os.path.join(out_dir, unit_id + suffix + '.json'),
+        (width, height), anchor,
+        extra_meta={'unit': unit_id, 'anims': meta, 'pxPerMetre': aow.PX_PER_M * rs, 'renderScale': rs,
+                    'hasTeam': bool(team_paths),
+                    'source': spec.get('source') or ('KayKit ' + spec['character'] + ' (CC0, Kay Lousberg)')},
+    )
+    if not skip_portrait and not preview:
+        render_kaykit_portrait(unit_id, char, height_m, os.path.join(root, 'public', 'assets', 'ui', 'portraits', unit_id + '.webp'), spec)
+    if not preview:
+        aow.save_blend(os.path.join(root, 'assets-source', 'blender', 'units', unit_id + '.blend'))
+    print(f'[build_units] {unit_id}: {spec.get("source") or "KayKit " + spec["character"]}, {len(sequence)} frames, atlas {atlas_shape[1]}x{atlas_shape[0]} in {time.time() - started:.1f}s')
+
+
+def render_kaykit_portrait(unit_id, char, height_m, out_path, spec):
+    from lib import kaykit
+    p = spec.get('portrait', {})
+    scene = bpy.context.scene
+    kaykit.set_action(char, spec['clips']['idle'][0], 0)
+    char.holder.rotation_euler = (0, 0, math.radians(kaykit.FACING_DEG - p.get('extra_turn', 22)))
+    size = 256
+    aow.setup_render(size, size, samples=40)
+    kaykit_look()
+    cam = scene.camera
+    cam.data.ortho_scale = p.get('scale', height_m * 0.82)
+    cam.data.shift_x = 0
+    cam.data.shift_y = 0
+    elev = math.radians(8)
+    distance = 60.0
+    cz = p.get('center_z', height_m * 0.66)
+    cam.rotation_euler = (math.pi / 2 - elev, 0, 0)
+    cam.location = (p.get('center_x', 0.0), -distance * math.cos(elev), cz + distance * math.sin(elev))
+    for obj in bpy.data.objects:
+        if obj.name.startswith('ContactShadow') or obj.name.startswith('Pennant'):
+            obj.hide_render = True
+    # Card portraits show the player's colours: tint the neutral team parts royal blue for this render.
+    tinted = []
+    for mat in bpy.data.materials:
+        if mat.get('aow_team') and mat.use_nodes:
+            bsdf = next((n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
+            if bsdf is None:
+                continue
+            links = [l for l in mat.node_tree.links if l.to_socket == bsdf.inputs['Base Color']]
+            src = links[0].from_socket if links else None
+            for l in links:
+                mat.node_tree.links.remove(l)
+            old_color = tuple(bsdf.inputs['Base Color'].default_value)
+            bsdf.inputs['Base Color'].default_value = (0.07, 0.2, 0.7, 1.0)
+            tinted.append((mat, bsdf, src, old_color))
+    tmp_path = os.path.join(aow.repo_root(), 'assets-build', 'tmp', unit_id, 'portrait.png')
+    aow.render_still(tmp_path)
+    for mat, bsdf, src, old_color in tinted:
+        bsdf.inputs['Base Color'].default_value = old_color
+        if src is not None:
+            mat.node_tree.links.new(src, bsdf.inputs['Base Color'])
+    arr = aow.add_outline(aow.load_rgba(tmp_path), radius=1.5)
+    aow.save_rgba(arr, out_path, 'WEBP', 90)
+    if aow.scene_has_team_material():
+        aow.set_team_pass(True)
+        team_tmp = tmp_path.replace('portrait.png', 'portrait_team.png')
+        aow.render_still(team_tmp)
+        aow.set_team_pass(False)
+        aow.save_rgba(aow.load_rgba(team_tmp), out_path.replace('.webp', '_team.webp'), 'WEBP', 90)
+    char.holder.rotation_euler = (0, 0, math.radians(kaykit.FACING_DEG))
+
+
 def build_unit(unit_id, spec, preview=False, skip_portrait=False):
+    if spec.get('kaykit'):
+        return build_kaykit_unit(unit_id, spec, preview, skip_portrait)
     root = aow.repo_root()
     tmp = os.path.join(root, 'assets-build', 'tmp', unit_id)
     if os.path.isdir(tmp):

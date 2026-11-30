@@ -1,4 +1,4 @@
-import type { CSSProperties, SVGProps } from 'react';
+import { useState, type CSSProperties, type ReactNode, type SVGProps } from 'react';
 import { assetUrl } from './assetUrl';
 import type { AbilityId, AgeId, UnitClass } from '../game/types';
 
@@ -219,7 +219,7 @@ export const StarIcon = (p: IconProps) => (
 
 /* Echo command icons ------------------------------------------------- */
 
-export function AbilityGlyph({ ability, ...p }: IconProps & { ability: AbilityId }) {
+function AbilityGlyphSvg({ ability, ...p }: IconProps & { ability: AbilityId }) {
   switch (ability) {
     case 'rally':
       return (
@@ -317,7 +317,7 @@ export function ClassGlyph({ unitClass, ...p }: IconProps & { unitClass: UnitCla
 
 /* Age emblems --------------------------------------------------------- */
 
-export function AgeEmblem({ age, size = '1em', ...rest }: IconProps & { age: AgeId }) {
+function AgeEmblemSvg({ age, size = '1em', ...rest }: IconProps & { age: AgeId }) {
   const palette: Record<AgeId, [string, string]> = {
     hearth: ['#ffcf7a', '#8a4b16'],
     arcane: ['#c7b4ff', '#3b2777'],
@@ -375,4 +375,43 @@ export function AgeEmblem({ age, size = '1em', ...rest }: IconProps & { age: Age
       </g>
     </svg>
   );
+}
+
+
+/**
+ * Painted UI art (Higgsfield-generated, public/assets/ui/art). Falls back to the vector glyph if the
+ * image is missing, so the interface never shows a broken image.
+ */
+export function ArtIcon({ name, size = '1em', fallback, className, style, scale = 1.2 }: {
+  name: string;
+  size?: number | string;
+  fallback?: ReactNode;
+  className?: string;
+  style?: CSSProperties;
+  scale?: number;
+}) {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return <>{fallback ?? null}</>;
+  }
+  const dim = typeof size === 'number' ? `${size}px` : size;
+  return (
+    <img
+      src={assetUrl(`assets/ui/art/${name}.webp`)}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+      className={`art-icon ${className ?? ''}`}
+      style={{ width: `calc(${dim} * ${scale})`, height: `calc(${dim} * ${scale})`, margin: `calc(${dim} * ${(1 - scale) / 2})`, ...style }}
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+export function AbilityGlyph({ ability, size = '1em', className, ...rest }: IconProps & { ability: AbilityId }) {
+  return <ArtIcon name={ability} size={size} scale={1.25} fallback={<AbilityGlyphSvg ability={ability} size={size} className={className} {...rest} />} />;
+}
+
+export function AgeEmblem({ age, size = '1em', className, ...rest }: IconProps & { age: AgeId }) {
+  return <ArtIcon name={`crest_${age}`} size={size} scale={1.08} className={className} fallback={<AgeEmblemSvg age={age} size={size} className={className} {...rest} />} />;
 }

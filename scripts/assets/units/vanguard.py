@@ -9,6 +9,7 @@ The fourth unit of every age:
 
 import math
 from lib import aow, gear
+from lib import genmesh  # noqa: E402
 from lib import humanoid as hu
 from lib.aow import box, sphere, cylinder, empty, torus, extrude_profile, lathe, ease_in, ease_out, ease_in_out, key_sequence
 from lib.humanoid import fwd, lean, merge
@@ -195,6 +196,17 @@ def build_gyrocopter():
     flash.scale = (0.001, 0.001, 0.001)
     sphere('nose_lamp', 0.05, (0.6, 0, 0.05), rune, body)
 
+    # Generated, PBR-textured brass hull (Higgsfield image-to-3D) replaces the procedural fuselage.
+    if genmesh.available('gyro_model.glb'):
+        hull, info = genmesh.import_body('gyro_model.glb', body, length_m=2.1, location=(0.0, 0.0, 0.05))
+        genmesh.hide('tub', 'livery', 'keel', 'boom', 'fin', 'mast', 'nose_lamp', 'pilot_head', 'pilot_cap', 'scarf',
+                     *[f'rivet{k}' for k in range(6)], *[f'goggle{s}' for s in (-1, 1)], *[f'lens{s}' for s in (-1, 1)],
+                     *[f'gun{s}' for s in (-1, 1)], *[f'gun_band{s}' for s in (-1, 1)], 'tail_blade0', 'tail_blade1')
+        top = info['top']
+        rotor.location = (top.x, top.y, top.z + 0.07 + 0.05)
+        guns.location = (info['half'].x * 0.82, 0, -info['half'].z * 0.35)
+        genmesh.team_flag(body, (-info['half'].x * 0.7, 0, info['half'].z * 0.55))
+
     class Craft:
         pass
 
@@ -293,6 +305,11 @@ def build_comet_lancer():
     for side in (-1, 1):
         box(f'fin{side}', (0.5, 0.03, 0.18), (-0.9, side * 0.3, 0.05), team, sled, rotation=(side * 20, 0, 0), bevel=0.01, taper=(0.4, 1.0))
     sphere('prow_gem', 0.09, (1.05, 0, 0.04), crystal, sled, scale=(1.6, 1, 1))
+    # Generated star-sled hull (Higgsfield image-to-3D) replaces the procedural crescent.
+    gen_hull = None
+    if genmesh.available('sled_model.glb'):
+        gen_hull, sled_info = genmesh.import_body('sled_model.glb', sled, length_m=2.5, location=(0.1, 0.0, 0.0))
+        genmesh.hide('hull', 'keel', 'hull_ring', 'fin-1', 'fin1', 'prow_gem')
     # Rider seated on the sled.
     mats = {
         'skin': aow.preset('skin'), 'shirt': dark, 'pants': dark, 'boots': plate, 'belt': aow.preset('gold'),
@@ -300,7 +317,7 @@ def build_comet_lancer():
     }
     rider = hu.build_humanoid('Lancer', {'scale': 0.95}, mats, turn=0)
     rider.rig.root.parent = sled
-    rider.rig.root.location = (-0.05, 0, -0.55)
+    rider.rig.root.location = (-0.05, 0, -0.55) if gen_hull is None else (-0.15, 0, -0.42)
     r = rider.dims['head_radius']
     gear.breastplate(rider.attach['chest'], rider.dims['torso'], plate, trim=aow.preset('gold'))
     sphere('helm', r * 1.12, (0.0, 0, r * 1.05), plate, rider.attach['head'], scale=(1.0, 0.95, 1.1))
@@ -317,6 +334,8 @@ def build_comet_lancer():
     for name, joint in rider.rig.joints.items():
         rig.add(name, joint)
     aow.ground_shadow(0.8, 0.26)
+    if gen_hull is not None:
+        genmesh.team_flag(sled, (-1.05, 0, 0.12), height=0.6)
 
     class Mounted:
         pass

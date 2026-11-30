@@ -9,6 +9,7 @@ import type { GameUiState } from '../../state/types';
 import {
   AbilityGlyph,
   AgeEmblem,
+  ArtIcon,
   BookIcon,
   CheckIcon,
   CodexIcon,
@@ -27,7 +28,7 @@ import {
   StarIcon,
   TrophyIcon,
 } from '../icons';
-import { portraitUrl } from '../assetUrl';
+import { assetUrl, portraitUrl } from '../assetUrl';
 import { TurretPortrait } from '../hud/Fortifications';
 import { Corners, OrnateDivider, Ribbon, RingGauge } from '../ornaments';
 import { SettingsPanel } from './Panels';
@@ -61,7 +62,7 @@ function MenuPlaque({ icon, label, hint, primary, active, onClick }: { icon: Rea
     <button type="button" className={`menu-plaque ${primary ? 'menu-primary' : ''} ${active ? 'active' : ''}`} aria-expanded={active} onClick={onClick}>
       <span className="plaque-icon">{icon}</span>
       <span className="flex min-w-0 flex-col">
-        <span className="truncate">{label}</span>
+        <span className="line-clamp-2 leading-[1.05]">{label}</span>
         <span className="hint truncate">{hint}</span>
       </span>
       <span className="arrow"><Chevron /></span>
@@ -172,12 +173,12 @@ export function MainMenu({ state }: { state: GameUiState }) {
   };
   const nav = (
     <nav className="menu-nav grid gap-[1cqh]" aria-label="Main menu" style={{ fontSize: cq(12, 2.05) }}>
-      <MenuPlaque primary active={setup === 'battle'} icon={<PlayIcon />} label="Play" hint={setup === 'battle' ? 'Choose your opponent' : 'Muster an army and march'} onClick={toggle('battle')} />
-      <MenuPlaque active={setup === 'watch'} icon={<EyeIcon />} label="Watch a Battle" hint="Two AI commanders fight it out" onClick={toggle('watch')} />
-      <MenuPlaque icon={<BookIcon />} label="How to Play" hint="Lanes, ages, Echo and the relic" onClick={open('howto')} />
-      <MenuPlaque icon={<CodexIcon />} label="Codex" hint={`${state.progress.codex.discovered.length} of ${UNIT_IDS.length} warriors, ${Object.keys(GAME_CONFIG.turrets).length} turrets`} onClick={open('codex')} />
-      <MenuPlaque icon={<TrophyIcon />} label="Chronicle" hint={`Level ${level.level} - ${honours} of ${Object.keys(ACHIEVEMENTS).length} honours`} onClick={open('progress')} />
-      <MenuPlaque icon={<SettingsIcon />} label="Settings" hint="Audio, graphics and accessibility" onClick={open('settings')} />
+      <MenuPlaque primary active={setup === 'battle'} icon={<ArtIcon name="play" size="1.5em" fallback={<PlayIcon />} />} label="Play" hint={setup === 'battle' ? 'Choose your opponent' : 'Muster an army and march'} onClick={toggle('battle')} />
+      <MenuPlaque active={setup === 'watch'} icon={<ArtIcon name="watch" size="1.5em" fallback={<EyeIcon />} />} label="Watch a Battle" hint="Two AI commanders fight it out" onClick={toggle('watch')} />
+      <MenuPlaque icon={<ArtIcon name="howto" size="1.5em" fallback={<BookIcon />} />} label="How to Play" hint="Lanes, ages, Echo and the relic" onClick={open('howto')} />
+      <MenuPlaque icon={<ArtIcon name="codex" size="1.5em" fallback={<CodexIcon />} />} label="Codex" hint={`${state.progress.codex.discovered.length} of ${UNIT_IDS.length} warriors, ${Object.keys(GAME_CONFIG.turrets).length} turrets`} onClick={open('codex')} />
+      <MenuPlaque icon={<ArtIcon name="chronicle" size="1.5em" fallback={<TrophyIcon />} />} label="Chronicle" hint={`Level ${level.level} - ${honours} of ${Object.keys(ACHIEVEMENTS).length} honours`} onClick={open('progress')} />
+      <MenuPlaque icon={<ArtIcon name="settings" size="1.5em" fallback={<SettingsIcon />} />} label="Settings" hint="Audio, graphics and accessibility" onClick={open('settings')} />
     </nav>
   );
   return (
@@ -408,12 +409,12 @@ export function PauseMenu({ state }: { state: GameUiState }) {
           )}
         </div>
         <OrnateDivider />
-        <MenuPlaque primary icon={<PlayIcon />} label="Resume" hint="Return to the battlefield" onClick={() => { tap(); gameBridge.dispatch({ type: 'toggle_pause' }); }} />
-        <MenuPlaque icon={<SettingsIcon />} label="Settings" hint="Audio, graphics and accessibility" onClick={() => { tap(); setSettings(true); }} />
-        <MenuPlaque icon={<BookIcon />} label="How to Play" hint="Refresh the rules of war" onClick={() => { tap(); gameBridge.dispatch({ type: 'set_panel', panel: 'howto' }); }} />
-        <MenuPlaque icon={<RestartIcon />} label="Restart Battle" hint="Same opponent, fresh start" onClick={() => { tap(); gameBridge.dispatch({ type: 'restart_match' }); }} />
+        <MenuPlaque primary icon={<ArtIcon name="play" size="1.5em" fallback={<PlayIcon />} />} label="Resume" hint="Return to the battlefield" onClick={() => { tap(); gameBridge.dispatch({ type: 'toggle_pause' }); }} />
+        <MenuPlaque icon={<ArtIcon name="settings" size="1.5em" fallback={<SettingsIcon />} />} label="Settings" hint="Audio, graphics and accessibility" onClick={() => { tap(); setSettings(true); }} />
+        <MenuPlaque icon={<ArtIcon name="howto" size="1.5em" fallback={<BookIcon />} />} label="How to Play" hint="Refresh the rules of war" onClick={() => { tap(); gameBridge.dispatch({ type: 'set_panel', panel: 'howto' }); }} />
+        <MenuPlaque icon={<ArtIcon name="restart" size="1.5em" fallback={<RestartIcon />} />} label="Restart Battle" hint="Same opponent, fresh start" onClick={() => { tap(); gameBridge.dispatch({ type: 'restart_match' }); }} />
         {!confirmQuit ? (
-          <MenuPlaque icon={<HomeIcon />} label="Quit to Menu" hint="This battle will be abandoned" onClick={() => { tap(); setConfirmQuit(true); }} />
+          <MenuPlaque icon={<ArtIcon name="home" size="1.5em" fallback={<HomeIcon />} />} label="Quit to Menu" hint="This battle will be abandoned" onClick={() => { tap(); setConfirmQuit(true); }} />
         ) : (
           <div className="frame-inset grid gap-[1cqh] p-[1.4cqh] text-center">
             <span className="text-[var(--ink-soft)]">Abandon this battle? It will not be recorded and earns no rewards.</span>
@@ -717,7 +718,8 @@ export function LoadingScreen({ state }: { state: GameUiState }) {
   const ratio = state.loading.loaded / Math.max(1, state.loading.total);
   const pct = Math.round(ratio * 100);
   return (
-    <div className="loading-root absolute inset-0 z-50 flex flex-col items-center justify-center gap-[2.4cqh] px-6 text-center">
+    <div className="loading-root absolute inset-0 z-50 flex flex-col items-center justify-center gap-[2.4cqh] px-6 text-center"
+      style={{ backgroundImage: `linear-gradient(180deg, rgba(6,9,18,0.55) 0%, rgba(6,9,18,0.35) 40%, rgba(6,9,18,0.9) 100%), url(${assetUrl('assets/ui/art/keyart.webp')})` }}>
       <CrestTrack highest={Math.min(4, Math.floor(ratio * 5))} size="6cqh" />
       <div>
         <div className="title-metal brand-mark leading-none" style={{ fontSize: cq(26, 7) }}>Age of War</div>

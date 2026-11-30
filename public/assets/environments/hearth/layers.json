@@ -4,14 +4,15 @@
   {
    "name": "sky",
    "file": "sky.webp",
-   "width": 1056,
-   "height": 560,
-   "anchorX": 528,
-   "anchorY": 560,
-   "worldY": 700,
+   "width": 2304,
+   "height": 987,
+   "anchorX": 1152,
+   "anchorY": 987,
+   "worldY": 816,
    "scroll": 0.05,
-   "displayScale": 2.0,
-   "depth": -100
+   "displayScale": 1.0,
+   "depth": -100,
+   "painted": true
   },
   {
    "name": "far",

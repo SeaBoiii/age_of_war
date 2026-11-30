@@ -1,0 +1,65 @@
+[
+ {
+  "viewport": [
+   420,
+   900,
+   2,
+   true
+  ]
+ },
+ {
+  "waitFor": "window.__aowBridge && window.__aowBridge.getState().loading.ready",
+  "timeout": 60000
+ },
+ {
+  "wait": 1200
+ },
+ {
+  "eval": "window.__aowBridge.dispatch({type:'start_match'}); 'started'"
+ },
+ {
+  "wait": 2500
+ },
+ {
+  "eval": "window.__aowBridge.dispatch({type:'toggle_pause'}); 'paused'"
+ },
+ {
+  "wait": 800
+ },
+ {
+  "shot": "pn-01-portrait"
+ },
+ {
+  "eval": "(()=>{const f=document.querySelector('[aria-label=Paused]'); const r=f.getBoundingClientRect(); const items=[...f.children].map(c=>{const b=c.getBoundingClientRect(); return [(c.getAttribute('class')||c.tagName).slice(0,30), Math.round(b.left), Math.round(b.right)]}); return JSON.stringify({frame:[Math.round(r.left),Math.round(r.right)], items})})()"
+ },
+ {
+  "viewport": [
+   800,
+   700
+  ]
+ },
+ {
+  "wait": 700
+ },
+ {
+  "shot": "pn-02-narrow-desktop"
+ },
+ {
+  "eval": "(()=>{const f=document.querySelector('[aria-label=Paused]'); const r=f.getBoundingClientRect(); const items=[...f.children].map(c=>{const b=c.getBoundingClientRect(); return [(c.getAttribute('class')||c.tagName).slice(0,30), Math.round(b.left), Math.round(b.right)]}); return JSON.stringify({frame:[Math.round(r.left),Math.round(r.right)], items})})()"
+ },
+ {
+  "viewport": [
+   760,
+   1330
+  ]
+ },
+ {
+  "wait": 800
+ },
+ {
+  "shot": "pn-03-tall"
+ },
+ {
+  "eval": "(()=>{const f=document.querySelector('[aria-label=Paused]'); const r=f.getBoundingClientRect(); const items=[...f.children].map(c=>{const b=c.getBoundingClientRect(); return [(c.getAttribute('class')||c.tagName).slice(0,30), Math.round(b.left), Math.round(b.right)]}); return JSON.stringify({frame:[Math.round(r.left),Math.round(r.right)], items})})()"
+ }
+]

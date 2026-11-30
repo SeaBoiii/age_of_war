@@ -60,7 +60,7 @@ function parseArgs(argv: string[]): Options {
   const options: Options = {
     matches: 60,
     seed: 12345,
-    durationSec: 1200,
+    durationSec: 2400,
     stepMs: 1000 / 30,
     startAge: 1,
     playerDifficulty: 'normal',
@@ -252,6 +252,11 @@ function aggregate(results: MatchResult[]) {
     durationSec: { mean: mean(durations), p10: percentile(durations, 0.1), p50: percentile(durations, 0.5), p90: percentile(durations, 0.9) },
     firstCombatSec: { mean: mean(firstCombat), p90: percentile(firstCombat, 0.9) },
     finalAge: { player: mean(results.map((r) => r.playerAge + 1)), ai: mean(results.map((r) => r.aiAge + 1)) },
+    astral: {
+      player: results.filter((r) => r.playerAge >= 4).length / n,
+      ai: results.filter((r) => r.aiAge >= 4).length / n,
+      both: results.filter((r) => r.playerAge >= 4 && r.aiAge >= 4).length / n,
+    },
     meanAgeReachedSec: [1, 2, 3, 4].map((age) => ({
       age: age + 1,
       player: mean(ageTimes('player', age)),
@@ -290,6 +295,7 @@ function printAggregate(label: string, agg: Aggregate): void {
   );
   console.log(`First clash mean ${agg.firstCombatSec.mean.toFixed(1)}s | p90 ${agg.firstCombatSec.p90.toFixed(1)}s`);
   console.log(`Final age  player ${agg.finalAge.player.toFixed(2)} | ai ${agg.finalAge.ai.toFixed(2)}`);
+  console.log(`Astral     player ${pct(agg.astral.player)} | ai ${pct(agg.astral.ai)} | both ${pct(agg.astral.both)} reach the final age`);
   for (const entry of agg.meanAgeReachedSec) {
     console.log(
       `  Age ${entry.age} reached ${pct(entry.reachedRate)} of the time, at ~${(entry.player / 60).toFixed(2)} / ${(entry.ai / 60).toFixed(2)} min`,
@@ -307,8 +313,9 @@ function printAggregate(label: string, agg: Aggregate): void {
 
 function printTargets(agg: Aggregate): void {
   const checks: Array<[string, boolean, string]> = [
-    ['First clash 10-25s (AI spawns instantly; brief ~15-25s)', agg.firstCombatSec.mean >= 10 && agg.firstCombatSec.mean <= 25, `${agg.firstCombatSec.mean.toFixed(1)}s`],
-    ['Median match 6-12 minutes', agg.durationSec.p50 >= 360 && agg.durationSec.p50 <= 720, `${(agg.durationSec.p50 / 60).toFixed(2)} min`],
+    ['First clash 20-35s on the long lane (AI spawns instantly)', agg.firstCombatSec.mean >= 20 && agg.firstCombatSec.mean <= 35, `${agg.firstCombatSec.mean.toFixed(1)}s`],
+    ['Median match 12-22 minutes (a journey through all five ages)', agg.durationSec.p50 >= 720 && agg.durationSec.p50 <= 1320, `${(agg.durationSec.p50 / 60).toFixed(2)} min`],
+    ['Both sides reach the final age in 95%+ of wars', agg.astral.both >= 0.95, pct(agg.astral.both)],
     ['Few stalemates (<5% timeouts)', agg.timeoutRate < 0.05, pct(agg.timeoutRate)],
     ['Mirror balance within 40-60%', agg.playerWinRate >= 0.4 && agg.playerWinRate <= 0.6, pct(agg.playerWinRate)],
     ['Echo commands used', agg.abilitiesPerMatch.player >= 3 && agg.abilitiesPerMatch.ai >= 3, `${agg.abilitiesPerMatch.ai.toFixed(1)}/match`],

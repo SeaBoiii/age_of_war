@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Runtime definitions shared by the simulation, the renderer, the UI and the
  * benchmark. Nothing in this file depends on Phaser so it can run headless.
  */
@@ -283,6 +283,11 @@ export interface GameMeta {
   minUnitSpacingPx: number;
   flyingHeightPx: number;
   doctrineAges: number[];
+  ageWard: { startMultiplier: number; fullAtMs: number };
+  ageGatesMs: number[];
+  bastion: { untilMs: number; floorRatio: number };
+  ageDiffusion: { decayMs: number; minCostFraction: number };
+  drills: { maxRanks: number; baseCost: number; costGrowth: number; damagePerRank: number; hpPerRank: number };
   lateGame: {
     startMs: number;
     stackEveryMs: number;
@@ -291,6 +296,7 @@ export interface GameMeta {
     unitDamageBonusPerStack: number;
     sustainPenaltyPerStack: number;
     incomeBonusPerStack: number;
+    momentumPerStack: number;
     maxStacks: number;
   };
   lastStand: { hpThreshold: number; cooldownMs: number; defenders: number; lifetimeMs: number };
