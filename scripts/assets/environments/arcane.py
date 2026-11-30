@@ -61,13 +61,27 @@ def build_mid():
     leaf_a = aow.make_material('arc_leaf', '#3b8a8a', rough=0.75, kind='foliage', variation=0.28, bump=0.3)
     leaf_b = aow.make_material('arc_leaf2', '#6a4fa8', rough=0.75, kind='foliage', variation=0.28, bump=0.3)
     bark = aow.make_material('arc_bark', '#3d3352', rough=0.9, kind='bark', variation=0.25, bump=0.7)
+    from lib import envassets as ea
+    use_trees = ea.available()
     for k in range(80):
         x = rng.uniform(-36, 36)
         y = rng.uniform(9, 17)
         if rng.random() < 0.4:
-            ek.tree_conifer(f'pine{k}', (x, y, 0.6), height=rng.uniform(3.6, 5.4), mat_leaf=leaf_a, mat_trunk=bark, rng=rng)
+            h = rng.uniform(3.6, 5.4)
+            if use_trees:
+                ea.tree('pine', (x, y, 0.45), h * 1.15, rotation=k * 53, tint=(0.17, 0.9, 1.25), width=0.85, haze=0.12, haze_color='#8a7fc0')
+            else:
+                ek.tree_conifer(f'pine{k}', (x, y, 0.6), height=h, mat_leaf=leaf_a, mat_trunk=bark, rng=rng)
         else:
-            ek.tree_round(f'oak{k}', (x, y, 0.6), height=rng.uniform(3.4, 5.0), mat_leaf=leaf_b if rng.random() < 0.45 else leaf_a, mat_trunk=bark, rng=rng)
+            h = rng.uniform(3.4, 5.0)
+            violet = rng.random() < 0.45
+            if use_trees:
+                if violet:
+                    ea.tree('twisted', (x, y, 0.45), h * 1.2, rotation=k * 41, tint=(-0.25, 0.9, 1.15), haze=0.12, haze_color='#8a7fc0')
+                else:
+                    ea.tree('oak_b', (x, y, 0.45), h * 1.2, rotation=k * 41, tint=(0.17, 0.85, 1.25), haze=0.12, haze_color='#8a7fc0')
+            else:
+                ek.tree_round(f'oak{k}', (x, y, 0.6), height=h, mat_leaf=leaf_b if violet else leaf_a, mat_trunk=bark, rng=rng)
     stone = aow.make_material('ruin_stone', '#8f93b8', rough=0.8, kind='stone', variation=0.2, bump=0.4)
     for k, x in enumerate((-26, -21, -17, 17, 22, 27)):
         ek.column(f'col{k}', (x, rng.uniform(4, 7), 0.3), rng.uniform(3, 4.2), stone, broken=k % 2 == 1, rng=rng)

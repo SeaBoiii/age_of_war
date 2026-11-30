@@ -83,8 +83,8 @@ class Kit:
         return mat
 
 
-def darken(mat, amount, color=(0.22, 0.19, 0.17)):
-    """Multiply the base colour toward soot (damage stages)."""
+def darken(mat, amount, color=(0.22, 0.19, 0.17), blend='MULTIPLY'):
+    """Multiply the base colour toward soot (damage stages), or blend='MIX' to fade it toward a haze colour."""
     nt = mat.node_tree
     bsdf = next((n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'), None)
     if bsdf is None or not bsdf.inputs['Base Color'].is_linked:
@@ -93,7 +93,7 @@ def darken(mat, amount, color=(0.22, 0.19, 0.17)):
     src = link.from_socket
     mix = nt.nodes.new('ShaderNodeMix')
     mix.data_type = 'RGBA'
-    mix.blend_type = 'MULTIPLY'
+    mix.blend_type = blend
     mix.inputs['Factor'].default_value = amount
     nt.links.new(src, mix.inputs['A'])
     mix.inputs['B'].default_value = (*color, 1.0)

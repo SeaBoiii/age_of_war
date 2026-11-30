@@ -42,9 +42,15 @@ def build_far():
         x = -46 + k * 18 + rng.uniform(-4, 4)
         cylinder(f'spire{k}', rng.uniform(1.5, 2.5), rng.uniform(9, 15), (x, 30, 5), rock, None, radius_top=rng.uniform(0.4, 0.9), segments=8,
                  bevel=0.04, smooth=False)
+    from lib import envassets as ea
     for k in range(10):
         x = -50 + k * 11 + rng.uniform(-3, 3)
         h = rng.uniform(12, 18)
+        if ea.available():
+            ea.tree('oak_b' if k % 2 else 'oak', (x, 24, 0), h * 1.35, rotation=k * 33, tint=(0.0, 1.0, 1.0), width=1.8, haze=0.5, haze_color='#9fb59a')
+            for j in range(5):
+                rng.uniform(3.5, 5.0), rng.uniform(-3, 3), rng.uniform(-1, 1), rng.uniform(-1, 2)
+            continue
         cylinder(f'giant_trunk{k}', 1.2, h, (x, 24, h / 2), tree_far, None, radius_top=0.8, segments=10, bevel=0)
         for j in range(5):
             sphere(f'giant_crown{k}_{j}', rng.uniform(3.5, 5.0), (x + rng.uniform(-3, 3), 24 + rng.uniform(-1, 1), h + rng.uniform(-1, 2)), tree_far,
@@ -64,21 +70,33 @@ def build_mid():
     bark = aow.preset('bark')
     bark_dark = aow.make_material('bark_dark', '#3e2c1f', rough=0.95, kind='bark', variation=0.3, bump=0.9)
     moss = aow.preset('moss')
-    # Massive trees with buttress roots.
+    # Massive trees with buttress roots (Quaternius CC0 trees when downloaded).
+    from lib import envassets as ea
+    use_trees = ea.available()
     for k in range(14):
         x = -36 + k * 5.4 + rng.uniform(-1.5, 1.5)
         y = rng.uniform(11, 16)
         h = rng.uniform(6.5, 9.0)
-        cylinder(f'big_trunk{k}', 0.9, h, (x, y, h / 2), bark, None, radius_top=0.6, segments=12, bevel=0.01)
+        if use_trees:
+            ea.tree('oak' if k % 2 else 'oak_b', (x, y, 0.3), h * 1.45, rotation=k * 61, tint=(0.02, 1.2, 1.05), width=1.35)
+        else:
+            cylinder(f'big_trunk{k}', 0.9, h, (x, y, h / 2), bark, None, radius_top=0.6, segments=12, bevel=0.01)
         for j in range(4):
             a = j * math.pi / 2 + 0.4
             cylinder(f'buttress{k}_{j}', 0.32, 1.8, (x + math.cos(a) * 0.9, y + math.sin(a) * 0.6, 0.4), bark_dark, None,
                      rotation=(math.degrees(math.sin(a)) * 0.9, -math.degrees(math.cos(a)) * 0.9, 0), radius_top=0.06, segments=6, bevel=0)
         for j in range(5):
-            sphere(f'big_crown{k}_{j}', rng.uniform(1.8, 2.6), (x + rng.uniform(-1.6, 1.6), y + rng.uniform(-0.8, 0.8), h + rng.uniform(-0.6, 1.2)),
-                   leaf if j % 2 else leaf2, None, scale=(1.2, 1.0, 0.8), segments=12, rings=8)
+            cx, cy, cz = x + rng.uniform(-1.6, 1.6), y + rng.uniform(-0.8, 0.8), h + rng.uniform(-0.6, 1.2)
+            r = rng.uniform(1.8, 2.6)
+            if not use_trees:
+                sphere(f'big_crown{k}_{j}', r, (cx, cy, cz), leaf if j % 2 else leaf2, None, scale=(1.2, 1.0, 0.8), segments=12, rings=8)
     for k in range(40):
-        ek.tree_conifer(f'pine{k}', (rng.uniform(-36, 36), rng.uniform(8, 12), 0.5), height=rng.uniform(3.0, 4.6), mat_leaf=leaf2, rng=rng)
+        x, y, h = rng.uniform(-36, 36), rng.uniform(8, 12), rng.uniform(3.0, 4.6)
+        if use_trees:
+            ea.tree('twisted' if k % 3 == 0 else 'pine', (x, y, 0.4), h * 1.2, rotation=k * 47,
+                    tint=(0.3, 1.1, 0.95) if k % 3 == 0 else (0.0, 1.1, 1.0), width=0.9)
+        else:
+            ek.tree_conifer(f'pine{k}', (x, y, 0.5), height=h, mat_leaf=leaf2, rng=rng)
     stone = aow.make_material('mossy_stone', '#7d7f6a', rough=0.9, kind='stone', variation=0.25, bump=0.5)
     for k, x in enumerate((-24, -19, 18, 23)):
         ek.column(f'col{k}', (x, rng.uniform(4, 7), 0.3), rng.uniform(2.6, 3.6), stone, broken=True, rng=rng)
