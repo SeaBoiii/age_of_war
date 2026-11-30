@@ -1,0 +1,23 @@
+{
+  "about": "Third-party 3D models rendered into unit sprites (besides the KayKit packs in kaykit_manifest.json). Files live in assets-build/<dir>/ (git-ignored); scripts/assets/fetch_thirdparty.py downloads the ones with a direct URL and checks their SHA-256.",
+  "files": {
+    "polypizza/wolf.glb": {
+      "use": "wolf_rider mount",
+      "title": "Wolf",
+      "author": "Quaternius",
+      "licence": "CC0 1.0",
+      "page": "https://poly.pizza/m/P1gU3Qkr9r",
+      "url": "https://static.poly.pizza/f1d12388-e39b-4157-b32a-646a1d089fc4.glb",
+      "sha256": "16ac96339d06f7def9af20d5d9b27622d61e53580dab43970c9edb1bffbe8f84"
+    },
+    "sketchfab/wyvern.glb": {
+      "use": "wyvern_skirmisher",
+      "title": "Animated Dragon Three Motion Loops",
+      "author": "LasquetiSpice",
+      "licence": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "page": "https://sketchfab.com/3d-models/eca98cf6cd084c1596cecf716e110c29",
+      "changes": "Normalised to 3 m, root motion cancelled (pelvis pinned), attack/hit/death built as whole-body motion over its flight loop, re-lit and rendered to sprites.",
+      "how_to_get": "Download from the page above (free Sketchfab account), or import it with MCP for Blender's Sketchfab library, then export the hierarchy with its 'Flying' action as assets-build/sketchfab/wyvern.glb."
+    }
+  }
+}

@@ -8,6 +8,7 @@ faces into a team material, scales and turns it like our other units, and sample
 keyframed actions into our idle / walk / attack / hit / death clips.
 """
 import math
+import re
 import os
 
 import bpy
@@ -50,6 +51,15 @@ def _import(path):
 
 KAYKIT_BONES = {'hips': 'hips', 'foot_l': 'foot.l', 'foot_r': 'foot.r', 'hand_r': 'handslot.r', 'chest': 'chest', 'head': 'head'}
 GENERATED_BONES = {'hips': 'Hips', 'foot_l': 'LeftFoot', 'foot_r': 'RightFoot', 'hand_r': 'RightHand', 'chest': 'Spine02', 'head': 'Head'}
+# Quaternius creature rigs (CC0, via Poly Pizza). For the wolf, the "feet" are the two front paws (stride) and the
+# striking "hand" is the head (bite); for the dragon, the right forearm throws the punch.
+QUATERNIUS_WOLF_BONES = {'hips': 'Body', 'foot_l': 'FrontLowerLeg.L', 'foot_r': 'FrontLowerLeg.R', 'hand_r': 'Head', 'chest': 'Torso2',
+                         'head': 'Head', 'back': 'Torso2'}
+QUATERNIUS_DRAGON_BONES = {'hips': 'Root', 'foot_l': 'Body3', 'foot_r': 'Body4', 'hand_r': 'LowerArm.R', 'chest': 'Torso', 'head': 'Head'}
+# "Animated Dragon Three Motion Loops" by LasquetiSpice (CC-BY 4.0, Sketchfab): a two-legged wyvern with one flight loop.
+SKETCHFAB_WYVERN_BONES = {'hips': 'pelvis.5_5', 'foot_l': 'pelvis.5_5', 'foot_r': 'pelvis.5_5', 'hand_r': 'head.25_25', 'chest': 'spine_06.11_11',
+                          'head': 'head.25_25'}
+BONE_MAPS = {'generated': GENERATED_BONES, 'wolf': QUATERNIUS_WOLF_BONES, 'dragon': QUATERNIUS_DRAGON_BONES, 'wyvern': SKETCHFAB_WYVERN_BONES}
 
 
 class Character:
@@ -89,7 +99,8 @@ def load(name, keep=None, hide=None, height_m=1.8, facing_deg=FACING_DEG):
             bpy.data.objects.remove(o, do_unlink=True)
             continue
         meshes.append(o)
-    actions = {a.name: a for a in bpy.data.actions if a not in before_actions}
+    # Strip Blender's '.001' suffix: a mount loaded first may already own clips with the same names (Idle, Death).
+    actions = {re.sub(r'\.\d{3}$', '', a.name): a for a in bpy.data.actions if a not in before_actions}
     if rig.animation_data:
         for track in list(rig.animation_data.nla_tracks):
             rig.animation_data.nla_tracks.remove(track)
@@ -249,6 +260,16 @@ def recolour(char, rules, team_rule=None, tag='unit', team_parts=()):
     hsv = _rgb_to_hsv(px[..., :3].astype(np.float64))
     out = hsv.copy()
     for rule in rules:
+        if rule.get('greys'):
+            # Unsaturated swatches (stone, plaster, iron) have no meaningful hue: give them one.
+            sel = hsv[..., 1] <= rule.get('sat_max', 0.12)
+            if 'val_range' in rule:
+                lo, hi = rule['val_range']
+                sel &= (hsv[..., 2] >= lo) & (hsv[..., 2] <= hi)
+            out[..., 0][sel] = rule['to_hue']
+            out[..., 1][sel] = rule.get('set_sat', 0.12)
+            out[..., 2][sel] = np.clip(hsv[..., 2][sel] * rule.get('val_mul', 1.0), 0, 1)
+            continue
         sel = (_hue_distance(hsv[..., 0], rule['hue']) <= rule.get('tol', 0.06)) & (hsv[..., 1] >= rule.get('sat_min', 0.15))
         if 'val_range' in rule:
             lo, hi = rule['val_range']
@@ -518,7 +539,7 @@ def pennant(char, tag, pole_color='#5b3a22', trim_color='#ffd56a', height=2.05):
 
 
 
-def load_generated(base_path, clip_paths, height_m, facing_deg=FACING_DEG):
+def load_generated(base_path, clip_paths, height_m, facing_deg=FACING_DEG, bones='generated'):
     """Import a generated, auto-rigged character (humanoid skeleton) and merge extra animation clips from
     sibling GLBs that share its skeleton. Action names keep only the clip name (e.g. 'Heavy_Hammer_Swing')."""
     before_actions = set(bpy.data.actions)
@@ -562,16 +583,21 @@ def load_generated(base_path, clip_paths, height_m, facing_deg=FACING_DEG):
             rig.animation_data.nla_tracks.remove(track)
     else:
         rig.animation_data_create()
-    char = Character('generated', rig, meshes, actions, 1.0, bones=GENERATED_BONES)
+    char = Character('generated', rig, meshes, actions, 1.0, bones=BONE_MAPS[bones])
     idle = next((k for k in actions if 'Idle' in k), next(iter(actions)))
     set_action(char, idle, 0)
+    holder = bpy.data.objects.new('KK_Root', None)
+    bpy.context.scene.collection.objects.link(holder)
+    # Re-parent first (a glTF RootNode may carry its own scale), then measure in the holder's space.
+    world = rig.matrix_world.copy()
+    rig.parent = holder
+    rig.matrix_world = world
+    for leftover in [o for o in bpy.data.objects if o.type == 'EMPTY' and o.name.startswith('RootNode') and not o.children]:
+        bpy.data.objects.remove(leftover, do_unlink=True)
     bpy.context.view_layer.update()
     top = max((o.matrix_world @ Vector(c)).z for o in meshes for c in o.bound_box)
     bottom = min((o.matrix_world @ Vector(c)).z for o in meshes for c in o.bound_box)
     scale = height_m / max(0.1, top - min(0.0, bottom))
-    holder = bpy.data.objects.new('KK_Root', None)
-    bpy.context.scene.collection.objects.link(holder)
-    rig.parent = holder
     holder.scale = (scale, scale, scale)
     holder.rotation_euler = (0, 0, math.radians(facing_deg))
     char.holder = holder
@@ -622,3 +648,22 @@ def back_pennant(char, tag, height_m, back_offset_m=0.25):
     holder.location = chest + back * back_offset_m + Vector((0, 0, -0.1))
     holder.rotation_euler = (0, 0, facing)
     return attach_world(char, holder, 'chest')
+
+
+RIDER_LOCKED = ('root', 'hips', 'leg', 'foot', 'toe', 'knee', 'heel', 'IK-', 'control-')
+
+
+def capture_pose(char):
+    return {pb.name: pb.matrix_basis.copy() for pb in char.rig.pose.bones}
+
+
+def freeze_rider(rider, action, frame, seated):
+    """Pose a rider from `action` at `frame`, keep the seated legs and hips, then detach the action so the mount's
+    timeline (which shares the scene frame) cannot overwrite the frozen pose."""
+    set_action(rider, action, frame)
+    bpy.context.view_layer.update()
+    pose = capture_pose(rider)
+    rider.rig.animation_data.action = None
+    for pb in rider.rig.pose.bones:
+        source = seated if any(key in pb.name for key in RIDER_LOCKED) else pose
+        pb.matrix_basis = source[pb.name]

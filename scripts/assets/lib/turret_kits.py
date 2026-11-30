@@ -326,6 +326,12 @@ def platform_tower(age, deck_height, seed=0):
         beam.hide_render = h < 1.0
         return root
     if age == 'hearth':
+        from . import kaymedieval as km
+        if km.available():
+            kit = km.Kit(f'hearth_platform{seed}')
+            km.stone_tower(kit, root, h, scale=1.15, rotation=-14)
+            kit.theme(rules=[{'hue': 0.07, 'tol': 0.05, 'sat_min': 0.2, 'sat_mul': 1.05}], team=True)
+            return root
         wood = aow.preset('wood')
         dark = aow.preset('wood_dark')
         for sx in (-1, 1):

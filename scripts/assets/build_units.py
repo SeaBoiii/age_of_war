@@ -23,6 +23,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import bpy  # noqa: E402
+from mathutils import Vector  # noqa: E402
 from lib import aow  # noqa: E402
 
 
@@ -83,15 +84,32 @@ def build_kaykit_unit(unit_id, spec, preview=False, skip_portrait=False):
     aow.setup_render(width, height, samples=spec.get('samples', 24))
     kaykit_look()
     aow.setup_world(spec.get('world', (0.5, 0.55, 0.65)), spec.get('world_strength', 0.45))
-    aow.setup_studio_lights(key=3.0, fill=0.6, rim=2.0)
+    key, fill, rim = spec.get('lights', (3.0, 0.6, 2.0))
+    aow.setup_studio_lights(key=key, fill=fill, rim=rim)
     aow.setup_camera(width, height, anchor_px=anchor, px_per_m=aow.PX_PER_M * rs)
 
-    height_m = cfg['heightPx'] / aow.PX_PER_M
+    height_m = cfg['heightPx'] / aow.PX_PER_M * spec.get('height_scale', 1.0)
+    rider = None
     if spec.get('generated'):
-        gen = os.path.join(root, 'assets-build', 'gen')
-        char = kaykit.load_generated(os.path.join(gen, spec['generated']['base']),
-                                     [os.path.join(gen, f) for f in spec['generated']['clips']], height_m)
-        kaykit.back_pennant(char, unit_id, height_m)
+        gen_spec = spec['generated']
+        gen = os.path.join(root, 'assets-build', gen_spec.get('dir', 'gen'))
+        body_m = height_m * spec.get('rider', {}).get('mount_height', 1.0)
+        char = kaykit.load_generated(os.path.join(gen, gen_spec['base']), [os.path.join(gen, f) for f in gen_spec['clips']], body_m,
+                                     bones=gen_spec.get('bones', 'generated'))
+        if spec.get('fit_length'):
+            # Size by the longest horizontal extent (spread wings or tail), not by height.
+            kaykit.set_action(char, spec['clips']['idle'][0], 0)
+            bpy.context.view_layer.update()
+            pts = [o.matrix_world @ Vector(c) for o in char.meshes for c in o.bound_box]
+            extent = max(max(p.x for p in pts) - min(p.x for p in pts), max(p.y for p in pts) - min(p.y for p in pts))
+            char.holder.scale = char.holder.scale * (spec['fit_length'] * height_m / max(1e-6, extent))
+        if spec.get('lift'):
+            # Flyers are anchored at their airborne position: raise the body so its middle sits on the anchor.
+            char.holder.location.z += spec['lift'] * height_m
+        if spec.get('rider'):
+            rider = mount_rider(kaykit, char, spec['rider'], unit_id, height_m)
+        elif spec.get('pennant', True):
+            kaykit.back_pennant(char, unit_id, height_m * spec.get('pennant_scale', 1.0))
     else:
         char = kaykit.load(spec['character'], keep=spec['keep'], hide=spec['hide'], height_m=height_m)
         for pack, weapon, socket in spec['weapons']:
@@ -114,7 +132,7 @@ def build_kaykit_unit(unit_id, spec, preview=False, skip_portrait=False):
         start = entry[2] if len(entry) > 2 else 0.0
         end = entry[3] if len(entry) > 3 else 1.0
         if name == 'walk':
-            fps = kaykit.walk_fps(char, action, frames, cfg['speed'] or 60)
+            fps = spec.get('walk_fps') or kaykit.walk_fps(char, action, frames, cfg['speed'] or 60)
             clips[name] = kaykit.clip(char, action, frames, loop=True, start=start, end=end, fps=fps)
         elif name == 'attack':
             impact = spec.get('impact') or kaykit.auto_impact(char, action, start, end)
@@ -133,21 +151,68 @@ def build_kaykit_unit(unit_id, spec, preview=False, skip_portrait=False):
     if preview:
         sequence = [s for s in sequence if s[1] == 0 or (s[0] == 'attack' and s[1] == clips['attack']['impact'])]
 
+    def pose_rider(name, action, sample):
+        if rider is None:
+            return
+        entry = spec['clips'][name]
+        start = entry[2] if len(entry) > 2 else 0.0
+        end = entry[3] if len(entry) > 3 else 1.0
+        length = kaykit.action_length(char, action)
+        t = (sample - start * length) / max(1e-6, (end - start) * length)
+        r_action, r_start, r_end = spec['rider']['clips'][name]
+        r_len = kaykit.action_length(rider, r_action)
+        kaykit.freeze_rider(rider, r_action, r_len * (r_start + (r_end - r_start) * min(1.0, max(0.0, t))), rider.seated)
+
+    base_loc = char.holder.location.copy()
+    base_rot = char.holder.rotation_euler.copy()
+
+    pin_bone = spec.get('pin')
+    pin_target = Vector((0.0, 0.0, spec.get('pin_z', 0.0) * height_m))
+
+    def apply_overlay(name, i):
+        """Place the body for the current frame (call after set_action). With 'pin', the named bone is held on the anchor,
+        cancelling root motion baked into the clip. 'overlays' layer whole-body motion (lunges, knock-backs, falls) for rigs
+        that lack those clips: keys (t, forward, up, pitch deg nose-down, roll deg), distances in unit heights, eased."""
+        fwd = up = pitch = roll = 0.0
+        keys = spec.get('overlays', {}).get(name) if name else None
+        if keys:
+            n = len(clips[name]['samples'])
+            t = i / max(1, n - 1)
+            a = max((key for key in keys if key[0] <= t), key=lambda key: key[0])
+            b = min((key for key in keys if key[0] >= t), key=lambda key: key[0])
+            f = 0.0 if b[0] == a[0] else (t - a[0]) / (b[0] - a[0])
+            f = f * f * (3 - 2 * f)
+            fwd, up, pitch, roll = (a[j] + (b[j] - a[j]) * f for j in range(1, 5))
+        yaw = base_rot[2]
+        char.holder.rotation_euler = (base_rot[0] + math.radians(pitch), base_rot[1] + math.radians(roll), yaw)
+        char.holder.location = base_loc
+        if pin_bone:
+            bpy.context.view_layer.update()
+            char.holder.location = base_loc + (pin_target - char.bone_world(char.bones[pin_bone]))
+        forward = Vector((math.sin(yaw), -math.cos(yaw), 0.0))
+        char.holder.location = char.holder.location + forward * fwd * height_m + Vector((0, 0, up * height_m))
+
     def render_pass(prefix):
         paths = []
         for k, (name, i, action, sample) in enumerate(sequence):
+            pose_rider(name, action, sample)
             kaykit.set_action(char, action, sample)
+            apply_overlay(name, i)
             path = os.path.join(tmp, f'{prefix}_{k:04d}.png')
             aow.render_still(path)
             paths.append(path)
         return paths
 
     base_paths = render_pass('base')
+    char.holder.location = base_loc
+    char.holder.rotation_euler = base_rot
     team_paths = []
     if aow.scene_has_team_material():
         aow.set_team_pass(True)
         team_paths = render_pass('team')
         aow.set_team_pass(False)
+        char.holder.location = base_loc
+        char.holder.rotation_euler = base_rot
     names = [f'{name}_{i:02d}' for (name, i, _, _) in sequence]
     meta = {name: {'frames': len(clips[name]['samples']), 'fps': clips[name]['fps'], 'loop': clips[name]['loop'],
                    'impact': clips[name]['impact']} for name in CLIP_ORDER}
@@ -164,10 +229,37 @@ def build_kaykit_unit(unit_id, spec, preview=False, skip_portrait=False):
                     'source': spec.get('source') or ('KayKit ' + spec['character'] + ' (CC0, Kay Lousberg)')},
     )
     if not skip_portrait and not preview:
+        kaykit.set_action(char, spec['clips']['idle'][0], 0)
+        apply_overlay(None, 0)
         render_kaykit_portrait(unit_id, char, height_m, os.path.join(root, 'public', 'assets', 'ui', 'portraits', unit_id + '.webp'), spec)
     if not preview:
         aow.save_blend(os.path.join(root, 'assets-source', 'blender', 'units', unit_id + '.blend'))
     print(f'[build_units] {unit_id}: {spec.get("source") or "KayKit " + spec["character"]}, {len(sequence)} frames, atlas {atlas_shape[1]}x{atlas_shape[0]} in {time.time() - started:.1f}s')
+
+
+def mount_rider(kaykit, mount, r, unit_id, height_m):
+    """Seat a KayKit character on a creature's back bone: a fixed seated lower body, upper-body clips per animation."""
+    from units import kaykit_units
+    rider = kaykit.load(r['character'], keep=r['keep'], hide=r.get('hide', ()), height_m=height_m * r['height'])
+    for pack, weapon, socket in r.get('weapons', ()):
+        kaykit.attach_weapon(rider, pack, weapon, socket)
+    team_rule = kaykit.cape_team_rule(rider)
+    kaykit.recolour(rider, r.get('recolour', ()), team_rule=team_rule, tag=unit_id + '_rider', team_parts=('Cape', 'Cloak'))
+    kaykit.set_action(rider, r['seat'], r.get('seat_frame', 0))
+    bpy.context.view_layer.update()
+    rider.seated = kaykit.capture_pose(rider)
+    # Put the rider's hips on the saddle point above the mount's back bone.
+    idle = mount.actions[next(k for k in mount.actions if 'Idle' in k)].name
+    kaykit.set_action(mount, next(k for k in mount.actions if mount.actions[k].name == idle), 0)
+    bpy.context.view_layer.update()
+    back = mount.bone_world(mount.bones['back'])
+    hips = rider.bone_world(rider.bones['hips'])
+    rider.holder.location += back - hips + Vector(r.get('seat_offset', (0.0, 0.0, 0.18))) * height_m
+    kaykit.attach_world(mount, rider.holder, 'back')
+    for o in rider.meshes:
+        if o not in mount.meshes:
+            mount.meshes.append(o)
+    return rider
 
 
 def render_kaykit_portrait(unit_id, char, height_m, out_path, spec):

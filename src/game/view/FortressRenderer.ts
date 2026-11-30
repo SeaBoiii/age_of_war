@@ -50,7 +50,7 @@ const DAMAGE_POINTS = [
 ];
 
 const PENNANT_OFFSET: Record<AgeId, { x: number; y: number }> = {
-  hearth: { x: -62, y: -410 },
+  hearth: { x: -86, y: -378 },
   arcane: { x: -40, y: -440 },
   beast: { x: -50, y: -430 },
   runeforge: { x: -60, y: -420 },
