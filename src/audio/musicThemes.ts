@@ -301,8 +301,9 @@ function pluck(ctx: AudioContext, rig: Rig, wave: OscillatorType, hz: number, ti
   osc.frequency.value = hz;
   const filter = ctx.createBiquadFilter();
   filter.type = 'lowpass';
-  filter.frequency.setValueAtTime(hz * 8, time);
-  filter.frequency.exponentialRampToValueAtTime(hz * 1.4, time + 0.14);
+  // Keep the sweep below the Nyquist limit: high arpeggio notes would otherwise ask for 28-56 kHz.
+  filter.frequency.setValueAtTime(Math.min(hz * 8, 18000), time);
+  filter.frequency.exponentialRampToValueAtTime(Math.min(hz * 1.4, 18000), time + 0.14);
   const g = envGain(ctx, time, level, 0.003, 0.16);
   const panner = ctx.createStereoPanner();
   panner.pan.value = pan;

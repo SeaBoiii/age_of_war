@@ -23,6 +23,8 @@ interface UnitView {
   anims: Record<string, UnitAnimMeta>;
   anchorX: number;
   anchorY: number;
+  /** 1 / the atlas render scale: frames rendered at 1.5x pixels per metre draw at 2/3 size. */
+  drawScale: number;
   hasTeam: boolean;
   lastHitAtMs: number;
   flashUntilMs: number;
@@ -101,7 +103,7 @@ export class UnitRenderer {
     const aura = scene.add.image(0, 0, 'fx_glow').setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
     const view: UnitView = {
       uid: 0, unitId: 'militia_swordsman', side: 'player', base, team, barBg, barFill, barShield, pip, aura,
-      state: 'idle', anims: {}, anchorX: 0.5, anchorY: 1, hasTeam: false, lastHitAtMs: -9999, flashUntilMs: 0, nextFlashAtMs: 0,
+      state: 'idle', anims: {}, anchorX: 0.5, anchorY: 1, drawScale: 1, hasTeam: false, lastHitAtMs: -9999, flashUntilMs: 0, nextFlashAtMs: 0,
       spectral: false, spectralKind: null, facing: 1, x: 0, y: 0, heightPx: 90, bodyWidth: 40, flying: false, large: false,
       stepTimer: 0, active: false,
     };
@@ -127,6 +129,7 @@ export class UnitRenderer {
     view.anchorX = meta.anchor?.x ?? 0.5;
     view.anchorY = meta.anchor?.y ?? 0.9;
     view.hasTeam = meta.hasTeam !== false;
+    view.drawScale = 1 / Math.max(0.25, Number(meta.renderScale ?? 1));
     view.state = 'idle';
     view.lastHitAtMs = -9999;
     view.flashUntilMs = 0;
@@ -422,8 +425,9 @@ export class UnitRenderer {
       const sx = unit.facing;
       // Hover bob for flyers.
       const bob = view.flying ? Math.sin((this.clockMs + unit.uid * 137) / 260) * 4 : 0;
-      view.base.setPosition(x, y + bob).setScale(sx, 1).setDepth(depth);
-      view.team.setPosition(x, y + bob).setScale(sx, 1).setDepth(depth + 0.0005);
+      const k = view.drawScale;
+      view.base.setPosition(x, y + bob).setScale(sx * k, k).setDepth(depth);
+      view.team.setPosition(x, y + bob).setScale(sx * k, k).setDepth(depth + 0.0005);
 
       if (view.state === 'idle' || view.state === 'walk') {
         const moving = Math.abs(unit.x - unit.prevX) > 0.01 && unit.state === 'advancing';

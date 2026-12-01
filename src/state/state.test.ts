@@ -128,6 +128,8 @@ describe('AI decisions', () => {
       sim.drainEvents();
     }
     expect(sim.sides.ai.stats.unitsDeployed).toBeGreaterThan(2);
+    // Past the first age gate, a wealthy and safe commander ascends.
+    sim.timeMs = Math.max(sim.timeMs, GAME_CONFIG.meta.ageGatesMs[0]! + 1);
     sim.sides.ai.gold = 5000;
     for (let i = 0; i < 60 * 10; i += 1) {
       ai.update(1000 / 60);

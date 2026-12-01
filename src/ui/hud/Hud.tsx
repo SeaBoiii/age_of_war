@@ -9,6 +9,7 @@ import type { BattleHud, GameUiState, ToastMessage, UnitCardHud } from '../../st
 import {
   AbilityGlyph,
   AgeEmblem,
+  ArtIcon,
   ClassGlyph,
   EchoIcon,
   FlameIcon,
@@ -335,7 +336,7 @@ function CommandOrb({ ability, hud, state }: { ability: BattleHud['abilities'][n
         <div className="orb-ring">
           <RingGauge value={ability.cooldownMs > 0 ? cooldownFrac : echoFrac} color={ability.cooldownMs > 0 ? '#c8b89a' : ability.affordable ? theme.css : '#5f7f99'} width={3.2} glow={ability.ready} />
         </div>
-        <AbilityGlyph ability={ability.id as AbilityId} size="52%" className="glyph" style={{ color: ability.ready ? '#fff6e0' : theme.css }} />
+        <AbilityGlyph ability={ability.id as AbilityId} age={AGE_IDS[hud.player.ageIndex]} size="64%" className="glyph" style={{ color: ability.ready ? '#fff6e0' : theme.css }} />
         {ability.cooldownMs > 0 && (
           <span className="absolute inset-0 grid place-items-center rounded-full bg-black/55 font-display font-bold tabular-nums" style={{ fontSize: fs(12, 2.2) }}>
             {Math.ceil(ability.cooldownMs / 1000)}
@@ -353,7 +354,9 @@ function CommandOrb({ ability, hud, state }: { ability: BattleHud['abilities'][n
 
 function TreasuryModule({ hud, state }: { hud: BattleHud; state: GameUiState }) {
   const nextAge = hud.player.ageIndex + 1 < GAME_CONFIG.ages.length ? GAME_CONFIG.ages[hud.player.ageIndex + 1]! : null;
-  const canAdvance = hud.advanceCost !== null && hud.gold >= hud.advanceCost;
+  const gated = hud.advanceGateMs > 0;
+  const canDrill = hud.drills.cost !== null && hud.gold >= hud.drills.cost;
+  const canAdvance = hud.advanceCost !== null && hud.gold >= hud.advanceCost && !gated;
   const f = hud.fortifications;
   const emptySlots = f.slots.filter((slot) => slot.state === 'empty').length;
   const cheapestBuild = Math.min(...f.options.map((o) => o.buildCost));
@@ -383,20 +386,40 @@ function TreasuryModule({ hud, state }: { hud: BattleHud; state: GameUiState }) 
         <span className="tabular-nums font-bold text-[var(--echo)]" style={{ fontSize: fs(10, 1.55) }}>{Math.floor(hud.echo)}</span>
       </div>
       <div className="mt-[calc(var(--u)*0.8)] grid grid-cols-2 gap-[calc(var(--u)*0.7)]">
-        <button type="button" className={`plaque ${canAdvance ? 'ready' : ''}`} disabled={hud.advanceCost === null} aria-disabled={!canAdvance}
-          title={nextAge ? `Advance to the ${nextAge.fullName} (E)` : 'Final age reached'}
-          onClick={() => { click(); gameBridge.dispatch({ type: 'advance_age' }); }}>
-          {state.settings.showHotkeys && <span className="keycap absolute right-[calc(var(--u)*-0.5)] top-[calc(var(--u)*-0.6)]" style={{ fontSize: fs(9, 1.2) }}>E</span>}
-          <span className="icon-well" style={{ width: px(4.6), height: px(4.6) }}>
-            <RingGauge value={hud.advanceCost ? hud.gold / hud.advanceCost : 1} color={canAdvance ? 'var(--gold)' : 'var(--bronze)'} width={3} glow={canAdvance} />
-            {nextAge ? <AgeEmblem age={nextAge.id} size={px(3)} /> : <AgeEmblem age="astral" size={px(3)} />}
-          </span>
-          <span className="flex min-w-0 flex-col leading-tight">
-            <span className="compact-hide engraved-label truncate" style={{ fontSize: fs(9, 1.2) }}>{nextAge ? 'Ascend' : 'Pinnacle'}</span>
-            <span className="font-display truncate font-bold" style={{ fontSize: fs(10, 1.5) }}>{nextAge ? nextAge.label : 'Final Age'}</span>
-            {hud.advanceCost !== null && <span className="flex items-center gap-0.5 tabular-nums font-bold" style={{ fontSize: fs(10, 1.4), color: canAdvance ? 'var(--gold)' : 'var(--bad)' }}><GoldIcon size="1em" />{fmtGold(hud.advanceCost)}</span>}
-          </span>
-        </button>
+        {nextAge ? (
+          <button type="button" className={`plaque ${canAdvance ? 'ready' : ''}`} disabled={hud.advanceCost === null} aria-disabled={!canAdvance}
+            title={nextAge ? `Advance to the ${nextAge.fullName} (E)` : 'Final age reached'}
+            onClick={() => { click(); gameBridge.dispatch({ type: 'advance_age' }); }}>
+            {state.settings.showHotkeys && <span className="keycap absolute right-[calc(var(--u)*-0.5)] top-[calc(var(--u)*-0.6)]" style={{ fontSize: fs(9, 1.2) }}>E</span>}
+            <span className="icon-well" style={{ width: px(4.6), height: px(4.6) }}>
+              <RingGauge value={hud.advanceCost ? hud.gold / hud.advanceCost : 1} color={canAdvance ? 'var(--gold)' : 'var(--bronze)'} width={3} glow={canAdvance} />
+              {nextAge ? <AgeEmblem age={nextAge.id} size={px(3)} /> : <AgeEmblem age="astral" size={px(3)} />}
+            </span>
+            <span className="flex min-w-0 flex-col leading-tight">
+              <span className="compact-hide engraved-label truncate" style={{ fontSize: fs(9, 1.2) }}>{nextAge ? 'Ascend' : 'Pinnacle'}</span>
+              <span className="font-display truncate font-bold" style={{ fontSize: fs(10, 1.5) }}>{nextAge ? nextAge.label : 'Final Age'}</span>
+              {hud.advanceCost !== null && gated && (
+                <span className="tabular-nums font-bold text-[var(--ink-soft)]" style={{ fontSize: fs(10, 1.4) }}>Opens {Math.floor(hud.advanceGateMs / 60000)}:{String(Math.ceil((hud.advanceGateMs % 60000) / 1000) % 60).padStart(2, '0')}</span>
+              )}
+              {hud.advanceCost !== null && !gated && <span className="flex items-center gap-0.5 tabular-nums font-bold" style={{ fontSize: fs(10, 1.4), color: canAdvance ? 'var(--gold)' : 'var(--bad)' }}><GoldIcon size="1em" />{fmtGold(hud.advanceCost)}</span>}
+            </span>
+          </button>
+        ) : (
+          <button type="button" className={`plaque ${canDrill ? 'ready' : ''}`} aria-disabled={!canDrill}
+            title={hud.drills.cost === null ? 'Veteran Drills: fully trained' : `Veteran Drills rank ${hud.drills.rank + 1}: +6% damage and health for your warriors (E)`}
+            onClick={() => { click(); gameBridge.dispatch({ type: 'buy_drill' }); }}>
+            {state.settings.showHotkeys && <span className="keycap absolute right-[calc(var(--u)*-0.5)] top-[calc(var(--u)*-0.6)]" style={{ fontSize: fs(9, 1.2) }}>E</span>}
+            <span className="icon-well" style={{ width: px(4.6), height: px(4.6) }}>
+              <RingGauge value={hud.drills.cost ? hud.gold / hud.drills.cost : 1} color={canDrill ? 'var(--gold)' : 'var(--bronze)'} width={3} glow={canDrill} />
+              <ArtIcon name="play" size={px(2.6)} />
+            </span>
+            <span className="flex min-w-0 flex-col leading-tight">
+              <span className="compact-hide engraved-label truncate" style={{ fontSize: fs(9, 1.2) }}>Drills {hud.drills.rank}/{hud.drills.maxRanks}</span>
+              <span className="font-display truncate font-bold" style={{ fontSize: fs(10, 1.5) }}>+{hud.drills.bonusPct}%</span>
+              {hud.drills.cost !== null && <span className="flex items-center gap-0.5 tabular-nums font-bold" style={{ fontSize: fs(10, 1.4), color: canDrill ? 'var(--gold)' : 'var(--bad)' }}><GoldIcon size="1em" />{fmtGold(hud.drills.cost)}</span>}
+            </span>
+          </button>
+        )}
         <button type="button" className={`plaque ${canTurret ? 'ready' : ''} ${panelOpen ? 'active' : ''}`} aria-expanded={panelOpen}
           title="Fortifications: build, upgrade and sell turrets (T)"
           onClick={() => { click(); gameBridge.dispatch({ type: 'set_turret_panel', open: !panelOpen }); }}>
@@ -522,8 +545,9 @@ export function Toasts({ state }: { state: GameUiState }) {
     return () => window.clearTimeout(timer);
   }, [state.toasts]);
   return (
-    <div className="pointer-events-none absolute left-1/2 flex -translate-x-1/2 flex-col items-center gap-[calc(var(--u)*0.6)]" style={{ top: px(19) }} role="status" aria-live="polite">
-      {state.toasts.map((toast) => (
+    <div className="toast-stack pointer-events-none absolute left-1/2 flex -translate-x-1/2 flex-col items-center gap-[calc(var(--u)*0.6)]" style={{ top: px(23.4) }} role="status" aria-live="polite">
+      {/* Only the newest few are shown so a burst of news never buries the battlefield; older ones still time out. */}
+      {state.toasts.slice(-3).map((toast) => (
         <div key={toast.id} className="toast-ribbon" style={{ ['--tone' as string]: TONES[toast.tone], fontSize: fs(11, 1.75) }}>
           <span className="tone-dot" />
           {toast.text}

@@ -1,0 +1,17 @@
+[
+  { "viewport": [1920, 1080] },
+  { "waitFor": "window.__aowBridge && window.__aowBridge.getState().loading.ready", "timeout": 60000 },
+  { "wait": 2600 },
+  { "eval": "window.__aowBridge.dispatch({type:'start_match'}); 'started'" },
+  { "wait": 1500 },
+  { "shot": "hf-01-home" },
+  { "eval": "(()=>{const s=window.__aowGame.scene.getScene('battle').sim; for (const side of ['player','ai']) { s.sides[side].gold=1e7; while(s.bases[side].slotsUnlocked<5) s.unlockTurretSlot(side); const av=s.getAvailableTurrets(side); for(let i=0;i<5;i++){ if(!s.getTurret(side,i)) s.buildTurret(side,i,av[i%av.length].id); s.upgradeTurretAt(side,i);} s.sides[side].gold=500;} return 'fortified'})()" },
+  { "wait": 2500 },
+  { "shot": "hf-02-home-fortified" },
+  { "eval": "(()=>{const s=window.__aowGame.scene.getScene('battle').sim; s.bases.player.hp = s.bases.player.maxHp*0.45; return 'damaged'})()" },
+  { "wait": 1500 },
+  { "shot": "hf-03-home-damaged" },
+  { "eval": "window.__aowBridge.dispatch({type:'camera',action:'enemy'}); 'enemy'" },
+  { "wait": 2200 },
+  { "shot": "hf-04-enemy" }
+]

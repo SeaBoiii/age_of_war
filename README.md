@@ -1,6 +1,6 @@
 # Age of War: Echoes — Chronicles of Ascension
 
-An original single-lane strategy game for the browser. Two strongholds face each other across one battlefield; you recruit warriors, push the front line, seize the relic at the centre, call on Echo commands and lead your civilisation through five fantasy ages until one fortress falls.
+An original single-lane strategy game for the browser. Two strongholds face each other across one long battlefield; you recruit warriors, push the front line, seize the relic at the centre, call on Echo commands and lead your civilisation through five fantasy ages until one fortress falls.
 
 ![Main menu](docs/screenshots/main-menu.webp)
 
@@ -9,14 +9,16 @@ No account, server or install is needed: it runs entirely in the browser and sav
 ## Highlights
 
 - **Five ages, fully re-forged.** Hearth, Arcane, Beast, Runeforge and Astral each bring their own four-unit roster, fortress, three turret designs and living battlefield. Each side's half of the field shows its own age, so a lopsided war looks lopsided.
+- **Every war reaches the final age.** Ages open on a shared timetable, fortresses are warded early on and cannot fall before 10:00, and an open age gets steadily cheaper, so on every difficulty both armies climb all the way to the Astral Age. Veteran Drills give gold a use once you get there.
+- **A long battlefield.** The lane is twice the width of the screen. Drag, scroll or use the keys to pan the camera, follow the front line, or jump anywhere with the lane map; the enemy stronghold is out of sight until you go and look.
 - **Turrets at the core.** Every age offers a marksman, a barrage and a rapid-fire turret, each upgradable Mk I → III. Open up to five turret slots on your fortress (new slots rise as platform towers), sell outdated turrets and rebuild with your current age's designs.
 - **Watch a Battle.** Pick two AI commanders and watch them fight at 1×, 2× or 4× speed, with a live War Chronicle narrating every recruit, turret, age and Echo command.
-- **Pre-rendered 2.5D art.** Every unit, fortress, turret, relic and environment layer is rendered from procedural Blender scenes by reproducible scripts, then packed into WebP atlases.
-- **Animation tied to the simulation.** Attacks have anticipation, strike and recovery; the strike frame lands exactly when the simulation applies damage. Units flinch, fall and fade; fortresses crack through damage stages and collapse in a closing cinematic.
+- **Pre-rendered 2.5D art.** Every unit, fortress, turret, relic and environment layer is rendered in Blender by reproducible scripts, then packed into WebP atlases. Thirteen warriors are rigged characters from the CC0 KayKit packs, re-coloured for each age and kitted out with age-specific weapons, crowns and banners; the militia swordsman, treant, runic golem, gyrocopter and comet sled are textured models generated for this project; the wolf rider's Barbarian rides a CC0 Quaternius wolf and the wyvern skirmisher is a realistic CC-BY wyvern (see [credits](#originality-and-credits)); the remaining units are procedural Blender models. Every age's stronghold and its turret towers are built from CC0 KayKit castle pieces in that age's palette (violet arcane stone, mossy beast hold around a living tree, basalt forge, marble citadel on a floating island), and the battlefields are wooded with CC0 Quaternius trees and KayKit village and forge buildings.
+- **Skeletal animation tied to the simulation.** Units walk, strike, flinch and fall using full-body skeletal clips (walk cycles, one- and two-handed swings, crossbow and rifle shots, spellcasts, throws, deaths). The strike frame lands exactly when the simulation applies damage. Fortresses crack through damage stages and collapse in a closing cinematic.
 - **Echo commands.** Four age-themed powers (rally, shield, summon, telegraphed strike) fuelled by Echo Energy earned in battle, with cooldowns and an anti-spam lockout. The AI plays by the same rules.
 - **The relic, doctrines and a late game that always resolves.** Hold the centre for income and Echo, pick a doctrine with real trade-offs, and Siege Fervor guarantees that no war lasts forever.
 - **Adaptive AI** with four documented difficulty levels, validated by a headless AI-vs-AI benchmark.
-- **A modern game interface**: chunky outlined display type, glossy bevelled buttons with a pressable lip, slate-and-gold panels, Blender-rendered resource icons and turret portraits, illustrated unit cards and cooldown rings, with layouts for desktop, phone landscape and phone portrait.
+- **A modern game interface**: chunky outlined display type, glossy bevelled buttons with a pressable lip, slate-and-gold panels with gilded corner ornaments, a painted logo and splash screen, painted menu and Echo command icons, age crests, painted skies and loading key art, Blender-rendered resource icons and turret portraits, illustrated unit cards and cooldown rings, with layouts for desktop, phone landscape and phone portrait.
 - **Two soundtracks**: the original *Echoes* score (an energetic, per-age electronic theme synthesised with the Web Audio API) or the licensed track *Glorious Morning* by Waterflame, selectable in Settings. Every sound effect is synthesised.
 
 ## Screenshots
@@ -49,7 +51,10 @@ Destroy the enemy fortress before yours falls. Every battle starts with both sid
 | Action | Keyboard | Mouse / touch |
 |---|---|---|
 | Recruit a unit | `1`–`4` | Tap a unit card |
-| Advance to the next age | `E` | Ascend plaque |
+| Advance to the next age (in the final age: train Veteran Drills) | `E` | Ascend / Drills plaque |
+| Pan the battlefield | `A` / `D` or `←` / `→` | Drag the battlefield, or scroll the mouse wheel |
+| Jump to your stronghold / the enemy's | `Home` / `End` | Home button on the lane map / tap the lane map |
+| Follow the front line | `C` | Eye button on the lane map |
 | Open the turrets panel | `T` (then `1`–`5` picks a slot) | Turrets plaque |
 | Rally / Aegis / Ancestral Echo | `Q` / `W` / `R` | Echo command orbs |
 | Chrono Strike | `F` to aim, then `F`, `Enter`, `Space` or click to fire | Tap the orb, then tap the battlefield |
@@ -59,17 +64,29 @@ Destroy the enemy fortress before yours falls. Every battle starts with both sid
 
 Shortcuts are ignored while typing or while a dialog or the pause menu is open. Hover (or focus) a unit card to see its stats and counters.
 
+The battlefield is 3,840 px wide, twice the 1,920 px view, so the battle opens on your stronghold and you scroll to find the enemy's. The camera glides with inertia after a drag, follows the front line when asked (Watch a Battle and the attract mode follow it automatically), and the lane map at the top shows both armies, the relic and your current view. Chrono Strike aims on release, so a drag never fires it by accident. Sound is panned and softened by where it happens relative to the camera.
+
 ### The five ages
 
-| Age | Units | Turrets (marksman / barrage / rapid) | Advance cost | Income | Fortress HP |
-|---|---|---|---|---|---|
-| Hearth | Militia Swordsman, Hedge Archer, Pike Guard, Firepot Thrower | Ballista, Stone Thrower, Volley Loft | — | 6/s | 2,000 |
-| Arcane | Ward Acolyte, Battlemage, Hexer, Spellblade | Runed Ballista, Ember Font, Frost Spire | 260 | 11/s | 3,000 |
-| Beast | Wolf Rider, Treant, Wyvern Skirmisher, Spirit Shaman | Thunder Harpoon, Boulder Sling, Thorn Spitter | 610 | 21/s | 4,600 |
-| Runeforge | Runic Golem, Rune Gunner, Siege Artificer, Gyrocopter | Runecannon, Rocket Battery, Storm Coil | 1,300 | 40/s | 7,000 |
-| Astral | Portal Knight, Starcaller, Void Reaper, Comet Lancer | Starfall Prism, Nova Mortar, Void Lance | 2,700 | 76/s | 10,400 |
+| Age | Units | Turrets (marksman / barrage / rapid) | Opens at | Advance cost | Income | Fortress HP |
+|---|---|---|---|---|---|---|
+| Hearth | Militia Swordsman, Hedge Archer, Pike Guard, Firepot Thrower | Ballista, Stone Thrower, Volley Loft | start | — | 6/s | 2,000 |
+| Arcane | Ward Acolyte, Battlemage, Hexer, Spellblade | Runed Ballista, Ember Font, Frost Spire | 1:30 | 220 | 11/s | 3,000 |
+| Beast | Wolf Rider, Treant, Wyvern Skirmisher, Spirit Shaman | Thunder Harpoon, Boulder Sling, Thorn Spitter | 3:30 | 500 | 21/s | 4,600 |
+| Runeforge | Runic Golem, Rune Gunner, Siege Artificer, Gyrocopter | Runecannon, Rocket Battery, Storm Coil | 5:30 | 1,000 | 40/s | 7,000 |
+| Astral | Portal Knight, Starcaller, Void Reaper, Comet Lancer | Starfall Prism, Nova Mortar, Void Lance | 7:30 | 2,000 | 76/s | 10,400 |
 
-Units belong to classes (light, heavy, ranged, cavalry, flying, siege, support, magic) with a counter matrix: pikes brace against cavalry, archers punish slow infantry, only some units can reach flyers, and siege engines wreck walls. Following an enemy into an age it already reached costs 30% less, and enemies defeated in your own third of the lane pay a 50% bigger bounty, so a side that falls behind can recover.
+Units belong to classes (light, heavy, ranged, cavalry, flying, siege, support, magic) with a counter matrix: pikes brace against cavalry, archers punish slow infantry, only some units can reach flyers, and siege engines wreck walls. Following an enemy into an age it already reached costs 45% less, and enemies defeated in your own third of the lane pay a 25% bigger bounty, so a side that falls behind can recover.
+
+### The journey through the ages
+
+Every war is meant to be a journey through all five ages, whatever the difficulty, so the pace of the war is shared by both sides:
+
+- **Age timetable.** Each age opens to both commanders at a fixed time (table above). The Ascend plaque counts down to the next opening, and a banner announces each new age.
+- **Knowledge spreads.** Once an age has opened, its advance cost falls steadily, to 15% of the list price two minutes later, so even a commander who is losing every fight can still ascend.
+- **Ward of Ages.** Fortresses take only 25% of siege damage at the start, rising evenly to full damage at 10:00, so an early rush hurts but cannot end the war.
+- **Bastion of Ages.** Before 10:00 a fortress cannot drop below 25% of its health. A banner announces when the Bastion fades.
+- **Veteran Drills.** In the final age the Ascend plaque becomes Drills: up to 10 ranks (400 gold, then ×1.5 each), each giving your warriors +6% damage and new recruits +6% health.
 
 ### Turrets and fortifications
 
@@ -83,7 +100,7 @@ Turret reach is capped at a little over a third of the lane and shrinks, along w
 
 ### Echo commands
 
-Echo Energy (max 100) builds from kills, units in combat, damage to the enemy fortress, advancing an age and holding the relic. After any cast, all commands lock for 3.5 seconds. Names and visuals change with your age (the Hearth Age calls them War Horn, Shield Wall, Echo of the First Hearth and Sundering Bell).
+Echo Energy (max 100) builds from kills, units in combat, damage to the enemy fortress, advancing an age and holding the relic. After any cast, all commands lock for 3.5 seconds. Names, icons and visuals change with your age: the Hearth Age calls them War Horn, Shield Wall, Echo of the First Hearth and Sundering Bell, the Beast Age Primal Howl, Barkskin, Echo of the Ward Circle and Thunderroot, and each age has its own set of four painted icons (shown on the command orbs and in the main menu's age showcase).
 
 | Command | Cost | Cooldown | Effect |
 |---|---|---|---|
@@ -98,18 +115,18 @@ Echo Energy (max 100) builds from kills, units in combat, damage to the enemy fo
 - **Doctrines.** On reaching the Arcane and Runeforge ages you adopt a doctrine, each with a drawback: *Vanguard* (sturdier frontline, weaker ranged and magic), *Arcane* (cheaper, stronger Echo commands, weaker turret) or *Siege* (fortress-breaking power, frailer units).
 - **Population cap.** Each side fields at most 14 warriors (summons excluded). The production queue holds 5.
 - **Last Stand.** When a fortress drops below 35% health, two defenders rally to it (60 s cooldown).
-- **Siege Fervor.** From 7:00, one stack per minute up to 14. Each stack makes fortresses take +22% damage, turrets deal −10% (to a 30% floor) and reach less far, warriors deal +6%, income rises 8%, and shields, barriers and regeneration weaken by 8% (to a 20% floor). Even two perfectly matched turret walls eventually break.
+- **Siege Fervor.** From 10:30, one stack every 45 seconds up to 14. Each stack makes fortresses take +22% damage, turrets deal −10% (to a 30% floor) and reach less far, warriors deal +6% (and a further +10% against targets in the enemy's half of the lane), income rises 8%, and shields, barriers and regeneration weaken by 8% (to a 20% floor). Even two perfectly matched turret walls eventually break.
 
 ### Difficulty
 
 | Difficulty | Behaviour | Resource modifier |
 |---|---|---|
-| Casual | Slow to react, rarely uses Echo commands, makes mistakes | −15% income |
+| Casual | Slow to react, rarely uses Echo commands, makes mistakes | −20% income |
 | Normal | Reads the lane and answers your army composition | none |
-| Veteran | Sharp counters, disciplined age timing, well-timed commands | +6% income |
-| Nightmare | Near-optimal decisions, 0.3 s reactions | +12% income |
+| Veteran | Sharp counters, disciplined age timing, well-timed commands | +10% income |
+| Nightmare | Near-optimal decisions, 0.3 s reactions | +20% income |
 
-Resource bonuses are shown in-game. The AI uses exactly the same commands as the player (it cannot spawn for free or see anything you cannot), weighs counters, banks for ages, builds, upgrades and replaces turrets for the threats it sees, grows its wall in later ages, contests the relic and times its Echo commands.
+On every difficulty both sides reach the Astral Age before the war is decided (see the benchmark below); difficulty decides how hard the climb is, not whether you see the end of it. Resource bonuses are shown in-game. The AI uses exactly the same commands as the player (it cannot spawn for free or see anything you cannot), weighs counters, banks for ages, builds, upgrades and replaces turrets for the threats it sees, grows its wall in later ages, contests the relic and times its Echo commands.
 
 **Watch a Battle** (main menu) pits any two difficulties against each other. Both sides are AI, the speed can be set to 1×, 2× or 4×, and the War Chronicle narrates the fight. Watching never grants rewards.
 
@@ -142,12 +159,12 @@ Measured with the QA harness in headless Chrome with hardware ANGLE on the devel
 
 | Scenario | Frame rate | JS heap |
 |---|---|---|
-| 1920×1080, High, AI vs AI, full armies | 238–242 fps (headless ceiling) | 58 MB at 60 s |
-| 844×390 @2× (phone landscape), Medium, 4× CPU slowdown, full armies | 147–187 fps, mean ≈176 | 48 MB at 45 s |
+| 1920×1080, High, AI vs AI, full armies on the long lane | 223–242 fps (headless ceiling) | 54 MB at 60 s |
+| 844×390 @2× (phone landscape), Medium, 4× CPU slowdown, full armies | 142–198 fps, mean ≈170 | 65 MB at 41 s |
 
 The throttled run slows only the CPU, not the GPU, so treat it as an approximation of a mid-range phone rather than a measurement on one.
 
-The production build is about 1.48 MB of Phaser (340 kB gzip, kept as its own long-cached chunk), 530 kB of game code (158 kB gzip) and 8.4 MB of WebP art, loaded per age as the match needs it. The optional 2.2 MB music track is fetched only when it is selected.
+The production build is about 1.48 MB of Phaser (340 kB gzip, kept as its own long-cached chunk), 545 kB of game code (163 kB gzip) and 14.5 MB of WebP art, loaded per age as the match needs it. The optional 2.2 MB music track is fetched only when it is selected.
 
 ## Balance benchmark
 
@@ -158,26 +175,29 @@ npm run benchmark -- --matches 200 --seed 777          # Normal vs Normal with d
 npm run benchmark -- --suite --matches 120 --seed 777  # difficulty ladder
 ```
 
-Normal vs Normal, 200 matches (`docs/benchmark/normal-mirror.json`):
+Matches are capped at 40 minutes. Normal vs Normal, 200 matches (`docs/benchmark/normal-mirror.json`):
 
 | Metric | Result | Target |
 |---|---|---|
-| Win split | 43.0% / 57.0% (300-match mirrors on two other seeds: 51/49 and 48/52) | 40–60% |
-| Median match length | 6.7 min (p10 5.0, p90 13.8) | 6–12 min |
-| First clash | 13.9 s (AI recruits instantly) | about 15–25 s |
-| Timeouts or stalemates (20 min cap) | 0.5% | under 5% |
-| Echo commands per side | about 20 | used regularly |
-| Turrets per side | 2.1 slots, 1.4 built, 1.8 upgrades; 9% of all kills | a real part of every match |
+| Win split | 52.0% / 48.0% | 40–60% |
+| Both sides reach the Astral Age | 100% | 95% or more |
+| Median match length | 16.9 min (p10 14.7, p90 23.0) | 12–22 min |
+| First clash | 28.4 s on the long lane (AI recruits instantly) | 20–35 s |
+| Timeouts or stalemates | 0% | under 5% |
+| Echo commands per side | about 38 | used regularly |
+| Turrets per side | 4.4 slots, 5.4 built, 5.3 upgrades, 4.0 standing at the end; 8% of all kills | a real part of every match |
 
-Difficulty ladder, 120 matches per pairing (`docs/benchmark/difficulty-ladder.json`, seed 777; re-checked on seeds 4242 and 9001):
+Difficulty ladder, 120 matches per pairing (`docs/benchmark/difficulty-ladder.json`, seed 777):
 
-| Pairing | Stronger side wins | Timeouts |
-|---|---|---|
-| Normal vs Casual | 57–63% | 0–2.5% |
-| Veteran vs Normal | 68–74% | 0% |
-| Nightmare vs Veteran | 58–65% | 0% |
+| Pairing | Stronger side wins | Both reach the Astral Age | Timeouts |
+|---|---|---|---|
+| Normal vs Casual | 65.8% | 100% | 0% |
+| Veteran vs Normal | 64.2% | 100% | 0% |
+| Nightmare vs Veteran | 79.2% | 100% | 0% |
 
-Stronger commanders also fortify more: Nightmare-vs-Veteran matches average 2.3–2.6 slots and about 2 turrets standing per side at the end. Forcing every AI to grow a big wall flattened the ladder (a weaker AI that spent less on turrets beat a stronger one), so wall growth is a gentle per-age nudge on top of the AI's own cost-benefit choices.
+During tuning, 60-match ladders on seeds 4242 and 9001 also had every match reach the Astral Age, with the stronger side winning 60–78% and timeouts under 2%. Stronger commanders fortify more (about 4.2 turrets built per side in Normal vs Casual, 5.9 in Nightmare vs Veteran), but wall growth stays a gentle per-age nudge on top of the AI's own cost-benefit choices: forcing every AI to build a big wall flattened the ladder.
+
+What keeps every difficulty on the journey: the shared age timetable stops a strong side from racing ahead, age costs that fall after each opening let a losing side keep up, and the Ward and Bastion of Ages stop an early lead from ending the war before the final age. In the final age, Veteran Drills and Siege Fervor turn a lead into a win.
 
 ## Development
 
@@ -190,7 +210,7 @@ npm run build        # type-check + production build into dist/
 npm run preview
 ```
 
-**Tests** (`src/**/*.test.ts`, 32 tests) cover recruitment and queue limits, damage timing, death and bounties, projectiles, age advancement and turret reforging, turret slots, building, selling, upgrades and flyer targeting, Echo costs, cooldowns and lockout, Chrono Strike telegraphs, spectral summons, relic capture and contesting, victory, determinism, the anti-stalemate rules (including a 12-seed no-stall check), AI decisions, save migration and sanitising, turret stats and achievements, audio settings, pause and restart flow, and config validation.
+**Tests** (`src/**/*.test.ts`, 37 tests) cover recruitment and queue limits, damage timing, death and bounties, projectiles, age advancement and turret reforging, turret slots, building, selling, upgrades and flyer targeting, Echo costs, cooldowns and lockout, Chrono Strike telegraphs, spectral summons, relic capture and contesting, victory, determinism, the age timetable, falling age costs, the Ward and Bastion of Ages and Veteran Drills, the anti-stalemate rules (a 12-seed check that strong AI pairings finish within 30 minutes with both sides in the final age), AI decisions, save migration and sanitising, turret stats and achievements, audio settings, pause and restart flow, and config validation.
 
 **Browser QA.** `scripts/qa/cdp.mjs` drives a local Chrome or Edge in headless mode over the DevTools protocol, with no extra dependencies, and runs JSON scenarios. It steps through waits, script evaluation, key presses, clicks, viewport changes, CPU throttling and screenshots, and reports console errors.
 
@@ -198,22 +218,34 @@ npm run preview
 node scripts/qa/cdp.mjs --url "http://localhost:5173/?qa" --scenario scripts/qa/scenarios/ui.json --out qa-shots --width 1920 --height 1080
 ```
 
-Scenarios include `smoke`, `ages` (all five ages), `ui` (menu → setup → battle → doctrine → pause → results), `ui-tour`, `ui-mobile-landscape`, `ui-mobile-portrait`, `panels`, `turrets-watch` (fortifications panel and Watch a Battle), `codex-chronicle`, `perf`, `perf-mobile` and `readme` (regenerates the screenshots above).
+Scenarios include `smoke`, `ages` (all five ages), `ui` (menu → setup → battle → doctrine → pause → results), `ui-tour`, `ui-mobile-landscape`, `ui-mobile-portrait`, `panels`, `turrets-watch` (fortifications panel and Watch a Battle), `codex-chronicle`, `long-lane` (camera follow, enemy base, lane map), `journey` (age countdown, age openings, Veteran Drills), `pause-narrow` (pause menu on tall and narrow screens), `splash` (splash, menu logo, phone layouts), `hero-test` (generated swordsmen in battle), `beast-creatures` (wolf riders and wyverns), `hearth-fort` (castle, slot towers, damage), `fortress-ages` (every age's stronghold and towers), `perf`, `perf-mobile` and `readme` (regenerates the screenshots above). The dev server reloads the page when any project file changes, so don't run the benchmark or edit files while a scenario is running.
 
 ### Art pipeline (Blender)
 
-All sprites are rendered from procedural Blender scenes; the player never needs Blender.
+All sprites are rendered in Blender by scripts; the player never needs Blender. The character packs and generated sources are downloaded into the git-ignored `assets-build/` folder first, pinned and checked against manifests:
 
 ```bash
+python scripts/assets/fetch_kaykit.py      # KayKit Adventurers, Skeletons and Medieval Hexagon (CC0), pinned commits, SHA-256 checked
+python scripts/assets/fetch_generated.py   # generated models and images listed in generated_manifest.json
+python scripts/assets/fetch_thirdparty.py  # Quaternius wolf and trees (CC0); lists how to get the CC-BY Sketchfab wyvern
+python scripts/assets/import_generated.py  # painted icons, crests, ornaments, skies and key art -> public/assets
+bash scripts/assets/codex_echo_icons.sh    # per-age Echo icons with the Codex CLI image tool (needs a signed-in Codex)
+python scripts/assets/import_echo_icons.py # chroma-key cut-out of those icons -> public/assets/ui/art/echo_<age>_<ability>.webp
+bash scripts/assets/codex_portraits.sh     # painted unit card portraits (each unit's Blender portrait as the identity reference)
+bash scripts/assets/codex_turrets.sh       # painted turret head concepts; meshes from them with SAM 3 -> assets-build/gen/turrets/
+blender -b --factory-startup -P scripts/assets/render_pose_refs.py  # clay T-pose references of the KayKit warriors
+bash scripts/assets/codex_units.sh         # full-body T-pose concepts of those warriors, repainted from the card portraits
+python scripts/assets/key_unit_concepts.py # chroma background for SAM 3; body meshes from them -> assets-build/gen/units/
+python scripts/assets/import_portraits.py  # -> public/assets/ui/portraits_painted/ and src/ui/paintedPortraits.ts
 blender -b --factory-startup -P scripts/assets/build_units.py -- --all
 blender -b --factory-startup -P scripts/assets/build_structures.py -- --all
 blender -b --factory-startup -P scripts/assets/build_environments.py -- --all
 blender -b --factory-startup -P scripts/assets/build_icons.py
 ```
 
-- `scripts/assets/lib/` provides scene setup with an orthographic camera tilted 11°, materials with procedural surface detail (wood grain, metal scratches, cloth weave, stone cells, skin pores and cavity occlusion), high-segment primitives with subdivision-softened bodies and lathed limbs, forward-kinematics rigs and baked procedural animation (idle, walk, attack with anticipation, hit, death; 1.75× more frames per animation than the first art pass), a team-colour mask pass, and atlas packing (trim, outline, shelf-pack into WebP with Phaser JSON and per-frame anchors).
-- `scripts/assets/{units,structures,environments}/` hold one module per age; `units/vanguard.py` adds the five newer units and `lib/turret_kits.py` the barrage and rapid turrets and the slot platform towers.
-- Outputs: `public/assets/atlases/{units,structures}/`, `public/assets/ui/portraits/`, `public/assets/ui/turrets/` (turret portraits), `public/assets/ui/icons/` (resource icons), `public/assets/environments/<age>/`. Source `.blend` files are saved to `assets-source/blender/`.
+- **Warriors.** `units/kaykit_units.py` defines 13 warriors on KayKit characters (`lib/kaykit.py`). Their bodies are painted: `lib/paintedunit.py` takes the mesh SAM 3 reconstructed from each unit's Codex concept (painted over a clay render of the KayKit T-pose, in the card portrait's look), turns and scales it onto the KayKit skeleton, refits the arm and leg joints to the painted limbs while keeping KayKit's bone directions and rolls (so every KayKit clip plays unchanged), and skins it with bone-heat weights from a watertight voxel proxy. SAM 3 lifts the character without what it holds, so each hand item is built from the painting: the painted pixels the reconstructed body does not cover, at the hand, are inflated into a rounded solid textured with the painting, then turned with the fist into KayKit's grip and parented to the hand. Saturated blue cloth in the painted textures becomes the team colour. Without the downloaded meshes the units fall back to the dressed KayKit characters: an age palette swapped into the texture atlas, metal and occlusion masks for richer shading, a team-coloured cape, hood or hat (or a banner on its back), and age props attached to the hand sockets (pikes, firepots, rune rifles, scythes, crowns, antlers). Their skeletal clips (walk, one- and two-handed attacks, shots, casts, throws, hits and deaths) are resampled to the game's frame counts, walk speed is matched to the simulation, and the strike frame is found from the fastest hand motion. `units/generated_units.py` builds the militia swordsman, treant and runic golem from generated, auto-rigged models with library clips (generated meshes are decimated and turned to face forward before auto-rigging), the wolf rider from the Quaternius wolf's own clips with a seated KayKit rider whose upper body plays its own clips in step, and the wyvern from a single flight loop with its root motion cancelled and whole-body motion layered on for the dive-bite, knock-back and fall; the gyrocopter and comet lancer put generated hulls on the procedural rigs in `units/vanguard.py`. The remaining units are procedural.
+- **Everything else.** `scripts/assets/lib/` also provides scene setup with an orthographic camera tilted 11°, procedural materials (wood grain, metal scratches, cloth weave, stone cells), procedural rigs and baked animation for the procedural units, a team-colour mask pass, and atlas packing (trim, outline, shelf-pack into WebP with Phaser JSON, per-frame anchors and a render scale). `scripts/assets/{structures,environments}/` hold one module per age and `lib/turret_kits.py` the barrage and rapid turrets and the slot platform towers. `lib/kaymedieval.py` places, re-themes (blue swatches become the team colour) and sooty-damages KayKit castle pieces, and stacks trimmed tower shafts to any deck height; `lib/fortkit.py` builds every age's stronghold from them (one composition, a palette and accents per age); `lib/envassets.py` places the Quaternius trees as linked copies with per-age leaf tints and depth haze.
+- Outputs: `public/assets/atlases/{units,structures}/`, `public/assets/ui/portraits/`, `public/assets/ui/turrets/`, `public/assets/ui/icons/`, `public/assets/ui/art/` (painted icons, crests, ornaments, key art), `public/assets/environments/<age>/`. Source `.blend` files are saved to `assets-source/blender/`.
 - The scripts run through Blender's command line; during development a live Blender MCP connection was also used to preview models. Assets were built with a Blender 5.x build.
 
 ### Project structure
@@ -221,12 +253,12 @@ blender -b --factory-startup -P scripts/assets/build_icons.py
 ```
 src/game/config/     gameConfig.json (all balance data) + validating resolver
 src/game/sim/        MatchSim (headless deterministic simulation) and AiController
-src/game/view/       Phaser renderers: units, fortresses, projectiles, battlefield, FX, Echo
+src/game/view/       Phaser renderers: units, fortresses, projectiles, battlefield, FX, Echo; CameraRig (drag, inertia, follow)
 src/game/scenes/     BattleScene: drives the sim, renderers, attract mode and cinematics
 src/game/content/    codex text, progression, challenges and achievements
 src/audio/           Web Audio engine, SFX recipes, per-age Echoes score, optional licensed track
 src/state/           UI/game bridge, persistence and save migration
-src/ui/              React HUD, fortifications and spectator decks, menus, dialogs, ornaments
+src/ui/              React HUD, lane map, fortifications and spectator decks, menus, dialogs, ornaments
 src/styles/skin.css  the modern game-UI skin layered over src/index.css
 scripts/             benchmark, QA harness and scenarios, Blender asset pipeline
 ```
@@ -245,7 +277,17 @@ All asset URLs go through Vite's `BASE_URL`; Phaser's loader uses it as its `bas
 
 ## Originality and credits
 
-Age of War: Echoes is an original game in the lane-warfare genre. Its ages, units, art, interface, sound effects and the *Echoes* score are created for this project. It does not reuse names, art or levels from any existing game.
+Age of War: Echoes is an original game in the lane-warfare genre. Its ages, units, interface, sound effects and the *Echoes* score are created for this project, and it does not reuse names, art or levels from any existing game.
+
+Character models: the 13 KayKit-based warriors are built from the [KayKit Adventurers](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0) and [KayKit Skeletons](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0) character packs by Kay Lousberg, released under CC0 (no attribution required; credited with thanks). Their skeletons and animation clips drive the painted bodies, and the re-textured, re-equipped KayKit models remain the fallback.
+
+Castle pieces: every stronghold, the turret towers, the Hearth village and far castle, the Runeforge halls and their props come from the [KayKit Medieval Hexagon Pack](https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0) by Kay Lousberg (CC0).
+
+Trees: "Tree" (two variants), "Twisted Tree", "Pine" and "Dead Tree" by [Quaternius](https://quaternius.com) via Poly Pizza (CC0), tinted per age.
+
+Creatures: the wolf rider's mount is "Wolf" by [Quaternius](https://quaternius.com) ([Poly Pizza](https://poly.pizza/m/P1gU3Qkr9r), CC0). The wyvern skirmisher is ["Animated Dragon Three Motion Loops"](https://sketchfab.com/3d-models/eca98cf6cd084c1596cecf716e110c29) by LasquetiSpice, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); for the game it was resized, its root motion removed, attack, hit and death motions added, and it was re-lit and rendered to sprites. Sources and checksums are in `scripts/assets/thirdparty_manifest.json`.
+
+AI-generated assets: the militia swordsman, treant, runic golem, gyrocopter hull and comet sled models, the logo, the splash and loading art, and the painted menu and Echo icons, age crests, corner ornaments and sky layers were generated for this project with [Higgsfield](https://higgsfield.ai) (Meshy and Tripo image-to-3D, Meshy auto-rigging and library animation clips for the models; Nano Banana 2 and GPT Image for the concept art and 2D art), then processed and rendered by the scripts above. They were not modelled in Blender. Every generated file is listed with its model and job ID in `scripts/assets/generated_manifest.json`. The 20 per-age Echo command icons and the 21 painted unit card portraits were generated with the image tool of OpenAI's Codex CLI (the icons with the shared Echo icons as a style reference, the portraits with each unit's own Blender portrait as an identity reference and the Echo icons for style); their prompts are in `scripts/assets/codex_echo_icons.sh` and `scripts/assets/codex_portraits.sh`. The Blender portraits stay in `public/assets/ui/portraits/` as the fallback. The 15 turret heads were painted as concepts with Codex in the same style and reconstructed as textured meshes with Meta's SAM 3 image-to-3D model (through Higgsfield); `lib/turretmesh.py` turns, sizes and seats them on the turret mounts and adds the Mk II and III trims and the recoil frame, and the procedural heads remain as the fallback. The 13 KayKit-skeleton warriors were painted the same way as full-body T-pose concepts (`scripts/assets/codex_units.sh`, each with its card portrait as the identity reference and a clay render of its KayKit T-pose for pose and proportions) and their bodies reconstructed with SAM 3; their hand items are built from the paintings by `lib/paintedunit.py`, and the skeletons and animation clips are KayKit's.
 
 Music: the optional track *Glorious Morning* by Waterflame (`public/assets/music/glorious-morning-waterflame.mp3`) is used under a licence held by the project owner. It is not covered by this repository's code licence, is off by default, and is only downloaded when a player selects it in Settings.
 

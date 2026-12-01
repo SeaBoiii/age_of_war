@@ -1,8 +1,9 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { assetUrl } from './assetUrl';
 
 /** Drawn ornaments shared by every panel: filigree corners, dividers, ribbons and gauges. */
 
-function CornerSvg({ style }: { style: CSSProperties }) {
+export function CornerSvg({ style }: { style: CSSProperties }) {
   return (
     <svg viewBox="0 0 40 40" className="pointer-events-none absolute" style={style} aria-hidden="true">
       <path d="M2 38V14C2 7 7 2 14 2h24" fill="none" stroke="var(--bronze-hi)" strokeWidth="1.6" />
@@ -14,15 +15,24 @@ function CornerSvg({ style }: { style: CSSProperties }) {
   );
 }
 
+/** A painted gilded corner (generated art); the vector corner stays as the fallback underneath. */
+function CornerArt({ style }: { style: CSSProperties }) {
+  return (
+    <span className="corner-art pointer-events-none absolute" style={{ ...style, backgroundImage: `url(${assetUrl('assets/ui/art/ornament_corner.webp')})` }} aria-hidden="true" />
+  );
+}
+
 /** Four filigree corners positioned on the parent (which must be position: relative). */
 export function Corners({ size = 'calc(var(--u, 1cqh) * 3.4)', inset = '-1px' }: { size?: string; inset?: string }) {
-  const base: CSSProperties = { width: size, height: size };
+  // The painted filigree is drawn a little larger than the old vector corner and hangs just outside the frame.
+  const big: CSSProperties = { width: `calc(${size} * 1.9)`, height: `calc(${size} * 1.9)` };
+  const outset = `calc(${inset} - ${size} * 0.22)`;
   return (
     <>
-      <CornerSvg style={{ ...base, top: inset, left: inset }} />
-      <CornerSvg style={{ ...base, top: inset, right: inset, transform: 'scaleX(-1)' }} />
-      <CornerSvg style={{ ...base, bottom: inset, left: inset, transform: 'scaleY(-1)' }} />
-      <CornerSvg style={{ ...base, bottom: inset, right: inset, transform: 'scale(-1,-1)' }} />
+      <CornerArt style={{ ...big, top: outset, left: outset }} />
+      <CornerArt style={{ ...big, top: outset, right: outset, transform: 'scaleX(-1)' }} />
+      <CornerArt style={{ ...big, bottom: outset, left: outset, transform: 'scaleY(-1)' }} />
+      <CornerArt style={{ ...big, bottom: outset, right: outset, transform: 'scale(-1,-1)' }} />
     </>
   );
 }

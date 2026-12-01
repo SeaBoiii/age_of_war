@@ -78,6 +78,9 @@ export class AudioEngine {
 
   private intensity = 0;
 
+  /** World x at the centre of the camera: sounds pan and fade relative to it. */
+  private listenerX = 960;
+
   private intensityTarget = 0;
 
   private seed = 1;
@@ -219,11 +222,12 @@ export class AudioEngine {
     const pitchVar = recipe.pitchVariation ?? 0.06;
     source.playbackRate.value = (options.pitch ?? 1) * (1 + (Math.random() * 2 - 1) * pitchVar);
     const gain = ctx.createGain();
-    gain.gain.value = (options.volume ?? 1) * recipe.gain;
+    const offscreen = options.pan === undefined ? 0 : Math.max(0, Math.abs(options.pan) - 1);
+    gain.gain.value = (options.volume ?? 1) * recipe.gain * Math.max(0.22, 1 - offscreen * 0.5);
     let node: AudioNode = gain;
     if (options.pan !== undefined && ctx.createStereoPanner) {
       const panner = ctx.createStereoPanner();
-      panner.pan.value = Math.max(-1, Math.min(1, options.pan));
+      panner.pan.value = Math.max(-0.9, Math.min(0.9, options.pan * 0.8));
       gain.connect(panner);
       node = panner;
     }
@@ -245,6 +249,10 @@ export class AudioEngine {
     source.start();
   }
 
+  public setListenerX(x: number): void {
+    this.listenerX = x;
+  }
+
   public ui(sound: UiSound): void {
     const map: Record<UiSound, SfxName> = {
       click: 'ui_click', hover: 'ui_hover', deny: 'ui_deny', queue: 'ui_queue', doctrine: 'chime',
@@ -263,7 +271,8 @@ export class AudioEngine {
       return;
     }
     const vol = ambient ? 0.22 : 1;
-    const pan = (x: number) => (x / 1920) * 1.6 - 0.8;
+    // Raw offset from the camera in half-screens: beyond +-1 the source is off-screen and fades with distance.
+    const pan = (x: number) => (x - this.listenerX) / 960;
     switch (event.type) {
       case 'unit_strike': {
         const unit = sim.units.find((u) => u.uid === event.uid);

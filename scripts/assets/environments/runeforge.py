@@ -60,15 +60,31 @@ def build_mid():
     lava = aow.preset('ember')
     rune = aow.preset('rune_orange')
     points = {}
+    from lib import kaymedieval as km, fortkit
+    halls = km.Kit('runeforge_halls') if km.available() else None
     for k, x in enumerate((-30, -22, -14, 15, 23, 31)):
         y = rng.uniform(8, 13)
         w = rng.uniform(3.5, 5.0)
         h = rng.uniform(3.0, 4.5)
-        box(f'forge{k}', (w, 3.0, h), (x, y, h / 2), stone, None, bevel=0.08)
-        box(f'forge_roof{k}', (w + 0.4, 3.4, 0.4), (x, y, h + 0.2), iron, None, bevel=0.05)
-        box(f'forge_door{k}', (1.0, 0.1, 1.4), (x, y - 1.55, 0.7), lava, None, bevel=0.04)
-        ek.chimney(f'stack{k}', (x + w * 0.3, y + 0.5, h), rng.uniform(3.5, 6.0), brick, band=iron)
+        if halls is not None:
+            # KayKit smithies and mines in the Runeforge basalt palette, with glowing doors and brick stacks.
+            halls.piece('building_blacksmith_blue' if k % 2 == 0 else 'building_mine_blue', None, (x, y, 0.2), rotation=(k * 23) % 40 - 20,
+                        scale=w * 0.95)
+            box(f'forge_door{k}', (1.0, 0.1, 1.2), (x, y - 1.6, 0.6), lava, None, bevel=0.04)
+        else:
+            box(f'forge{k}', (w, 3.0, h), (x, y, h / 2), stone, None, bevel=0.08)
+            box(f'forge_roof{k}', (w + 0.4, 3.4, 0.4), (x, y, h + 0.2), iron, None, bevel=0.05)
+            box(f'forge_door{k}', (1.0, 0.1, 1.4), (x, y - 1.55, 0.7), lava, None, bevel=0.04)
+        stack_h = rng.uniform(3.5, 6.0)
+        if halls is not None:
+            # Rooted on the ground just behind the hall (KayKit halls are lower than the old boxes).
+            ek.chimney(f'stack{k}', (x + w * 0.3, y + 1.4, 0.2), h + stack_h, brick, band=iron)
+        else:
+            ek.chimney(f'stack{k}', (x + w * 0.3, y + 0.5, h), stack_h, brick, band=iron)
         points[f'chimney{k}'] = (x + w * 0.3, y + 0.5, h + 5.0)
+    if halls is not None:
+        halls.theme(rules=fortkit.THEMES['runeforge'] + [{'hue': 0.6, 'tol': 0.08, 'sat_min': 0.25, 'to_hue': 0.03, 'sat_mul': 0.7, 'val_mul': 0.6}],
+                    team=False)
     for k in range(5):
         x = -24 + k * 12 + rng.uniform(-2, 2)
         ek.chimney(f'tall_stack{k}', (x, rng.uniform(14, 17), 0), rng.uniform(7, 10), brick, band=iron)
@@ -84,6 +100,12 @@ def build_mid():
         box(f'channel{k}', (6.0, 0.4, 0.1), (rng.uniform(-30, 30), rng.uniform(3, 6), 0.05), rune, None, rotation=(0, 0, rng.uniform(-8, 8)), bevel=0.02)
     for k in range(10):
         ek.rock(f'slag{k}', (rng.uniform(-34, 34), rng.uniform(3, 8), 0.2), size=rng.uniform(0.6, 1.2), mat=stone, rng=rng)
+    from lib import envassets as ea
+    if ea.available():
+        # Charred dead trees between the forges.
+        for k, x in enumerate((-34, -26, -18, -9, -4, 6, 11, 19, 27, 35)):
+            ea.tree('dead', (x + rng.uniform(-1.5, 1.5), rng.uniform(5.5, 10.5), 0.3), rng.uniform(3.6, 5.4), rotation=k * 71, haze=0.45,
+                    haze_color='#2a1c17')
     return points
 
 

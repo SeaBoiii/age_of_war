@@ -57,19 +57,31 @@ def build_far():
         ek.hill(f'near_hill{k}', (x, 12, 0), (rng.uniform(8, 13), 5), rng.uniform(3, 6), base2, seed=k + 20)
     # Hilltop castle silhouette (landmark) on the left, distant forest bumps everywhere.
     ek.hill('castle_hill', (-21, 24, 0), (8, 5), 7.5, base, seed=99)
-    castle = empty('castle', location=(-21, 24, 6.9))
-    stone = hazy('far_stone', '#b8ad9a', amount=0.45)
-    roof = hazy('far_roof', '#8c4a3a', amount=0.4)
-    box('c_keep', (3, 2, 5), (0, 0, 2.5), stone, castle, bevel=0.1)
-    for dx in (-2.4, 2.4):
-        cylinder(f'c_tower{dx}', 0.9, 6.5, (dx, 0, 3.25), stone, castle, segments=10, bevel=0.05)
-        cylinder(f'c_roof{dx}', 1.15, 2.2, (dx, 0, 7.6), roof, castle, radius_top=0.05, segments=10, bevel=0, smooth=False)
-    box('c_wall', (7, 1, 2.2), (0, -1.2, 1.1), stone, castle, bevel=0.08)
+    from lib import kaymedieval as km, envassets as ea
+    if km.available():
+        kit = km.Kit('hearth_far_castle')
+        kit.piece('building_castle_blue', None, (-21, 24, 6.6), rotation=12, scale=2.3)
+        kit.piece('wall_straight', None, (-24.2, 23.2, 6.5), rotation=12, scale=2.0)
+        kit.piece('wall_straight', None, (-17.6, 23.6, 6.6), rotation=12, scale=2.0)
+        mat = kit.theme(rules=[{'hue': 0.6, 'tol': 0.08, 'sat_min': 0.25, 'to_hue': 0.01, 'sat_mul': 0.8}], team=False)
+        km.darken(mat, 0.45, color=aow.hex_color('#cfdcc6'), blend='MIX')
+    else:
+        castle = empty('castle', location=(-21, 24, 6.9))
+        stone = hazy('far_stone', '#b8ad9a', amount=0.45)
+        roof = hazy('far_roof', '#8c4a3a', amount=0.4)
+        box('c_keep', (3, 2, 5), (0, 0, 2.5), stone, castle, bevel=0.1)
+        for dx in (-2.4, 2.4):
+            cylinder(f'c_tower{dx}', 0.9, 6.5, (dx, 0, 3.25), stone, castle, segments=10, bevel=0.05)
+            cylinder(f'c_roof{dx}', 1.15, 2.2, (dx, 0, 7.6), roof, castle, radius_top=0.05, segments=10, bevel=0, smooth=False)
+        box('c_wall', (7, 1, 2.2), (0, -1.2, 1.1), stone, castle, bevel=0.08)
     tree_mat = hazy('far_tree', '#4f7d43', amount=0.42)
     for k in range(90):
         x = rng.uniform(-56, 56)
-        ek.tree_round(f'far_tree{k}', (x, rng.uniform(6, 14), rng.uniform(-0.5, 0.8)), height=rng.uniform(2.5, 4.5), mat_leaf=tree_mat,
-                      mat_trunk=tree_mat, rng=rng, blobs=3)
+        y, z, h = rng.uniform(6, 14), rng.uniform(-0.5, 0.8), rng.uniform(2.5, 4.5)
+        if ea.available():
+            ea.tree('oak' if k % 2 else 'oak_b', (x, y, z), h * 1.15, rotation=k * 37, tint=(0.0, 1.0, 1.15), haze=0.42, haze_color='#cfdcc6')
+        else:
+            ek.tree_round(f'far_tree{k}', (x, y, z), height=h, mat_leaf=tree_mat, mat_trunk=tree_mat, rng=rng, blobs=3)
     return {}
 
 
@@ -81,21 +93,42 @@ def build_mid():
     leaf = aow.make_material('mid_leaf', '#4f8a3a', rough=0.8, kind='foliage', variation=0.25, bump=0.3)
     leaf2 = aow.make_material('mid_leaf2', '#3f7531', rough=0.8, kind='foliage', variation=0.25, bump=0.3)
     autumn = aow.preset('leaf_autumn')
-    # Dense woodland band at the back.
+    # Dense woodland band at the back (Quaternius CC0 trees when downloaded, procedural otherwise).
+    from lib import envassets as ea, kaymedieval as km
+    use_trees = ea.available()
     for k in range(95):
         x = rng.uniform(-36, 36)
         y = rng.uniform(9, 17)
         if rng.random() < 0.45:
-            ek.tree_conifer(f'pine{k}', (x, y, 0.6), height=rng.uniform(3.6, 5.6), mat_leaf=leaf2, rng=rng)
+            h = rng.uniform(3.6, 5.6)
+            if use_trees:
+                ea.tree('pine', (x, y, 0.45), h * 1.15, rotation=k * 53, tint=(0.0, 1.0, 1.2), width=0.85)
+            else:
+                ek.tree_conifer(f'pine{k}', (x, y, 0.6), height=h, mat_leaf=leaf2, rng=rng)
         else:
-            ek.tree_round(f'oak{k}', (x, y, 0.6), height=rng.uniform(3.4, 5.2), mat_leaf=autumn if rng.random() < 0.1 else leaf, rng=rng)
+            h = rng.uniform(3.4, 5.2)
+            fall = rng.random() < 0.1
+            if use_trees:
+                ea.tree('oak' if k % 2 else 'oak_b', (x, y, 0.45), h * 1.2, rotation=k * 41, tint=(-0.2, 1.25, 1.2) if fall else (0.0, 1.0, 1.2))
+            else:
+                ek.tree_round(f'oak{k}', (x, y, 0.6), height=h, mat_leaf=autumn if fall else leaf, rng=rng)
     # Village clusters near both fortresses (left and right), open meadow in the middle for the relic.
     points = {}
     houses = [(-27.5, 5.5, 2.6, -8), (-22.2, 7.0, 2.2, 12), (-17.0, 4.5, 2.0, 4), (19.5, 6.5, 2.4, -10), (25.0, 5.0, 2.8, 8)]
+    village = km.Kit('hearth_village') if km.available() else None
+    kinds = ['building_home_A_blue', 'building_tavern_blue', 'building_home_B_blue', 'building_market_blue', 'building_home_A_blue']
     for k, (x, y, w, rot) in enumerate(houses):
-        ek.cottage(f'cottage{k}', (x, y, 0.3), width=w, depth=1.9, height=1.6, rotation=rot,
-                   roof=aow.preset('thatch') if k % 2 == 0 else aow.preset('roof_red'))
-        points[f'chimney{k}'] = (x + w * 0.28 * math.cos(math.radians(rot)), y + 0.2, 0.3 + 1.6 + w * 0.35 + 0.5)
+        if village is not None:
+            holder = village.piece(kinds[k], None, (x, y, 0.3), rotation=rot + 180 * (k == 3), scale=w * 1.25)
+            top = village.top(holder)
+            points[f'chimney{k}'] = (x + 0.2 * w, y, top + 0.2)
+        else:
+            ek.cottage(f'cottage{k}', (x, y, 0.3), width=w, depth=1.9, height=1.6, rotation=rot,
+                       roof=aow.preset('thatch') if k % 2 == 0 else aow.preset('roof_red'))
+            points[f'chimney{k}'] = (x + w * 0.28 * math.cos(math.radians(rot)), y + 0.2, 0.3 + 1.6 + w * 0.35 + 0.5)
+    if village is not None:
+        village.piece('building_well_blue', None, (-19.6, 4.6, 0.3), rotation=15, scale=2.6)
+        village.theme(rules=[{'hue': 0.6, 'tol': 0.08, 'sat_min': 0.25, 'to_hue': 0.02, 'sat_mul': 0.85}], team=False)
     ek.windmill('windmill', (-12.5, 8.0, 0.6), with_blades=False)
     points['windmill_hub'] = (-12.5, 8.0 - 0.95, 0.6 + 4.1)
     ek.fence('fence_l', -30, -16, 3.2)

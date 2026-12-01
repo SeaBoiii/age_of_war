@@ -1,0 +1,547 @@
+{
+  "about": "AI-generated assets used by the game, created with Higgsfield (image models: Nano Banana 2, GPT Image 2.6; 3D: Meshy image-to-3D, Tripo H3.1 and SAM 3 image-to-3D (turret heads and the bodies of the KayKit-skeleton units, from Codex-painted concepts), Meshy auto-rigging with library animation clips). Images are imported by scripts/assets/import_generated.py; 3D models are rendered into sprite atlases by scripts/assets/build_units.py. Run scripts/assets/fetch_generated.py to re-download the sources into assets-build/gen/.",
+  "cdn": "https://d8j0ntlcm91z4.cloudfront.net/user_3M4rFg46yKw3yBS2avXVbUguu8n/",
+  "files": {
+    "treant_concept.png": {
+      "job": "9941c7cd-0efd-4354-bbfe-59e540197f0b",
+      "model": "nano_banana_2",
+      "use": "image-to-3D source",
+      "prompt": "stylized walking tree guardian, A-pose, front view",
+      "file": "hf_20261130_110324_9941c7cd-0efd-4354-bbfe-59e540197f0b.png"
+    },
+    "golem_concept.png": {
+      "job": "2c57d2ae-6a51-43f5-bda9-5f170e51452a",
+      "model": "nano_banana_2",
+      "use": "image-to-3D source",
+      "prompt": "stylized runic stone-and-bronze golem, A-pose, front view",
+      "file": "hf_20261130_110322_2c57d2ae-6a51-43f5-bda9-5f170e51452a.png"
+    },
+    "gyro_concept.png": {
+      "job": "74ca23af-273c-4fd0-a67d-fe746d9e9c68",
+      "model": "nano_banana_2",
+      "use": "image-to-3D source",
+      "prompt": "stylized dwarven steampunk gyrocopter gunship",
+      "file": "hf_20261130_110324_74ca23af-273c-4fd0-a67d-fe746d9e9c68.png"
+    },
+    "sled_concept.png": {
+      "job": "2f5fee08-eba0-4058-a127-94e1034b5ab1",
+      "model": "nano_banana_2",
+      "use": "image-to-3D source",
+      "prompt": "stylized celestial comet sled hover-vehicle",
+      "file": "hf_20261130_110323_2f5fee08-eba0-4058-a127-94e1034b5ab1.png"
+    },
+    "treant_model.glb": {
+      "job": "2dd4bd34-4917-43ce-a17c-f14fdcd98956",
+      "model": "image_to_3d (Meshy)",
+      "use": "treant unit: textured PBR mesh, humanoid rig, Walk_Fight_Forward",
+      "file": "hf_20261130_110543_2dd4bd34-4917-43ce-a17c-f14fdcd98956.glb"
+    },
+    "treant_attack.glb": {
+      "job": "baac18c5-f503-43a4-901d-3ad9ecd73f87",
+      "model": "3d_rigging (Meshy)",
+      "use": "treant Heavy_Hammer_Swing clip",
+      "file": "hf_20261130_111520_baac18c5-f503-43a4-901d-3ad9ecd73f87.glb"
+    },
+    "treant_death.glb": {
+      "job": "65be29c6-0812-4811-9cc1-30f97c4ebf0a",
+      "model": "3d_rigging (Meshy)",
+      "use": "treant Shot_and_Fall_Forward clip",
+      "file": "hf_20261130_111522_65be29c6-0812-4811-9cc1-30f97c4ebf0a.glb"
+    },
+    "treant_idle.glb": {
+      "job": "bebcc548-e181-42dd-829b-f77e9c21a90f",
+      "model": "3d_rigging (Meshy)",
+      "use": "treant Idle clip",
+      "file": "hf_20261130_111523_bebcc548-e181-42dd-829b-f77e9c21a90f.glb"
+    },
+    "golem_model.glb": {
+      "job": "25c0c419-4aef-4412-a90e-999c5d9604bb",
+      "model": "image_to_3d (Meshy)",
+      "use": "runic golem unit: textured PBR mesh, humanoid rig, Walk_Fight_Forward",
+      "file": "hf_20261130_110546_25c0c419-4aef-4412-a90e-999c5d9604bb.glb"
+    },
+    "golem_attack.glb": {
+      "job": "d5cac65d-3269-445e-a149-86937a411498",
+      "model": "3d_rigging (Meshy)",
+      "use": "golem Right_Uppercut_from_Guard clip",
+      "file": "hf_20261130_111524_d5cac65d-3269-445e-a149-86937a411498.glb"
+    },
+    "golem_death.glb": {
+      "job": "1c6dc9ed-b001-41f7-9601-446a37fbb1d6",
+      "model": "3d_rigging (Meshy)",
+      "use": "golem Shot_and_Fall_Forward clip",
+      "file": "hf_20261130_111526_1c6dc9ed-b001-41f7-9601-446a37fbb1d6.glb"
+    },
+    "golem_idle.glb": {
+      "job": "64a86902-fae3-4ec1-9b2e-19bd2e93bd24",
+      "model": "3d_rigging (Meshy)",
+      "use": "golem Idle clip",
+      "file": "hf_20261130_111528_64a86902-fae3-4ec1-9b2e-19bd2e93bd24.glb"
+    },
+    "gyro_model.glb": {
+      "job": "d9982b99-0766-49a3-a0f6-30f28f2d00f0",
+      "model": "image_to_3d (Meshy)",
+      "use": "gyrocopter hull (static, on the procedural rig)",
+      "file": "hf_20261130_110549_d9982b99-0766-49a3-a0f6-30f28f2d00f0.glb"
+    },
+    "sled_model.glb": {
+      "job": "c4387cdb-bdd5-4aab-80ef-272c84f2dd49",
+      "model": "image_to_3d (Meshy)",
+      "use": "comet lancer sled hull (static, on the procedural rig)",
+      "file": "hf_20261130_110551_c4387cdb-bdd5-4aab-80ef-272c84f2dd49.glb"
+    },
+    "sky_hearth.png": {
+      "job": "2f22963d-d3f1-4eae-a9d6-fd12c0623a5d",
+      "model": "gpt_image_2_6",
+      "use": "Hearth sky layer",
+      "file": "hf_20261130_110323_2f22963d-d3f1-4eae-a9d6-fd12c0623a5d.png"
+    },
+    "sky_arcane.png": {
+      "job": "25669973-35e4-48b7-a694-6d9a4089566c",
+      "model": "gpt_image_2_6",
+      "use": "Arcane sky layer",
+      "file": "hf_20261130_110321_25669973-35e4-48b7-a694-6d9a4089566c.png"
+    },
+    "sky_beast.png": {
+      "job": "307c0de9-b169-44f3-a3be-765db1385f20",
+      "model": "gpt_image_2_6",
+      "use": "Beast sky layer",
+      "file": "hf_20261130_110439_307c0de9-b169-44f3-a3be-765db1385f20.png"
+    },
+    "sky_runeforge.png": {
+      "job": "f7e39e87-2336-45a8-9b63-5fa566c92325",
+      "model": "gpt_image_2_6",
+      "use": "Runeforge sky layer",
+      "file": "hf_20261130_110326_f7e39e87-2336-45a8-9b63-5fa566c92325.png"
+    },
+    "sky_astral.png": {
+      "job": "2f762972-200e-4d7a-8b03-17ccb59eedf1",
+      "model": "gpt_image_2_6",
+      "use": "Astral sky layer",
+      "file": "hf_20261130_110441_2f762972-200e-4d7a-8b03-17ccb59eedf1.png"
+    },
+    "icon_play.png": {
+      "job": "f95bdcd6-96fe-4a38-9580-9ba744faf28e",
+      "model": "gpt_image_2_6",
+      "use": "menu icon",
+      "file": "hf_20261130_110437_f95bdcd6-96fe-4a38-9580-9ba744faf28e.png"
+    },
+    "icon_watch.png": {
+      "job": "aed2be04-0a98-45ec-96de-0d823c349442",
+      "model": "gpt_image_2_6",
+      "use": "menu icon",
+      "file": "hf_20261130_110440_aed2be04-0a98-45ec-96de-0d823c349442.png"
+    },
+    "icon_howto.png": {
+      "job": "9dccabc8-13c0-42a6-a116-551d90c84e94",
+      "model": "gpt_image_2_6",
+      "use": "menu icon",
+      "file": "hf_20261130_110437_9dccabc8-13c0-42a6-a116-551d90c84e94.png"
+    },
+    "icon_codex.png": {
+      "job": "abbaa72b-6857-4e2c-8765-61cee114b230",
+      "model": "gpt_image_2_6",
+      "use": "menu icon",
+      "file": "hf_20261130_110437_abbaa72b-6857-4e2c-8765-61cee114b230.png"
+    },
+    "icon_chronicle.png": {
+      "job": "8689de54-da79-4a46-ae70-bb58e61bd4b5",
+      "model": "gpt_image_2_6",
+      "use": "menu icon",
+      "file": "hf_20261130_110442_8689de54-da79-4a46-ae70-bb58e61bd4b5.png"
+    },
+    "icon_settings.png": {
+      "job": "b8b6f7ad-1e3d-4027-ad8a-a1c2a4c7a77a",
+      "model": "gpt_image_2_6",
+      "use": "menu icon",
+      "file": "hf_20261130_110624_b8b6f7ad-1e3d-4027-ad8a-a1c2a4c7a77a.png"
+    },
+    "icon_rally.png": {
+      "job": "9f91bee9-060b-4e08-b3bc-055fb06ed7d8",
+      "model": "gpt_image_2_6",
+      "use": "Echo command icon",
+      "file": "hf_20261130_110624_9f91bee9-060b-4e08-b3bc-055fb06ed7d8.png"
+    },
+    "icon_aegis.png": {
+      "job": "81e22966-3475-456a-aa6a-e83a5ab8b4ca",
+      "model": "gpt_image_2_6",
+      "use": "Echo command icon",
+      "file": "hf_20261130_110626_81e22966-3475-456a-aa6a-e83a5ab8b4ca.png"
+    },
+    "icon_ancestral_echo.png": {
+      "job": "166d1516-d42f-415d-a432-23e98d1cf1e9",
+      "model": "gpt_image_2_6",
+      "use": "Echo command icon",
+      "file": "hf_20261130_110627_166d1516-d42f-415d-a432-23e98d1cf1e9.png"
+    },
+    "icon_chrono_strike.png": {
+      "job": "9cf67ca8-703b-4238-9786-5daa30cc1111",
+      "model": "gpt_image_2_6",
+      "use": "Echo command icon",
+      "file": "hf_20261130_110913_9cf67ca8-703b-4238-9786-5daa30cc1111.png"
+    },
+    "icon_restart.png": {
+      "job": "0f1d5c0e-3647-49f5-b01b-d6f6b604e3f2",
+      "model": "gpt_image_2_6",
+      "use": "pause menu icon",
+      "file": "hf_20261130_110912_0f1d5c0e-3647-49f5-b01b-d6f6b604e3f2.png"
+    },
+    "icon_home.png": {
+      "job": "e63154b5-99ce-4f90-a078-29f33c558459",
+      "model": "gpt_image_2_6",
+      "use": "pause menu icon",
+      "file": "hf_20261130_110910_e63154b5-99ce-4f90-a078-29f33c558459.png"
+    },
+    "crest_hearth.png": {
+      "job": "90be1264-2295-4307-96be-bea92176adb7",
+      "model": "gpt_image_2_6",
+      "use": "age crest",
+      "file": "hf_20261130_110910_90be1264-2295-4307-96be-bea92176adb7.png"
+    },
+    "crest_arcane.png": {
+      "job": "f0d30173-4a8a-480f-9a1b-6070d4d7dc82",
+      "model": "gpt_image_2_6",
+      "use": "age crest",
+      "file": "hf_20261130_111232_f0d30173-4a8a-480f-9a1b-6070d4d7dc82.png"
+    },
+    "crest_beast.png": {
+      "job": "607fedee-2b0b-45d0-8019-6a79efbf189d",
+      "model": "gpt_image_2_6",
+      "use": "age crest",
+      "file": "hf_20261130_111233_607fedee-2b0b-45d0-8019-6a79efbf189d.png"
+    },
+    "crest_runeforge.png": {
+      "job": "82b53981-0ab9-474e-9e06-80751ceb718d",
+      "model": "gpt_image_2_6",
+      "use": "age crest",
+      "file": "hf_20261130_111233_82b53981-0ab9-474e-9e06-80751ceb718d.png"
+    },
+    "crest_astral.png": {
+      "job": "234e49e8-7a95-4c18-8b15-22dd512046bd",
+      "model": "gpt_image_2_6",
+      "use": "age crest",
+      "file": "hf_20261130_111234_234e49e8-7a95-4c18-8b15-22dd512046bd.png"
+    },
+    "ornament_corner.png": {
+      "job": "e6828b18-bf4b-4a03-83b2-ee44f8975b6b",
+      "model": "gpt_image_2_6",
+      "use": "panel corner ornament",
+      "file": "hf_20261130_111235_e6828b18-bf4b-4a03-83b2-ee44f8975b6b.png"
+    },
+    "keyart.png": {
+      "job": "963d6f8d-5f9c-4bba-a8e7-f700f606aee5",
+      "model": "gpt_image_2_6",
+      "use": "loading screen key art",
+      "file": "hf_20261130_111234_963d6f8d-5f9c-4bba-a8e7-f700f606aee5.png"
+    },
+    "logo.png": {
+      "job": "e7fb2035-1379-4188-9880-676c875b01b0",
+      "model": "gpt_image_2_6",
+      "use": "game logo (menu and splash)",
+      "prompt": "gold carved AGE OF WAR lettering, ECHOES ribbon, five-age heraldic shield, crossed swords",
+      "file": "hf_20261130_122025_e7fb2035-1379-4188-9880-676c875b01b0.png"
+    },
+    "splash.png": {
+      "job": "e719e02b-44cb-49ba-a4bb-9d1903400b60",
+      "model": "gpt_image_2_6",
+      "use": "splash screen art",
+      "prompt": "two armies clash around a glowing relic between two fortresses, golden hour",
+      "file": "hf_20261130_122026_e719e02b-44cb-49ba-a4bb-9d1903400b60.png"
+    },
+    "swordsman_concept.png": {
+      "job": "ce3cf3ac-47f9-4381-b5c9-7bed19bff882",
+      "model": "nano_banana_2",
+      "use": "militia swordsman image-to-3D source (golem concept as style reference)",
+      "prompt": "stocky militia swordsman, gambeson, kettle helmet, sword and round shield, A-pose",
+      "file": "hf_20261130_122032_ce3cf3ac-47f9-4381-b5c9-7bed19bff882.png"
+    },
+    "swordsman_mesh.glb": {
+      "job": "58e2be88-a414-40fa-8ac6-7ab07fc348b7",
+      "model": "tripo_h3_1_image_to_3d",
+      "use": "militia swordsman textured mesh (decimated to 40k faces and turned to face forward before rigging)",
+      "file": "hf_20261130_122141_58e2be88-a414-40fa-8ac6-7ab07fc348b7.glb"
+    },
+    "swordsman_model.glb": {
+      "job": "c8cacc84-51cd-4678-805f-950b6daf0923",
+      "model": "3d_rigging (Meshy)",
+      "use": "militia swordsman rig + Walk_Fight_Forward",
+      "file": "hf_20261130_122933_c8cacc84-51cd-4678-805f-950b6daf0923.glb"
+    },
+    "swordsman_attack.glb": {
+      "job": "48ddef4d-dc6d-49af-9d53-7ded8b44e8cc",
+      "model": "3d_rigging (Meshy)",
+      "use": "militia swordsman Right_Hand_Sword_Slash clip",
+      "file": "hf_20261130_123043_48ddef4d-dc6d-49af-9d53-7ded8b44e8cc.glb"
+    },
+    "swordsman_death.glb": {
+      "job": "9adb863d-d2ae-486a-b0cf-38391f05c11d",
+      "model": "3d_rigging (Meshy)",
+      "use": "militia swordsman dying_backwards clip (also the hit flinch)",
+      "file": "hf_20261130_123045_9adb863d-d2ae-486a-b0cf-38391f05c11d.glb"
+    },
+    "ballista_concept.png": {
+      "job": "03c33ccf-cd2e-402b-a243-5b603b2020d4",
+      "model": "nano_banana_2",
+      "use": "ballista turret concept (test, not yet in the game)",
+      "file": "hf_20261130_122027_03c33ccf-cd2e-402b-a243-5b603b2020d4.png"
+    },
+    "ballista_tripo.glb": {
+      "job": "f4a47482-27e4-4d1d-b9b5-5a4b1756ac9e",
+      "model": "tripo_h3_1_image_to_3d",
+      "use": "ballista turret mesh (test, not yet in the game)",
+      "file": "hf_20261130_122120_f4a47482-27e4-4d1d-b9b5-5a4b1756ac9e.glb"
+    },
+    "ballista_sam.glb": {
+      "job": "9721167e-37b2-4fc7-b1fa-27e92b68e3f1",
+      "model": "sam_3_3d",
+      "use": "ballista turret mesh, low-cost comparison (test, not yet in the game)",
+      "file": "hf_20261130_122122_9721167e-37b2-4fc7-b1fa-27e92b68e3f1.glb"
+    },
+    "turrets/ballista.glb": {
+      "job": "90fb24c6-1e18-4dcd-9d96-c40e69cb3248",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "ballista turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
+      "file": "hf_20261201_073310_90fb24c6-1e18-4dcd-9d96-c40e69cb3248.glb"
+    },
+    "turrets/stone_thrower.glb": {
+      "job": "4394bcb8-f9f5-45b8-802e-e19d14410e9a",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "stone_thrower turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
+      "file": "hf_20261201_073312_4394bcb8-f9f5-45b8-802e-e19d14410e9a.glb"
+    },
+    "turrets/volley_loft.glb": {
+      "job": "117e4632-f1df-45ca-b883-0072ffa5ede7",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "volley_loft turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
+      "file": "hf_20261201_073313_117e4632-f1df-45ca-b883-0072ffa5ede7.glb"
+    },
+    "turrets/runed_ballista.glb": {
+      "job": "842064b6-3d49-4f03-b573-7fdea2b6d9c9",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "runed_ballista turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
+      "file": "hf_20261201_073314_842064b6-3d49-4f03-b573-7fdea2b6d9c9.glb"
+    },
+    "turrets/frost_spire.glb": {
+      "job": "4c748e4e-0b5f-4321-9df2-97e1cf94094b",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "frost_spire turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
+      "file": "hf_20261201_073317_4c748e4e-0b5f-4321-9df2-97e1cf94094b.glb"
+    },
+    "turrets/boulder_sling.glb": {
+      "job": "428c92d7-3672-465c-b8c4-5c974cdf449f",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "boulder_sling turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
+      "file": "hf_20261201_073321_428c92d7-3672-465c-b8c4-5c974cdf449f.glb"
+    },
+    "turrets/ember_font.glb": {
+      "job": "209e4964-3909-4a67-91ce-07500cc214e8",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "ember_font turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
+      "file": "hf_20261201_073357_209e4964-3909-4a67-91ce-07500cc214e8.glb"
+    },
+    "turrets/thorn_spitter.glb": {
+      "job": "559a601e-aa78-4d35-ab84-0cf127b843a5",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "thorn_spitter turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
+      "file": "hf_20261201_073424_559a601e-aa78-4d35-ab84-0cf127b843a5.glb"
+    },
+    "turrets/runecannon.glb": {
+      "job": "ca1b70f0-15c8-450b-b985-480994445e18",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "runecannon turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
+      "file": "hf_20261201_073426_ca1b70f0-15c8-450b-b985-480994445e18.glb"
+    },
+    "turrets/rocket_battery.glb": {
+      "job": "d1e376bf-2058-4d6a-8cc9-d7688bde210d",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "rocket_battery turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
+      "file": "hf_20261201_073427_d1e376bf-2058-4d6a-8cc9-d7688bde210d.glb"
+    },
+    "turrets/storm_coil.glb": {
+      "job": "55f38b3a-c8bf-4041-b9ae-e902059d461d",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "storm_coil turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
+      "file": "hf_20261201_073429_55f38b3a-c8bf-4041-b9ae-e902059d461d.glb"
+    },
+    "turrets/nova_mortar.glb": {
+      "job": "7e05bedf-109e-4bcc-b75e-549213923287",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "nova_mortar turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
+      "file": "hf_20261201_073433_7e05bedf-109e-4bcc-b75e-549213923287.glb"
+    },
+    "turrets/void_lance.glb": {
+      "job": "2a0df111-fd7c-4084-ac77-ff4829204fad",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "void_lance turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
+      "file": "hf_20261201_073434_2a0df111-fd7c-4084-ac77-ff4829204fad.glb"
+    },
+    "turrets/thunder_harpoon.glb": {
+      "job": "c4b88e21-e86b-42bd-987c-c1a18eecc21f",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "thunder_harpoon turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
+      "file": "hf_20261201_073634_c4b88e21-e86b-42bd-987c-c1a18eecc21f.glb"
+    },
+    "turrets/starfall_prism.glb": {
+      "job": "dbdf09ca-ffe8-45cf-b23b-7197da90f689",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "starfall_prism turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
+      "file": "hf_20261201_073636_dbdf09ca-ffe8-45cf-b23b-7197da90f689.glb"
+    },
+    "units/keyed_hedge_archer.png": {
+      "media": "deed4a26-35f0-47dc-ae5b-21cbe773523b",
+      "model": "Codex CLI image generation (scripts/assets/codex_units.sh), background keyed by scripts/assets/key_unit_concepts.py",
+      "use": "hedge_archer T-pose concept: SAM 3 source and the texture of its painted hand items",
+      "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3M4rFg46yKw3yBS2avXVbUguu8n/deed4a26-35f0-47dc-ae5b-21cbe773523b.png"
+    },
+    "units/hedge_archer.glb": {
+      "job": "36d9ed27-79b9-48b4-991e-1d64081715c8",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "hedge_archer body mesh, reconstructed from its Codex-painted T-pose concept and skinned on the KayKit skeleton (scripts/assets/lib/paintedunit.py)",
+      "file": "hf_20261201_111454_36d9ed27-79b9-48b4-991e-1d64081715c8.glb"
+    },
+    "units/keyed_pike_guard.png": {
+      "media": "29c49f8b-9109-4222-8eef-2ad154eba133",
+      "model": "Codex CLI image generation (scripts/assets/codex_units.sh), background keyed by scripts/assets/key_unit_concepts.py",
+      "use": "pike_guard T-pose concept: SAM 3 source and the texture of its painted hand items",
+      "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3M4rFg46yKw3yBS2avXVbUguu8n/29c49f8b-9109-4222-8eef-2ad154eba133.png"
+    },
+    "units/pike_guard.glb": {
+      "job": "2a5b3cff-76d7-43e2-a346-d376b8754fa0",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "pike_guard body mesh, reconstructed from its Codex-painted T-pose concept and skinned on the KayKit skeleton (scripts/assets/lib/paintedunit.py)",
+      "file": "hf_20261201_111458_2a5b3cff-76d7-43e2-a346-d376b8754fa0.glb"
+    },
+    "units/keyed_firepot_thrower.png": {
+      "media": "eed906be-aef3-431b-be56-1bfbd8ecd1b6",
+      "model": "Codex CLI image generation (scripts/assets/codex_units.sh), background keyed by scripts/assets/key_unit_concepts.py",
+      "use": "firepot_thrower T-pose concept: SAM 3 source and the texture of its painted hand items",
+      "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3M4rFg46yKw3yBS2avXVbUguu8n/eed906be-aef3-431b-be56-1bfbd8ecd1b6.png"
+    },
+    "units/firepot_thrower.glb": {
+      "job": "3e74c469-d7cf-49a1-88b6-07edc0c7768e",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "firepot_thrower body mesh, reconstructed from its Codex-painted T-pose concept and skinned on the KayKit skeleton (scripts/assets/lib/paintedunit.py)",
+      "file": "hf_20261201_111500_3e74c469-d7cf-49a1-88b6-07edc0c7768e.glb"
+    },
+    "units/keyed_ward_acolyte.png": {
+      "media": "28322430-708c-4ab5-891a-528a901613aa",
+      "model": "Codex CLI image generation (scripts/assets/codex_units.sh), background keyed by scripts/assets/key_unit_concepts.py",
+      "use": "ward_acolyte T-pose concept: SAM 3 source and the texture of its painted hand items",
+      "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3M4rFg46yKw3yBS2avXVbUguu8n/28322430-708c-4ab5-891a-528a901613aa.png"
+    },
+    "units/ward_acolyte.glb": {
+      "job": "e4c62f2d-b317-4f95-b9db-5f5ca8eef302",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "ward_acolyte body mesh, reconstructed from its Codex-painted T-pose concept and skinned on the KayKit skeleton (scripts/assets/lib/paintedunit.py)",
+      "file": "hf_20261201_111501_e4c62f2d-b317-4f95-b9db-5f5ca8eef302.glb"
+    },
+    "units/keyed_battlemage.png": {
+      "media": "bae05046-ad4d-499f-86d9-f24a0878f6a9",
+      "model": "Codex CLI image generation (scripts/assets/codex_units.sh), background keyed by scripts/assets/key_unit_concepts.py",
+      "use": "battlemage T-pose concept: SAM 3 source and the texture of its painted hand items",
+      "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3M4rFg46yKw3yBS2avXVbUguu8n/bae05046-ad4d-499f-86d9-f24a0878f6a9.png"
+    },
+    "units/battlemage.glb": {
+      "job": "d4a41894-73e6-4e48-8eab-d32601647739",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "battlemage body mesh, reconstructed from its Codex-painted T-pose concept and skinned on the KayKit skeleton (scripts/assets/lib/paintedunit.py)",
+      "file": "hf_20261201_111503_d4a41894-73e6-4e48-8eab-d32601647739.glb"
+    },
+    "units/keyed_hexer.png": {
+      "media": "048f2b1b-0682-4ef4-8047-6692a42f6c1e",
+      "model": "Codex CLI image generation (scripts/assets/codex_units.sh), background keyed by scripts/assets/key_unit_concepts.py",
+      "use": "hexer T-pose concept: SAM 3 source and the texture of its painted hand items",
+      "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3M4rFg46yKw3yBS2avXVbUguu8n/048f2b1b-0682-4ef4-8047-6692a42f6c1e.png"
+    },
+    "units/hexer.glb": {
+      "job": "aab70245-62c9-430a-a77a-005a3101f325",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "hexer body mesh, reconstructed from its Codex-painted T-pose concept and skinned on the KayKit skeleton (scripts/assets/lib/paintedunit.py)",
+      "file": "hf_20261201_111505_aab70245-62c9-430a-a77a-005a3101f325.glb"
+    },
+    "units/keyed_spellblade.png": {
+      "media": "dd605711-3639-4c7d-99c2-bdc2b0d1a95a",
+      "model": "Codex CLI image generation (scripts/assets/codex_units.sh), background keyed by scripts/assets/key_unit_concepts.py",
+      "use": "spellblade T-pose concept: SAM 3 source and the texture of its painted hand items",
+      "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3M4rFg46yKw3yBS2avXVbUguu8n/dd605711-3639-4c7d-99c2-bdc2b0d1a95a.png"
+    },
+    "units/spellblade.glb": {
+      "job": "3fcbf541-0dc0-4487-be0c-bcab50a788b6",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "spellblade body mesh, reconstructed from its Codex-painted T-pose concept and skinned on the KayKit skeleton (scripts/assets/lib/paintedunit.py)",
+      "file": "hf_20261201_111506_3fcbf541-0dc0-4487-be0c-bcab50a788b6.glb"
+    },
+    "units/keyed_spirit_shaman.png": {
+      "media": "35645702-382b-4c44-8b4a-1352200589c3",
+      "model": "Codex CLI image generation (scripts/assets/codex_units.sh), background keyed by scripts/assets/key_unit_concepts.py",
+      "use": "spirit_shaman T-pose concept: SAM 3 source and the texture of its painted hand items",
+      "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3M4rFg46yKw3yBS2avXVbUguu8n/35645702-382b-4c44-8b4a-1352200589c3.png"
+    },
+    "units/spirit_shaman.glb": {
+      "job": "976931ae-a803-404e-9bb6-5d2071f55cec",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "spirit_shaman body mesh, reconstructed from its Codex-painted T-pose concept and skinned on the KayKit skeleton (scripts/assets/lib/paintedunit.py)",
+      "file": "hf_20261201_111507_976931ae-a803-404e-9bb6-5d2071f55cec.glb"
+    },
+    "units/keyed_rune_gunner.png": {
+      "media": "620fb92b-6929-4d14-8e91-7d7e14302130",
+      "model": "Codex CLI image generation (scripts/assets/codex_units.sh), background keyed by scripts/assets/key_unit_concepts.py",
+      "use": "rune_gunner T-pose concept: SAM 3 source and the texture of its painted hand items",
+      "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3M4rFg46yKw3yBS2avXVbUguu8n/620fb92b-6929-4d14-8e91-7d7e14302130.png"
+    },
+    "units/rune_gunner.glb": {
+      "job": "90e55354-9384-488c-bd25-f02f16d9d69b",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "rune_gunner body mesh, reconstructed from its Codex-painted T-pose concept and skinned on the KayKit skeleton (scripts/assets/lib/paintedunit.py)",
+      "file": "hf_20261201_111607_90e55354-9384-488c-bd25-f02f16d9d69b.glb"
+    },
+    "units/keyed_siege_artificer.png": {
+      "media": "32e18db3-1cc3-42cd-8565-786a17e086d5",
+      "model": "Codex CLI image generation (scripts/assets/codex_units.sh), background keyed by scripts/assets/key_unit_concepts.py",
+      "use": "siege_artificer T-pose concept: SAM 3 source and the texture of its painted hand items",
+      "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3M4rFg46yKw3yBS2avXVbUguu8n/32e18db3-1cc3-42cd-8565-786a17e086d5.png"
+    },
+    "units/siege_artificer.glb": {
+      "job": "30d3cd84-f856-4791-a768-3da364233a8a",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "siege_artificer body mesh, reconstructed from its Codex-painted T-pose concept and skinned on the KayKit skeleton (scripts/assets/lib/paintedunit.py)",
+      "file": "hf_20261201_111643_30d3cd84-f856-4791-a768-3da364233a8a.glb"
+    },
+    "units/keyed_portal_knight.png": {
+      "media": "c70d7b97-d667-48a4-94f9-8c1b5b943b76",
+      "model": "Codex CLI image generation (scripts/assets/codex_units.sh), background keyed by scripts/assets/key_unit_concepts.py",
+      "use": "portal_knight T-pose concept: SAM 3 source and the texture of its painted hand items",
+      "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3M4rFg46yKw3yBS2avXVbUguu8n/c70d7b97-d667-48a4-94f9-8c1b5b943b76.png"
+    },
+    "units/portal_knight.glb": {
+      "job": "e5dadc5b-03df-40b2-b0a1-c016cffebaa7",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "portal_knight body mesh, reconstructed from its Codex-painted T-pose concept and skinned on the KayKit skeleton (scripts/assets/lib/paintedunit.py)",
+      "file": "hf_20261201_110932_e5dadc5b-03df-40b2-b0a1-c016cffebaa7.glb"
+    },
+    "units/keyed_starcaller.png": {
+      "media": "6a4629ca-c401-4efd-ace0-bc3915ba028c",
+      "model": "Codex CLI image generation (scripts/assets/codex_units.sh), background keyed by scripts/assets/key_unit_concepts.py",
+      "use": "starcaller T-pose concept: SAM 3 source and the texture of its painted hand items",
+      "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3M4rFg46yKw3yBS2avXVbUguu8n/6a4629ca-c401-4efd-ace0-bc3915ba028c.png"
+    },
+    "units/starcaller.glb": {
+      "job": "cafa7b2c-a11f-4c66-b6c1-818e16e2203d",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "starcaller body mesh, reconstructed from its Codex-painted T-pose concept and skinned on the KayKit skeleton (scripts/assets/lib/paintedunit.py)",
+      "file": "hf_20261201_111646_cafa7b2c-a11f-4c66-b6c1-818e16e2203d.glb"
+    },
+    "units/keyed_void_reaper.png": {
+      "media": "40b7244e-0c9b-4505-840b-9aa92c73471c",
+      "model": "Codex CLI image generation (scripts/assets/codex_units.sh), background keyed by scripts/assets/key_unit_concepts.py",
+      "use": "void_reaper T-pose concept: SAM 3 source and the texture of its painted hand items",
+      "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3M4rFg46yKw3yBS2avXVbUguu8n/40b7244e-0c9b-4505-840b-9aa92c73471c.png"
+    },
+    "units/void_reaper.glb": {
+      "job": "415e017d-e8b7-49bb-a87a-9372c95024dc",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "void_reaper body mesh, reconstructed from its Codex-painted T-pose concept and skinned on the KayKit skeleton (scripts/assets/lib/paintedunit.py)",
+      "file": "hf_20261201_111648_415e017d-e8b7-49bb-a87a-9372c95024dc.glb"
+    }
+  }
+}

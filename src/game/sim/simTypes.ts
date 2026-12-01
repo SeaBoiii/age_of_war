@@ -200,6 +200,8 @@ export interface SideState {
   lastStandCooldownMs: number;
   incomeMultiplier: number;
   echoGainMultiplier: number;
+  /** Veteran Drills rank (each rank: more damage and health for every warrior). */
+  drillRank: number;
   stats: SideStats;
 }
 
@@ -287,6 +289,7 @@ export type SimEvent =
   | { type: 'turret_built'; side: Side; slot: number; turretId: string; ageIndex: number }
   | { type: 'turret_upgraded'; side: Side; slot: number; turretId: string; level: number }
   | { type: 'turret_sold'; side: Side; slot: number; turretId: string; refund: number }
+  | { type: 'drill_upgraded'; side: Side; rank: number }
   | { type: 'turret_slot_unlocked'; side: Side; slot: number }
   | { type: 'ability_cast'; side: Side; ability: AbilityId; x: number; ageIndex: number; uids: number[] }
   | { type: 'chrono_telegraph'; side: Side; id: number; x: number; radius: number; delayMs: number; ageIndex: number }

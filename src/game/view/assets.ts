@@ -109,6 +109,8 @@ interface AtlasMeta {
   anchor?: { x: number; y: number };
   anchors?: Record<string, { x: number; y: number }>;
   hasTeam?: boolean;
+  /** Pixels-per-metre multiplier the atlas was rendered at (sprites draw at 1/renderScale). */
+  renderScale?: number;
 }
 
 export function getAtlasMeta(scene: Phaser.Scene, key: string): AtlasMeta {

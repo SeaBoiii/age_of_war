@@ -5,10 +5,27 @@ import { ENV_LAYERS, envLayerKey, envPropsKey, frameAnchor, getEnvManifest, type
 import type { QualitySettings } from './quality';
 import { createFadedTexture } from './textures';
 import { AGE_THEME, FX_DEPTH } from './theme';
+import { VIEW_WIDTH, WORLD_WIDTH } from '../constants/balance';
 
-const WORLD_CENTER_X = 960;
-const BLEND_START = 0.44;
-const BLEND_END = 0.6;
+const WORLD_CENTER_X = WORLD_WIDTH / 2;
+/** Half-width (in layer texture fraction) of the crossfade where the two halves' scenery meet. */
+const SEAM_FADE = 0.05;
+
+/**
+ * Each side's scenery is one painted panorama laid over its own half of the long lane. With parallax,
+ * the right-hand copy sits further right the faster its layer scrolls, so both copies frame their
+ * fortress exactly as the art was composed, and they meet with a crossfade mid-lane.
+ */
+function layerCopyX(side: Side, scroll: number): number {
+  return VIEW_WIDTH / 2 + (side === 'ai' ? (WORLD_WIDTH - VIEW_WIDTH) * scroll : 0);
+}
+
+/** Texture fraction of a layer copy where the two halves meet (the seam, seen with the camera mid-lane). */
+function seamFraction(side: Side, meta: EnvLayerMeta): number {
+  const displayWidth = meta.width * meta.displayScale;
+  const offset = ((WORLD_WIDTH - VIEW_WIDTH) / 2) * meta.scroll / displayWidth;
+  return side === 'player' ? 0.5 + offset : 0.5 - offset;
+}
 
 interface SideScenery {
   age: AgeId;
@@ -140,9 +157,9 @@ export class BattlefieldRenderer {
     delete this.sides[side];
   }
 
-  private layerWorldPosition(meta: EnvLayerMeta, px: number, py: number): { x: number; y: number } {
+  private layerWorldPosition(meta: EnvLayerMeta, px: number, py: number, side: Side): { x: number; y: number } {
     return {
-      x: WORLD_CENTER_X + (px - meta.anchorX) * meta.displayScale,
+      x: layerCopyX(side, meta.scroll) + (px - meta.anchorX) * meta.displayScale,
       y: meta.worldY + (py - meta.anchorY) * meta.displayScale,
     };
   }
@@ -153,26 +170,30 @@ export class BattlefieldRenderer {
     if (!manifest || !this.scene.textures.exists(envLayerKey(age, 'ground'))) {
       return;
     }
-    const otherAge = AGE_IDS[sim.sides[side === 'player' ? 'ai' : 'player'].ageIndex]!;
     const scenery: SideScenery = { age, layers: [], extras: [], emitters: [], spinners: [] };
-    // When both factions share an age the left-hand copy covers the whole field.
-    const hiddenRight = side === 'ai' && otherAge === age;
+    const sameAge = sim.sides.player.ageIndex === sim.sides.ai.ageIndex;
     for (const layerName of ENV_LAYERS) {
+      // One sky is enough when both halves share an age (two copies 96px apart would ghost the clouds).
+      const hiddenRight = side === 'ai' && layerName === 'sky' && sameAge;
       const meta = manifest.layers.find((l) => l.name === layerName);
       if (!meta) {
         continue;
       }
       let key = envLayerKey(age, layerName);
       if (side === 'ai') {
-        key = createFadedTexture(this.scene, key, `${key}_fade`, BLEND_START, BLEND_END);
+        const seam = seamFraction('ai', meta);
+        const start = Math.max(0, seam - SEAM_FADE);
+        const end = Math.min(1, Math.max(start + 0.01, seam + SEAM_FADE));
+        key = createFadedTexture(this.scene, key, `${key}_fade_${Math.round(start * 1000)}`, start, end);
       }
       const image = this.scene.add
-        .image(WORLD_CENTER_X, meta.worldY, key)
+        .image(layerCopyX(side, meta.scroll), meta.worldY, key)
         .setOrigin(meta.anchorX / meta.width, meta.anchorY / meta.height)
         .setScale(meta.displayScale)
         .setScrollFactor(meta.scroll, 1)
         .setDepth(FX_DEPTH.sky + (ENV_LAYERS.indexOf(layerName) * 10) + (side === 'ai' ? 1 : 0));
       image.setData('hidden', hiddenRight);
+      image.setData('layer', layerName);
       image.setAlpha(hiddenRight ? 0 : 1);
       scenery.layers.push(image);
     }
@@ -187,21 +208,20 @@ export class BattlefieldRenderer {
     this.sides[side] = scenery;
   }
 
-  /** The right-hand (AI) copy is only shown when the factions are in different ages. */
+  /** Both halves always show their own scenery on the long lane (kept for age-change bookkeeping). */
   private refreshRightHalf(sim: MatchSim): void {
     const ai = this.sides.ai;
     if (!ai) {
       return;
     }
-    const same = sim.sides.player.ageIndex === sim.sides.ai.ageIndex;
+    const sameAge = sim.sides.player.ageIndex === sim.sides.ai.ageIndex;
     for (const layer of ai.layers) {
-      layer.setData('hidden', same);
-      this.scene.tweens.add({ targets: layer, alpha: same ? 0 : 1, duration: 1400, ease: 'Sine.easeInOut' });
+      const hidden = layer.getData('layer') === 'sky' && sameAge;
+      if (hidden !== Boolean(layer.getData('hidden'))) {
+        layer.setData('hidden', hidden);
+        this.scene.tweens.add({ targets: layer, alpha: hidden ? 0 : 1, duration: 1400, ease: 'Sine.easeInOut' });
+      }
     }
-  }
-
-  private sideOwnsX(side: Side, x: number): boolean {
-    return side === 'player' ? x < WORLD_CENTER_X + 40 : x >= WORLD_CENTER_X - 40;
   }
 
   private decorateSide(scenery: SideScenery, side: Side, manifest: EnvManifest): void {
@@ -212,8 +232,10 @@ export class BattlefieldRenderer {
       if (!meta) {
         continue;
       }
-      const pos = this.layerWorldPosition(meta, point.x, point.y);
-      if (!this.sideOwnsX(side, pos.x)) {
+      const pos = this.layerWorldPosition(meta, point.x, point.y, side);
+      const u = point.x / meta.width;
+      const seam = seamFraction(side, meta);
+      if (side === 'player' ? u >= seam : u < seam) {
         continue;
       }
       if (pointName?.startsWith('chimney') && this.quality.ambientParticles > 0) {
@@ -274,7 +296,7 @@ export class BattlefieldRenderer {
     const rng = new Phaser.Math.RandomDataGenerator(['aow-decor']);
 
     for (let i = 0; i < this.quality.clouds; i += 1) {
-      const x = rng.between(-200, 2100);
+      const x = rng.between(-200, Math.round(VIEW_WIDTH + (WORLD_WIDTH - VIEW_WIDTH) * 0.08) + 180);
       const age = this.ageForX(sim, x);
       const frame = this.pickFrame(age, 'cloud');
       if (!frame) {
@@ -290,16 +312,16 @@ export class BattlefieldRenderer {
     }
 
     for (let i = 0; i < this.quality.birds; i += 1) {
-      const image = this.scene.add.image(rng.between(-100, 2000), 0, 'bird').setDepth(FX_DEPTH.birds).setScrollFactor(0.3, 1).setScale(rng.realInRange(0.6, 1.0));
+      const image = this.scene.add.image(rng.between(-100, Math.round(VIEW_WIDTH + (WORLD_WIDTH - VIEW_WIDTH) * 0.3) + 80), 0, 'bird').setDepth(FX_DEPTH.birds).setScrollFactor(0.3, 1).setScale(rng.realInRange(0.6, 1.0));
       const baseY = rng.between(220, 420);
       this.birds.push({ image, vx: rng.realInRange(40, 80) * (rng.frac() < 0.5 ? 1 : -1), phase: rng.frac() * 10, baseY });
     }
 
     const laneY = sim.config.meta.laneY;
     const placements: Array<{ x: number; y: number; front: boolean }> = [];
-    for (let i = 0; i < this.quality.foregroundProps; i += 1) {
+    for (let i = 0; i < Math.round((this.quality.foregroundProps * WORLD_WIDTH) / VIEW_WIDTH); i += 1) {
       const front = i % 3 !== 0;
-      placements.push({ x: rng.between(-40, 1960), y: front ? rng.between(905, 1070) : rng.between(laneY - 40, laneY - 26), front });
+      placements.push({ x: rng.between(-40, WORLD_WIDTH + 40), y: front ? rng.between(905, 1070) : rng.between(laneY - 40, laneY - 26), front });
     }
     placements.sort((a, b) => a.y - b.y);
     for (const placement of placements) {
@@ -334,7 +356,7 @@ export class BattlefieldRenderer {
       }
       const theme = AGE_THEME[AGE_IDS[sim.sides[side].ageIndex]!];
       const x0 = side === 'player' ? -40 : WORLD_CENTER_X;
-      const x1 = side === 'player' ? WORLD_CENTER_X : 1960;
+      const x1 = side === 'player' ? WORLD_CENTER_X : WORLD_WIDTH + 40;
       const configs: Record<string, Phaser.Types.GameObjects.Particles.ParticleEmitterConfig> = {
         pollen: { speedX: { min: 6, max: 22 }, speedY: { min: -8, max: 6 }, scale: { min: 0.08, max: 0.2 }, alpha: { start: 0.8, end: 0 }, lifespan: 6000 },
         wisp: { speedX: { min: -10, max: 10 }, speedY: { min: -26, max: -8 }, scale: { start: 0.35, end: 0 }, alpha: { start: 0.9, end: 0 }, lifespan: 4200, blendMode: Phaser.BlendModes.ADD },
@@ -393,7 +415,7 @@ export class BattlefieldRenderer {
 
     for (const cloud of this.clouds) {
       cloud.image.x += cloud.speed * dt;
-      if (cloud.image.x > 2200) {
+      if (cloud.image.x > VIEW_WIDTH + (WORLD_WIDTH - VIEW_WIDTH) * 0.08 + 280) {
         cloud.image.x = -260;
       }
     }
@@ -403,7 +425,7 @@ export class BattlefieldRenderer {
       bird.image.y = bird.baseY + Math.sin(bird.phase * 0.25) * 18;
       bird.image.setTexture(Math.sin(bird.phase) > 0 ? 'bird' : 'bird_down');
       bird.image.setFlipX(bird.vx < 0);
-      if (bird.image.x > 2100 || bird.image.x < -180) {
+      if (bird.image.x > VIEW_WIDTH + (WORLD_WIDTH - VIEW_WIDTH) * 0.3 + 180 || bird.image.x < -180) {
         bird.vx = -bird.vx;
         bird.baseY = 200 + Math.random() * 220;
       }

@@ -1,0 +1,19 @@
+[
+  { "viewport": [1920, 1080] },
+  { "waitFor": "window.__aowBridge && window.__aowBridge.getState().loading.ready", "timeout": 60000 },
+  { "wait": 2600 },
+  { "eval": "window.__aowBridge.dispatch({type:'start_match'}); 'started'" },
+  { "wait": 1500 },
+  { "eval": "(()=>{const s=window.__aowGame.scene.getScene('battle'); const sim=s.sim; sim.timeMs=sim.config.meta.ageGatesMs[1]+1; for (const side of ['player','ai']) { sim.sides[side].gold=1e6; while (sim.sides[side].ageIndex < 2) sim.advanceAge(side); sim.sides[side].gold=5000; } ['wolf_rider','wyvern_skirmisher','wolf_rider','treant','wyvern_skirmisher'].forEach(u=>window.__aowBridge.dispatch({type:'queue_unit',unitId:u})); return 'beast'})()" },
+  { "eval": "window.__aowBridge.dispatch({type:'choose_doctrine',doctrine:'vanguard'}); 'doctrine'" },
+  { "wait": 6000 },
+  { "shot": "bc-01-march" },
+  { "eval": "window.__aowBridge.dispatch({type:'camera',action:'follow'}); 'follow'" },
+  { "wait": 9000 },
+  { "shot": "bc-02-clash" },
+  { "wait": 5000 },
+  { "shot": "bc-03-fight" },
+  { "eval": "window.__aowBridge.dispatch({type:'camera',action:'home'}); 'home'" },
+  { "wait": 1500 },
+  { "shot": "bc-04-home" }
+]

@@ -1,6 +1,7 @@
-﻿import Phaser from 'phaser';
+import Phaser from 'phaser';
 import { GAME_CONFIG } from '../config/resolveConfig';
-import { FIXED_STEP_MS, MAX_FRAME_CATCHUP_MS, WORLD_HEIGHT, WORLD_WIDTH } from '../constants/balance';
+import { FIXED_STEP_MS, MAX_FRAME_CATCHUP_MS, VIEW_WIDTH, WORLD_HEIGHT, WORLD_WIDTH } from '../constants/balance';
+import { CAMERA_MARGIN, CameraRig } from '../view/CameraRig';
 import { CHALLENGES } from '../content/progression';
 import { MatchSim, otherSide } from '../sim/MatchSim';
 import { AiController } from '../sim/ai/AiController';
@@ -63,6 +64,8 @@ export class BattleScene extends Phaser.Scene {
 
   private echo!: EchoRenderer;
 
+  private cameraRig!: CameraRig;
+
   private readonly audio = AudioEngine.instance;
 
   private encountered = new Set<UnitId>();
@@ -112,6 +115,7 @@ export class BattleScene extends Phaser.Scene {
     this.fortresses = new FortressRenderer(this, this.fx, colors, this.quality);
     this.battlefield = new BattlefieldRenderer(this, this.quality);
     this.echo = new EchoRenderer(this, this.fx, colors);
+    this.cameraRig = new CameraRig(this);
     this.applyQuality(settings.quality);
 
     this.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer: Phaser.Input.Pointer) => {
@@ -119,13 +123,18 @@ export class BattleScene extends Phaser.Scene {
     });
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
       const state = this.bridge.getState();
-      if (state.targeting && this.phase === 'match') {
-        if (pointer.rightButtonDown()) {
-          this.bridge.dispatch({ type: 'cancel_targeting' });
-          return;
-        }
-        this.bridge.dispatch({ type: 'cast_ability', ability: state.targeting, targetX: pointer.worldX });
+      if (state.targeting && this.phase === 'match' && pointer.rightButtonDown()) {
+        this.bridge.dispatch({ type: 'cancel_targeting' });
       }
+    });
+    // Aim on release, so dragging the battlefield to look around never fires a Chrono Strike.
+    this.input.on(Phaser.Input.Events.POINTER_UP, (pointer: Phaser.Input.Pointer) => {
+      const state = this.bridge.getState();
+      if (!state.targeting || this.phase !== 'match' || pointer.rightButtonReleased() || this.cameraRig.consumeTap()) {
+        return;
+      }
+      const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+      this.bridge.dispatch({ type: 'cast_ability', ability: state.targeting, targetX: world.x });
     });
     this.input.mouse?.disableContextMenu();
 
@@ -148,6 +157,7 @@ export class BattleScene extends Phaser.Scene {
 
   private cleanup(): void {
     document.removeEventListener('visibilitychange', this.onVisibility);
+    this.cameraRig?.destroy();
     this.units?.destroy();
     this.projectiles?.destroy();
     this.fortresses?.destroy();
@@ -164,15 +174,17 @@ export class BattleScene extends Phaser.Scene {
   private applyQuality(preset: QualityPreset): void {
     this.quality = QUALITY_PRESETS[preset];
     const scale = this.quality.resolutionScale;
-    const width = Math.round(WORLD_WIDTH * scale);
+    const width = Math.round(VIEW_WIDTH * scale);
     const height = Math.round(WORLD_HEIGHT * scale);
     if (this.scale.width !== width || this.scale.height !== height) {
       this.scale.setGameSize(width, height);
     }
     const camera = this.cameras.main;
+    const keepX = this.cameraRig?.center ?? VIEW_WIDTH / 2;
     camera.setViewport(0, 0, width, height);
     camera.setZoom(scale);
-    camera.centerOn(WORLD_WIDTH / 2, WORLD_HEIGHT / 2);
+    camera.centerOn(keepX, WORLD_HEIGHT / 2);
+    this.cameraRig?.setCenter(keepX);
     this.fx.setQuality(this.quality);
     this.projectiles.setQuality(this.quality);
     this.fortresses.setQuality(this.quality);
@@ -219,10 +231,14 @@ export class BattleScene extends Phaser.Scene {
     this.fortresses.reset(this.sim);
     this.battlefield.reset(this.sim);
     this.cameras.main.resetFX();
-    // The painted battlefield is 2112px wide (96px margin each side); cinematic pans and zooms must stay inside it.
-    this.cameras.main.setBounds(-90, -30, WORLD_WIDTH + 180, WORLD_HEIGHT + 60);
+    // The painted battlefield extends ~96px past each end; the camera and cinematics stay inside it.
+    this.cameras.main.setBounds(-CAMERA_MARGIN, -30, WORLD_WIDTH + CAMERA_MARGIN * 2, WORLD_HEIGHT + 60);
     this.cameras.main.setZoom(this.quality.resolutionScale);
     this.cameras.main.centerOn(WORLD_WIDTH / 2, WORLD_HEIGHT / 2);
+    this.cameraRig.locked = false;
+    this.cameraRig.setFocus('free');
+    // Open on your own stronghold: the enemy is a long march away.
+    this.cameraRig.setCenter(VIEW_WIDTH / 2 - CAMERA_MARGIN);
     this.tweens.timeScale = 1;
     this.accumulatorMs = 0;
     this.hudTimerMs = 0;
@@ -246,6 +262,8 @@ export class BattleScene extends Phaser.Scene {
     };
     this.attractTimerMs = 0;
     this.resetView();
+    this.cameraRig.setCenter(WORLD_WIDTH / 2);
+    this.cameraRig.setFocus('follow');
     this.audio.playMusic('menu');
   }
 
@@ -273,14 +291,19 @@ export class BattleScene extends Phaser.Scene {
     }
     this.encountered = new Set();
     this.usedLastStand = false;
+    this.announcedGates = 0;
+    this.bastionAnnounced = false;
     this.phase = 'match';
     this.resetView();
-    // Opening flourish: sweep from the player's fortress across the field.
+    // Watching: follow the fighting. Playing: start at home; drag, scroll or use the lane map to look around.
+    this.cameraRig.setFocus(this.spectating ? 'follow' : 'free');
+    // Opening flourish: sweep in on the player's fortress.
     if (!state.settings.reducedMotion) {
       const camera = this.cameras.main;
+      const home = VIEW_WIDTH / 2 - CAMERA_MARGIN;
       camera.setZoom(this.quality.resolutionScale * 1.18);
-      camera.centerOn(520, 600);
-      camera.pan(WORLD_WIDTH / 2, WORLD_HEIGHT / 2, 1600, 'Sine.easeInOut');
+      camera.centerOn(420, 600);
+      camera.pan(home, WORLD_HEIGHT / 2, 1600, 'Sine.easeInOut');
       camera.zoomTo(this.quality.resolutionScale, 1600, 'Sine.easeInOut');
     }
     this.audio.playMusic(0);
@@ -297,6 +320,10 @@ export class BattleScene extends Phaser.Scene {
     this.audio.playStinger(winner === 'player' || this.spectating ? 'victory' : 'defeat');
     const camera = this.cameras.main;
     const reduced = this.bridge.getState().settings.reducedMotion;
+    this.cameraRig.locked = true;
+    if (reduced) {
+      camera.centerOn(this.sim.getBaseX(loser) + (loser === 'player' ? 500 : -500), WORLD_HEIGHT / 2);
+    }
     if (!reduced) {
       camera.pan(this.sim.getBaseX(loser) + (loser === 'player' ? 260 : -260), 620, 1100, 'Cubic.easeOut');
       camera.zoomTo(this.quality.resolutionScale * 1.28, 1100, 'Cubic.easeOut');
@@ -383,6 +410,21 @@ export class BattleScene extends Phaser.Scene {
       case 'return_to_menu':
         this.startAttract();
         return;
+      case 'camera': {
+        const rig = this.cameraRig;
+        if (command.action === 'jump' && command.x !== undefined) {
+          rig.jumpTo(command.x);
+        } else if (command.action === 'follow') {
+          rig.setFocus('follow');
+        } else if (command.action === 'free') {
+          rig.setFocus('free');
+        } else if (command.action === 'home') {
+          rig.jumpTo(this.sim.getBaseX('player') + VIEW_WIDTH / 2 - 240);
+        } else if (command.action === 'enemy') {
+          rig.jumpTo(this.sim.getBaseX('ai') - VIEW_WIDTH / 2 + 240);
+        }
+        return;
+      }
       default:
         break;
     }
@@ -406,10 +448,30 @@ export class BattleScene extends Phaser.Scene {
         }
         return;
       }
+      case 'buy_drill': {
+        if (sim.buyDrill('player')) {
+          const drills = sim.config.meta.drills;
+          const rank = sim.sides.player.drillRank;
+          this.audio.ui('doctrine');
+          this.bridge.toast(`Veteran Drills rank ${rank}: warriors deal +${Math.round(rank * drills.damagePerRank * 100)}% damage; new recruits are tougher.`, 'good');
+        } else {
+          this.audio.ui('deny');
+          this.bridge.toast(sim.getDrillCost('player') === null ? 'Veteran Drills open in the final age.' : 'Not enough gold for the next drill.', 'warn');
+        }
+        return;
+      }
       case 'advance_age': {
         if (!sim.advanceAge('player')) {
           this.audio.ui('deny');
-          this.bridge.toast(sim.getAdvanceCost('player') === null ? 'You have reached the final age.' : 'Not enough gold to advance.', 'warn');
+          const gate = sim.getAdvanceGateRemainingMs('player');
+          this.bridge.toast(
+            sim.getAdvanceCost('player') === null
+              ? 'You have reached the final age.'
+              : gate > 0
+                ? `The next age opens in ${Math.ceil(gate / 1000)}s.`
+                : 'Not enough gold to advance.',
+            'warn',
+          );
         }
         return;
       }
@@ -517,6 +579,9 @@ export class BattleScene extends Phaser.Scene {
       this.handleSimEvent(event);
     }
 
+    this.updateCamera(state, frameMs);
+    this.announceTimetable();
+
     const alpha = Phaser.Math.Clamp(this.accumulatorMs / FIXED_STEP_MS, 0, 1);
     const renderDelta = paused ? 0 : frameMs;
     this.battlefield.sync(this.sim, renderDelta);
@@ -549,6 +614,68 @@ export class BattleScene extends Phaser.Scene {
         this.audio.setIntensity(engaged / 10);
       }
     }
+  }
+
+  private announcedGates = 0;
+
+  private bastionAnnounced = false;
+
+  /** Announce the shared age timetable and the end of the Bastion of Ages. */
+  private announceTimetable(): void {
+    if (this.phase !== 'match') {
+      return;
+    }
+    const sim = this.sim;
+    const gates = sim.config.meta.ageGatesMs;
+    while (this.announcedGates < gates.length && sim.timeMs >= gates[this.announcedGates]!) {
+      const age = sim.config.ages[this.announcedGates + 1];
+      this.announcedGates += 1;
+      if (age && this.announcedGates > 0) {
+        this.bridge.toast(`The ${age.fullName} has dawned: any commander may now ascend.`, 'info');
+        if (this.spectating) {
+          this.bridge.pushFeed({ side: null, text: `The ${age.fullName} dawns.`, ageIndex: age.index ?? this.announcedGates, atMs: sim.timeMs });
+        }
+      }
+    }
+    if (!this.bastionAnnounced && sim.config.meta.bastion.untilMs > 0 && sim.timeMs >= sim.config.meta.bastion.untilMs) {
+      this.bastionAnnounced = true;
+      this.bridge.toast('The Bastion of Ages fades: fortresses can now fall.', 'warn');
+    }
+  }
+
+  /** Drive the camera rig, then publish the view for the lane map and the audio listener. */
+  private updateCamera(state: ReturnType<GameBridge['getState']>, frameMs: number): void {
+    const rig = this.cameraRig;
+    const sim = this.sim;
+    rig.inputEnabled = this.phase === 'match' && state.mode === 'playing' && !state.paused && state.panel === null && state.cinematic === 'none';
+    const playerFront = sim.getFrontX('player');
+    const aiFront = sim.getFrontX('ai');
+    // Follow the clash: midway between the two fronts, leaning toward your own army.
+    rig.followX = this.phase === 'attract' || this.spectating ? (playerFront + aiFront) / 2 : playerFront * 0.6 + aiFront * 0.4;
+    rig.update(frameMs);
+    this.audio.setListenerX(rig.center);
+
+    const live = this.bridge.live;
+    live.active = this.phase === 'match' || this.phase === 'cinematic';
+    live.worldWidth = WORLD_WIDTH;
+    live.viewWidth = rig.viewWidth;
+    live.viewLeft = this.cameras.main.midPoint.x - rig.viewWidth / 2;
+    live.follow = rig.focus === 'follow';
+    live.relicX = sim.config.relic.x;
+    live.relicOwner = sim.relic.owner;
+    live.bases = [sim.getBaseX('player'), sim.getBaseX('ai')];
+    let n = 0;
+    const max = live.units.length / 3;
+    for (const unit of sim.units) {
+      if (!unit.alive || n >= max) {
+        continue;
+      }
+      live.units[n * 3] = unit.x;
+      live.units[n * 3 + 1] = unit.side === 'player' ? 0 : 1;
+      live.units[n * 3 + 2] = unit.def.isFlying ? 1 : 0;
+      n += 1;
+    }
+    live.unitCount = n;
   }
 
   private handleSimEvent(event: SimEvent): void {
@@ -770,6 +897,14 @@ export class BattleScene extends Phaser.Scene {
       fortifications,
       spectator: this.spectating ? { player: this.spectatorSide('player'), ai: this.spectatorSide('ai') } : null,
       advanceCost: sim.getAdvanceCost('player'),
+      advanceGateMs: sim.getAdvanceGateRemainingMs('player'),
+      drills: {
+        rank: player.drillRank,
+        maxRanks: sim.config.meta.drills.maxRanks,
+        cost: sim.getDrillCost('player'),
+        bonusPct: Math.round(player.drillRank * sim.config.meta.drills.damagePerRank * 100),
+      },
+      bastionMs: Math.max(0, sim.config.meta.bastion.untilMs - sim.timeMs),
       nextAgeLabel: nextAge?.fullName ?? null,
       units: roster.map((unit, index) => ({
         unitId: unit.id,

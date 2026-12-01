@@ -66,7 +66,7 @@
   "shot": "port-ui-04-ready"
  },
  {
-  "eval": "document.querySelector('.deck .plaque').click(); 'advance'"
+  "eval": "(()=>{const s=window.__aowGame.scene.getScene('battle').sim; s.timeMs=Math.max(s.timeMs, s.config.meta.ageGatesMs[0]+1); document.querySelector('.deck .plaque').click(); return 'advance'})()"
  },
  {
   "wait": 1500

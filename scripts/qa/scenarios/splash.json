@@ -1,0 +1,17 @@
+[
+  { "viewport": [1280, 720] },
+  { "wait": 1400 },
+  { "shot": "sp-01-splash" },
+  { "waitFor": "window.__aowBridge && window.__aowBridge.getState().loading.ready", "timeout": 60000 },
+  { "wait": 300 },
+  { "shot": "sp-02-splash-ready" },
+  { "wait": 3200 },
+  { "shot": "sp-03-menu" },
+  { "eval": "document.querySelector('.splash-root') ? 'splash still mounted' : 'splash gone'" },
+  { "viewport": [844, 390, 2, true] },
+  { "wait": 900 },
+  { "shot": "sp-04-menu-phone" },
+  { "viewport": [390, 844, 2, true] },
+  { "wait": 900 },
+  { "shot": "sp-05-menu-portrait" }
+]

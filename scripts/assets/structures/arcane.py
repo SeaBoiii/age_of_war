@@ -127,7 +127,62 @@ def build_relic_crystal():
     return root
 
 
-FORTRESS = {'build': build_fortress, 'frame': (520, 500), 'anchor': (272, 460)}
+
+def _spire_tip(ctx):
+    """Highest point of the keep (the castle's spire) in world space, or None."""
+    if ctx.keep is None:
+        return None
+    return max((o.matrix_world @ v.co for o in ctx.keep.children_recursive if o.type == 'MESH' for v in o.data.vertices), key=lambda p: p.z)
+
+
+def _kit_accents(ctx):
+    """Arcane citadel: violet stone, rune rings, a crystal on the spire, floating crystals and rune lanterns."""
+    m = mats()
+    dmg, root, z = ctx.dmg, ctx.root, ctx.z
+    gx, gy = ctx.gate
+    if ctx.stage < 4 and dmg.keep(0.6):
+        torus('gate_rune_ring', 1.05, 0.05, (gx, gy + 0.05, ctx.deck - 1.15), m['rune'], root, major_segments=36, minor_segments=6)
+    if ctx.keep is not None and dmg.keep(0.7):
+        torus('keep_rune_ring', 1.55, 0.05, (ctx.keep_pos[0], ctx.keep_pos[1], z + 2.6), m['rune'], root, major_segments=44, minor_segments=6)
+    tip = _spire_tip(ctx)
+    if tip is not None and ctx.stage < 3:
+        sphere('spire_crystal', 0.26, (tip.x, tip.y, tip.z + 0.45), m['rune'], None, scale=(0.6, 0.6, 1.7), segments=10, rings=6)
+        torus('spire_halo', 0.42, 0.035, (tip.x, tip.y, tip.z + 0.35), m['gold'], None, rotation=(72, 0, 0), major_segments=24, minor_segments=5)
+        ctx.pennant = tip
+    for k, (x, y, cz) in enumerate(((-3.7, 1.5, 5.0), (-0.6, 2.7, 6.3), (1.9, 0.9, 6.1), (-1.3, 0.9, 4.3))):
+        if ctx.stage < 3 and dmg.keep(0.5):
+            sphere(f'float_crystal{k}', 0.2, (x, y, cz), m['rune'], root, scale=(0.55, 0.55, 1.7), segments=8, rings=5, rotation=(0, 15 * k, 20 * k))
+    for k, x in enumerate((-3.25, -2.15)):
+        if dmg.keep(0.8):
+            cylinder(f'lantern_post{k}', 0.05, 1.3, (x, -0.15, 0.65), aow.preset('dark_iron'), root, segments=14, bevel=0)
+            sphere(f'lantern{k}', 0.12, (x, -0.15, 1.38), m['rune'], root, segments=18, rings=10)
+
+
+def _kit_yard(ctx):
+    """A rune obelisk on the lane side instead of the archery yard."""
+    m = mats()
+    if ctx.dmg.keep(0.6):
+        ob = empty('obelisk', location=(3.05, 1.0, ctx.z), parent=ctx.root, rotation=ctx.dmg.tilt(0.5))
+        box('obelisk_body', (0.55, 0.55, 2.8), (0, 0, 1.4), m['stone_dark'], ob, bevel=0.04, taper=(0.62, 0.62))
+        box('obelisk_rune', (0.08, 0.06, 1.9), (0, -0.25, 1.35), m['rune'], ob, bevel=0.01)
+        if ctx.stage < 3:
+            sphere('obelisk_crystal', 0.2, (0, 0, 3.15), m['rune'], ob, scale=(0.6, 0.6, 1.6), segments=8, rings=5)
+
+
+def build_fortress_kit(stage):
+    from lib import fortkit
+    root, ctx = fortkit.build(stage, 'arcane', seed=21, yard=_kit_yard, accents=_kit_accents)
+    if stage == 0:
+        fortkit.report_pennant(ctx, FORTRESS, 'arcane')
+    return root
+
+
+def _fortress(stage):
+    from lib import kaymedieval as km
+    return build_fortress_kit(stage) if km.available() else build_fortress(stage)
+
+
+FORTRESS = {'build': _fortress, 'frame': (520, 500), 'anchor': (272, 460)}
 TURRET = {'mount': build_mount, 'head': turrets.runed_ballista, 'mount_frame': (110, 70), 'mount_anchor': (55, 22),
           'head_frame': (220, 170), 'head_anchor': (80, 90)}
 RELIC = {'build': build_relic, 'crystal': build_relic_crystal, 'frame': (300, 220), 'anchor': (150, 200),

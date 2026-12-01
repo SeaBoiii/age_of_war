@@ -1,7 +1,7 @@
-﻿import { ACHIEVEMENTS, PALETTE_UNLOCKS, VARIANT_UNLOCKS, computeRewards, isChallengeUnlocked, levelFromXp, levelUnlocksBetween } from '../game/content/progression';
+import { ACHIEVEMENTS, PALETTE_UNLOCKS, VARIANT_UNLOCKS, computeRewards, isChallengeUnlocked, levelFromXp, levelUnlocksBetween } from '../game/content/progression';
 import { DIFFICULTY_IDS, UNIT_IDS, type DoctrineId, type UnitId } from '../game/types';
 import { loadProgress, loadSettings, saveProgress, saveSettings } from './localPersistence';
-import type { AchievementId, BattleHud, FeedEntry, GameCommand, GameUiState, MatchSummary, ProgressState, Settings, ToastMessage } from './types';
+import type { AchievementId, BattleHud, FeedEntry, GameCommand, GameUiState, LiveView, MatchSummary, ProgressState, Settings, ToastMessage } from './types';
 
 type Listener = () => void;
 const MAX_DEBUG_LOG_LINES = 120;
@@ -53,6 +53,20 @@ export class GameBridge {
   private nextToastId = 1;
 
   private feedId = 0;
+
+  /** Per-frame battlefield view for the lane map (mutated by the scene; not React state). */
+  public readonly live: LiveView = {
+    active: false,
+    worldWidth: 1,
+    viewLeft: 0,
+    viewWidth: 1,
+    follow: false,
+    relicX: 0,
+    relicOwner: null,
+    bases: [0, 1],
+    units: new Float32Array(3 * 64),
+    unitCount: 0,
+  };
 
   public constructor() {
     this.state = createInitialState();
@@ -106,6 +120,11 @@ export class GameBridge {
       }
       case 'unlock_cosmetic':
         this.unlockCosmetic(command.kind, command.id);
+        return;
+      case 'camera':
+        if (this.state.mode === 'playing') {
+          this.commandQueue.push(command);
+        }
         return;
       case 'set_debug_ai_vs_ai':
         if (import.meta.env.DEV) {
@@ -165,6 +184,7 @@ export class GameBridge {
         return;
       case 'queue_unit':
       case 'advance_age':
+      case 'buy_drill':
       case 'build_turret':
       case 'upgrade_turret':
       case 'sell_turret':

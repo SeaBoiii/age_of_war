@@ -1,0 +1,68 @@
+{
+  "about": "Third-party 3D models rendered into unit sprites (besides the KayKit packs in kaykit_manifest.json). Files live in assets-build/<dir>/ (git-ignored); scripts/assets/fetch_thirdparty.py downloads the ones with a direct URL and checks their SHA-256.",
+  "files": {
+    "polypizza/wolf.glb": {
+      "use": "wolf_rider mount",
+      "title": "Wolf",
+      "author": "Quaternius",
+      "licence": "CC0 1.0",
+      "page": "https://poly.pizza/m/P1gU3Qkr9r",
+      "url": "https://static.poly.pizza/f1d12388-e39b-4157-b32a-646a1d089fc4.glb",
+      "sha256": "16ac96339d06f7def9af20d5d9b27622d61e53580dab43970c9edb1bffbe8f84"
+    },
+    "sketchfab/wyvern.glb": {
+      "use": "wyvern_skirmisher",
+      "title": "Animated Dragon Three Motion Loops",
+      "author": "LasquetiSpice",
+      "licence": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "page": "https://sketchfab.com/3d-models/eca98cf6cd084c1596cecf716e110c29",
+      "changes": "Normalised to 3 m, root motion cancelled (pelvis pinned), attack/hit/death built as whole-body motion over its flight loop, re-lit and rendered to sprites.",
+      "how_to_get": "Download from the page above (free Sketchfab account), or import it with MCP for Blender's Sketchfab library, then export the hierarchy with its 'Flying' action as assets-build/sketchfab/wyvern.glb."
+    },
+    "polypizza/tree_oak_a.glb": {
+      "use": "battlefield trees",
+      "title": "Tree",
+      "author": "Quaternius",
+      "licence": "CC0 1.0",
+      "page": "https://poly.pizza/m/qZtx0AHhcy",
+      "url": "https://static.poly.pizza/24cf9df9-435f-408e-971b-640d670ce973.glb",
+      "sha256": "cac32bae011effbb327cf650b5a3cb82ab7d4c4334151955d30814b2faaaaf98"
+    },
+    "polypizza/tree_oak_b.glb": {
+      "use": "battlefield trees",
+      "title": "Tree",
+      "author": "Quaternius",
+      "licence": "CC0 1.0",
+      "page": "https://poly.pizza/m/aVOxaHRPWe",
+      "url": "https://static.poly.pizza/7bf2aa94-cc44-40d9-a93c-9489eb09e008.glb",
+      "sha256": "b591827c6aad32ec9fd964d878f3925c302d2a144597f1d5e84068df99b880ba"
+    },
+    "polypizza/tree_twisted.glb": {
+      "use": "battlefield trees",
+      "title": "Twisted Tree",
+      "author": "Quaternius",
+      "licence": "CC0 1.0",
+      "page": "https://poly.pizza/m/8oraKn9m0x",
+      "url": "https://static.poly.pizza/24873d46-c90a-4c3e-8981-a98d3bd816c5.glb",
+      "sha256": "b2fb1ec0bdb495b7dca7dbd213b0b5349e6da8d7b7143d62d8563820f2997d83"
+    },
+    "polypizza/tree_pine.glb": {
+      "use": "battlefield trees",
+      "title": "Pine",
+      "author": "Quaternius",
+      "licence": "CC0 1.0",
+      "page": "https://poly.pizza/m/Zt62gceKXZ",
+      "url": "https://static.poly.pizza/be462d46-2e48-401e-8da9-2f4d9bc9df0c.glb",
+      "sha256": "d5d7714406e11c7f6578adda7f4f1ec6f6fe1c514b1e97fda923d83845b028b2"
+    },
+    "polypizza/tree_dead.glb": {
+      "use": "battlefield trees",
+      "title": "Dead Tree",
+      "author": "Quaternius",
+      "licence": "CC0 1.0",
+      "page": "https://poly.pizza/m/Mcd2zYqyww",
+      "url": "https://static.poly.pizza/d12c21bd-a5d1-41c9-b370-28e3708e61cc.glb",
+      "sha256": "7650b888de1b85a3310aeec3f2ff16c2f7f0f4244f807f45655ec564a80c415d"
+    }
+  }
+}

@@ -2,13 +2,14 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { GAME_CONFIG } from '../../game/config/resolveConfig';
 import { ACHIEVEMENTS, CHALLENGES, VARIANT_UNLOCKS, isChallengeUnlocked, xpIntoLevel } from '../../game/content/progression';
 import { DIFFICULTY_IDS, UNIT_IDS, type AbilityId, type DifficultyId } from '../../game/types';
-import { AGE_THEME, FACTION_PALETTES } from '../../game/view/theme';
+import { AGE_THEME, ECHO_FLAVOUR, FACTION_PALETTES } from '../../game/view/theme';
 import { AudioEngine } from '../../audio/AudioEngine';
 import { gameBridge } from '../../state/gameBridge';
 import type { GameUiState } from '../../state/types';
 import {
   AbilityGlyph,
   AgeEmblem,
+  ArtIcon,
   BookIcon,
   CheckIcon,
   CodexIcon,
@@ -27,7 +28,7 @@ import {
   StarIcon,
   TrophyIcon,
 } from '../icons';
-import { portraitUrl } from '../assetUrl';
+import { assetUrl, portraitUrl } from '../assetUrl';
 import { TurretPortrait } from '../hud/Fortifications';
 import { Corners, OrnateDivider, Ribbon, RingGauge } from '../ornaments';
 import { SettingsPanel } from './Panels';
@@ -39,6 +40,7 @@ const tap = () => {
 };
 
 const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
+const ECHO_IDS: AbilityId[] = ['rally', 'aegis', 'ancestral_echo', 'chrono_strike'];
 
 function fmtDuration(ms: number): string {
   const s = Math.round(ms / 1000);
@@ -61,7 +63,7 @@ function MenuPlaque({ icon, label, hint, primary, active, onClick }: { icon: Rea
     <button type="button" className={`menu-plaque ${primary ? 'menu-primary' : ''} ${active ? 'active' : ''}`} aria-expanded={active} onClick={onClick}>
       <span className="plaque-icon">{icon}</span>
       <span className="flex min-w-0 flex-col">
-        <span className="truncate">{label}</span>
+        <span className="line-clamp-2 leading-[1.05]">{label}</span>
         <span className="hint truncate">{hint}</span>
       </span>
       <span className="arrow"><Chevron /></span>
@@ -121,6 +123,14 @@ function AgeShowcase({ highest }: { highest: number }) {
             </div>
           ))}
         </div>
+        <div className="showcase-echo mt-[1.6cqh]" aria-label={`${age.fullName} Echo commands`}>
+          <span className="engraved-label" style={{ fontSize: cq(9, 1.3) }}>Echo</span>
+          {ECHO_IDS.map((id) => (
+            <span key={id} className="echo-chip" title={ECHO_FLAVOUR[age.id][id]}>
+              <AbilityGlyph ability={id} age={age.id} size="4.4cqh" />
+            </span>
+          ))}
+        </div>
       </div>
       <div className="mt-[2cqh] flex items-center justify-center gap-[1.2cqh]" role="tablist" aria-label="Browse the five ages">
         {GAME_CONFIG.ages.map((a, i) => (
@@ -172,12 +182,12 @@ export function MainMenu({ state }: { state: GameUiState }) {
   };
   const nav = (
     <nav className="menu-nav grid gap-[1cqh]" aria-label="Main menu" style={{ fontSize: cq(12, 2.05) }}>
-      <MenuPlaque primary active={setup === 'battle'} icon={<PlayIcon />} label="Play" hint={setup === 'battle' ? 'Choose your opponent' : 'Muster an army and march'} onClick={toggle('battle')} />
-      <MenuPlaque active={setup === 'watch'} icon={<EyeIcon />} label="Watch a Battle" hint="Two AI commanders fight it out" onClick={toggle('watch')} />
-      <MenuPlaque icon={<BookIcon />} label="How to Play" hint="Lanes, ages, Echo and the relic" onClick={open('howto')} />
-      <MenuPlaque icon={<CodexIcon />} label="Codex" hint={`${state.progress.codex.discovered.length} of ${UNIT_IDS.length} warriors, ${Object.keys(GAME_CONFIG.turrets).length} turrets`} onClick={open('codex')} />
-      <MenuPlaque icon={<TrophyIcon />} label="Chronicle" hint={`Level ${level.level} - ${honours} of ${Object.keys(ACHIEVEMENTS).length} honours`} onClick={open('progress')} />
-      <MenuPlaque icon={<SettingsIcon />} label="Settings" hint="Audio, graphics and accessibility" onClick={open('settings')} />
+      <MenuPlaque primary active={setup === 'battle'} icon={<ArtIcon name="play" size="1.5em" fallback={<PlayIcon />} />} label="Play" hint={setup === 'battle' ? 'Choose your opponent' : 'Muster an army and march'} onClick={toggle('battle')} />
+      <MenuPlaque active={setup === 'watch'} icon={<ArtIcon name="watch" size="1.5em" fallback={<EyeIcon />} />} label="Watch a Battle" hint="Two AI commanders fight it out" onClick={toggle('watch')} />
+      <MenuPlaque icon={<ArtIcon name="howto" size="1.5em" fallback={<BookIcon />} />} label="How to Play" hint="Lanes, ages, Echo and the relic" onClick={open('howto')} />
+      <MenuPlaque icon={<ArtIcon name="codex" size="1.5em" fallback={<CodexIcon />} />} label="Codex" hint={`${state.progress.codex.discovered.length} of ${UNIT_IDS.length} warriors, ${Object.keys(GAME_CONFIG.turrets).length} turrets`} onClick={open('codex')} />
+      <MenuPlaque icon={<ArtIcon name="chronicle" size="1.5em" fallback={<TrophyIcon />} />} label="Chronicle" hint={`Level ${level.level} - ${honours} of ${Object.keys(ACHIEVEMENTS).length} honours`} onClick={open('progress')} />
+      <MenuPlaque icon={<ArtIcon name="settings" size="1.5em" fallback={<SettingsIcon />} />} label="Settings" hint="Audio, graphics and accessibility" onClick={open('settings')} />
     </nav>
   );
   return (
@@ -186,10 +196,11 @@ export function MainMenu({ state }: { state: GameUiState }) {
       <div className="relative grid h-full grid-cols-1 grid-rows-1 @xl:grid-cols-[minmax(0,40cqw)_1fr]">
         <aside className="flex min-h-0 flex-col justify-between gap-[1.8cqh] px-[max(16px,3.6cqw)] py-[4cqh]">
           <header className="rise-in">
-            <CrestTrack highest={state.progress.highestAgeReached} />
-            <h1 className="title-metal brand-mark mt-[1.4cqh] whitespace-nowrap leading-[0.95]" style={{ fontSize: 'max(30px, min(7.6cqh, 8.6cqw))' }}>Age of War</h1>
-            <div className="mt-[1.2cqh] flex flex-wrap items-center gap-x-[1.4cqh] gap-y-1">
-              <Ribbon tone="bronze" style={{ fontSize: cq(12, 2.3), letterSpacing: '0.34em' }}>Echoes</Ribbon>
+            <h1 className="brand-logo">
+              <img src={assetUrl('assets/ui/art/logo.webp')} alt="Age of War: Echoes" draggable={false} />
+            </h1>
+            <div className="brand-sub mt-[0.8cqh] flex flex-wrap items-center gap-x-[1.4cqh] gap-y-1">
+              <CrestTrack highest={state.progress.highestAgeReached} size="3.4cqh" />
               <span className="italic text-[var(--ink-soft)]" style={{ fontSize: cq(12, 2.1) }}>Chronicles of Ascension</span>
             </div>
           </header>
@@ -408,12 +419,12 @@ export function PauseMenu({ state }: { state: GameUiState }) {
           )}
         </div>
         <OrnateDivider />
-        <MenuPlaque primary icon={<PlayIcon />} label="Resume" hint="Return to the battlefield" onClick={() => { tap(); gameBridge.dispatch({ type: 'toggle_pause' }); }} />
-        <MenuPlaque icon={<SettingsIcon />} label="Settings" hint="Audio, graphics and accessibility" onClick={() => { tap(); setSettings(true); }} />
-        <MenuPlaque icon={<BookIcon />} label="How to Play" hint="Refresh the rules of war" onClick={() => { tap(); gameBridge.dispatch({ type: 'set_panel', panel: 'howto' }); }} />
-        <MenuPlaque icon={<RestartIcon />} label="Restart Battle" hint="Same opponent, fresh start" onClick={() => { tap(); gameBridge.dispatch({ type: 'restart_match' }); }} />
+        <MenuPlaque primary icon={<ArtIcon name="play" size="1.5em" fallback={<PlayIcon />} />} label="Resume" hint="Return to the battlefield" onClick={() => { tap(); gameBridge.dispatch({ type: 'toggle_pause' }); }} />
+        <MenuPlaque icon={<ArtIcon name="settings" size="1.5em" fallback={<SettingsIcon />} />} label="Settings" hint="Audio, graphics and accessibility" onClick={() => { tap(); setSettings(true); }} />
+        <MenuPlaque icon={<ArtIcon name="howto" size="1.5em" fallback={<BookIcon />} />} label="How to Play" hint="Refresh the rules of war" onClick={() => { tap(); gameBridge.dispatch({ type: 'set_panel', panel: 'howto' }); }} />
+        <MenuPlaque icon={<ArtIcon name="restart" size="1.5em" fallback={<RestartIcon />} />} label="Restart Battle" hint="Same opponent, fresh start" onClick={() => { tap(); gameBridge.dispatch({ type: 'restart_match' }); }} />
         {!confirmQuit ? (
-          <MenuPlaque icon={<HomeIcon />} label="Quit to Menu" hint="This battle will be abandoned" onClick={() => { tap(); setConfirmQuit(true); }} />
+          <MenuPlaque icon={<ArtIcon name="home" size="1.5em" fallback={<HomeIcon />} />} label="Quit to Menu" hint="This battle will be abandoned" onClick={() => { tap(); setConfirmQuit(true); }} />
         ) : (
           <div className="frame-inset grid gap-[1cqh] p-[1.4cqh] text-center">
             <span className="text-[var(--ink-soft)]">Abandon this battle? It will not be recorded and earns no rewards.</span>
@@ -710,27 +721,63 @@ const LOADING_TIPS = [
   'Each age re-forges your fortress, turret and army.',
 ];
 
+/** Minimum time the splash stays up (so the logo is seen even from a warm cache) and its fade-out. */
+const SPLASH_MIN_MS = 1800;
+const SPLASH_FADE_MS = 750;
+/** The splash plays once per page load; a layout switch (rotating a phone) remounts the screens but must not replay it. */
+let splashFinished = false;
+
 export function LoadingScreen({ state }: { state: GameUiState }) {
-  if (state.loading.ready) {
+  const [shownAt] = useState(() => performance.now());
+  const [phase, setPhase] = useState<'loading' | 'leaving' | 'gone'>(() => (splashFinished ? 'gone' : 'loading'));
+  const ready = state.loading.ready;
+  useEffect(() => {
+    if (!ready || phase !== 'loading') {
+      return;
+    }
+    const wait = Math.max(0, SPLASH_MIN_MS - (performance.now() - shownAt));
+    const leave = window.setTimeout(() => setPhase('leaving'), wait);
+    return () => window.clearTimeout(leave);
+  }, [ready, phase, shownAt]);
+  useEffect(() => {
+    if (phase !== 'leaving') {
+      return;
+    }
+    const gone = window.setTimeout(() => {
+      splashFinished = true;
+      setPhase('gone');
+    }, SPLASH_FADE_MS);
+    return () => window.clearTimeout(gone);
+  }, [phase]);
+  if (phase === 'gone') {
     return null;
   }
-  const ratio = state.loading.loaded / Math.max(1, state.loading.total);
+  const ratio = ready ? 1 : state.loading.loaded / Math.max(1, state.loading.total);
   const pct = Math.round(ratio * 100);
+  const logo = assetUrl('assets/ui/art/logo.webp');
   return (
-    <div className="loading-root absolute inset-0 z-50 flex flex-col items-center justify-center gap-[2.4cqh] px-6 text-center">
-      <CrestTrack highest={Math.min(4, Math.floor(ratio * 5))} size="6cqh" />
-      <div>
-        <div className="title-metal brand-mark leading-none" style={{ fontSize: cq(26, 7) }}>Age of War</div>
-        <Ribbon tone="bronze" className="mt-[1cqh]" style={{ fontSize: cq(11, 2), letterSpacing: '0.34em' }}>Echoes</Ribbon>
-      </div>
-      <div className="w-[min(80vw,46cqw)]">
-        <div className="meter h-[max(8px,1.3cqh)]"><div className="fill" style={{ width: `${pct}%`, background: 'linear-gradient(90deg,#a8722a,#ffd36b)' }} /></div>
-        <div className="mt-[1cqh] flex justify-between text-[var(--ink-muted)]" style={{ fontSize: cq(11, 1.7) }}>
-          <span>Raising the banners...</span>
-          <span className="tabular-nums">{pct}%</span>
+    <div className={`splash-root absolute inset-0 z-50 ${phase === 'leaving' ? 'leaving' : ''}`} role="status" aria-label={ready ? 'Ready' : `Loading ${pct}%`}
+      style={{ ['--splash-fade' as string]: `${SPLASH_FADE_MS}ms` }}>
+      <div className="splash-art" style={{ backgroundImage: `url(${assetUrl('assets/ui/art/splash.webp')})` }} aria-hidden="true" />
+      <div className="splash-shade" aria-hidden="true" />
+      <div className="relative flex h-full flex-col items-center justify-between px-6 pb-[6cqh] pt-[5cqh] text-center">
+        <div className="splash-logo">
+          <img src={logo} alt="Age of War: Echoes" draggable={false} />
+          <span className="splash-sheen" aria-hidden="true" style={{ maskImage: `url(${logo})`, WebkitMaskImage: `url(${logo})` }} />
+        </div>
+        <div className="flex w-full flex-col items-center gap-[1.6cqh]">
+          <p className="max-w-[60ch] italic text-[var(--ink-soft)]" style={{ fontSize: cq(11, 1.8), textShadow: '0 1px 3px rgba(0,0,0,0.8)' }}>
+            {ready ? 'The banners are raised.' : LOADING_TIPS[Math.floor(ratio * LOADING_TIPS.length) % LOADING_TIPS.length]}
+          </p>
+          <div className="w-[min(80vw,46cqw)]">
+            <div className="meter h-[max(8px,1.3cqh)]"><div className="fill" style={{ width: `${pct}%`, background: 'linear-gradient(90deg,#a8722a,#ffd36b)' }} /></div>
+            <div className="mt-[1cqh] flex justify-between text-[var(--ink-muted)]" style={{ fontSize: cq(11, 1.7) }}>
+              <span>{ready ? 'Ready' : 'Raising the banners...'}</span>
+              <span className="tabular-nums">{pct}%</span>
+            </div>
+          </div>
         </div>
       </div>
-      <p className="max-w-[60ch] italic text-[var(--ink-soft)]" style={{ fontSize: cq(11, 1.8) }}>{LOADING_TIPS[Math.floor(ratio * LOADING_TIPS.length) % LOADING_TIPS.length]}</p>
     </div>
   );
 }

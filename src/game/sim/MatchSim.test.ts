@@ -10,6 +10,11 @@ function newSim(seed = 1) {
   return new MatchSim({ seed, difficulty: 'normal' });
 }
 
+/** Jump past every age gate (the shared timetable) without simulating the war in between. */
+function openAllGates(sim: MatchSim): void {
+  sim.timeMs = Math.max(sim.timeMs, ...GAME_CONFIG.meta.ageGatesMs) + 1;
+}
+
 function run(sim: MatchSim, ms: number, collect?: SimEvent[]): void {
   const steps = Math.ceil(ms / STEP);
   for (let i = 0; i < steps && !sim.finished; i += 1) {
@@ -97,7 +102,8 @@ describe('combat', () => {
     sim.queueUnit('player', 'hedge_archer');
     sim.queueUnit('ai', 'militia_swordsman');
     const events: SimEvent[] = [];
-    run(sim, 20_000, events);
+    // The lane is long: give the two units time to march into range.
+    run(sim, 45_000, events);
     const spawned = events.filter((e) => e.type === 'projectile_spawned' && e.side === 'player' && !e.fromTurret).length;
     const impacts = events.filter((e) => e.type === 'projectile_impact' && e.side === 'player' && e.style === 'arrow').length;
     expect(spawned).toBeGreaterThan(0);
@@ -110,6 +116,7 @@ describe('combat', () => {
 describe('progression', () => {
   it('advances ages, keeps built turrets, grows the fortress and offers a doctrine', () => {
     const sim = newSim();
+    openAllGates(sim);
     const cost = sim.getAdvanceCost('player')!;
     sim.sides.player.gold = 1e6;
     expect(sim.upgradeTurretAt('player', 0)).toBe('ok');
@@ -145,6 +152,7 @@ describe('progression', () => {
 
   it('cannot advance beyond the final age', () => {
     const sim = newSim();
+    openAllGates(sim);
     for (let i = 0; i < 6; i += 1) {
       sim.sides.player.gold = 1e7;
       sim.advanceAge('player');
@@ -342,19 +350,22 @@ describe('victory and determinism', () => {
     expect(sim.fervorSustainMultiplier()).toBe(0.2);
   });
 
-  it('never stalls: strong AI pairings always finish within 20 minutes', () => {
+  it('never stalls: strong AI pairings always finish within 30 minutes', () => {
     for (let index = 0; index < 12; index += 1) {
       const seed = 190264 + index * 7919;
       const sim = new MatchSim({ seed, difficulty: 'veteran', challenge: { id: 'test', playerIncomeMult: GAME_CONFIG.difficulties.nightmare.incomeMultiplier } });
       const p = new AiController(sim, 'player', GAME_CONFIG.difficulties.nightmare, {}, seed * 7 + 1);
       const a = new AiController(sim, 'ai', GAME_CONFIG.difficulties.veteran, {}, seed * 13 + 5);
-      while (!sim.finished && sim.timeMs < 1_200_000) {
+      while (!sim.finished && sim.timeMs < 1_800_000) {
         p.update(1000 / 30);
         a.update(1000 / 30);
         sim.step(1000 / 30);
         sim.drainEvents();
       }
       expect(sim.finished, `seed ${seed} stalled`).toBe(true);
+      // Every war climbs to the final age before it ends (the shared timetable, Bastion and age diffusion).
+      expect(sim.sides.player.ageIndex, `seed ${seed} player age`).toBe(GAME_CONFIG.ages.length - 1);
+      expect(sim.sides.ai.ageIndex, `seed ${seed} ai age`).toBe(GAME_CONFIG.ages.length - 1);
     }
   });
 
@@ -372,5 +383,63 @@ describe('victory and determinism', () => {
       return JSON.stringify({ hp: [sim.bases.player.hp, sim.bases.ai.hp], gold: [sim.sides.player.gold, sim.sides.ai.gold], n: sim.units.length });
     };
     expect(play()).toBe(play());
+  });
+});
+
+
+describe('the journey through the ages', () => {
+  it('opens each age on a shared timetable', () => {
+    const sim = newSim();
+    sim.sides.player.gold = 1e7;
+    expect(sim.getAdvanceGateRemainingMs('player')).toBeGreaterThan(0);
+    expect(sim.advanceAge('player')).toBe(false);
+    sim.timeMs = GAME_CONFIG.meta.ageGatesMs[0]! + 1;
+    expect(sim.advanceAge('player')).toBe(true);
+    // The next age is still closed.
+    expect(sim.advanceAge('player')).toBe(false);
+  });
+
+  it('makes an open age steadily cheaper (knowledge spreads)', () => {
+    const sim = newSim();
+    sim.timeMs = GAME_CONFIG.meta.ageGatesMs[0]! + 1;
+    const fresh = sim.getAdvanceCost('player')!;
+    sim.timeMs += GAME_CONFIG.meta.ageDiffusion.decayMs;
+    const later = sim.getAdvanceCost('player')!;
+    expect(later).toBeLessThan(fresh * 0.5);
+    expect(later).toBeGreaterThan(0);
+  });
+
+  it('keeps fortresses above the Bastion floor early on, then lets them fall', () => {
+    const sim = newSim();
+    const base = sim.bases.ai;
+    const attacker = { side: 'player' as const, unitClass: 'siege' as const, unitId: 'firepot_thrower' as const };
+    (sim as unknown as { damageFortress: (a: unknown, side: string, dmg: number) => void }).damageFortress(attacker, 'ai', 1e9);
+    expect(base.hp).toBeCloseTo(base.maxHp * GAME_CONFIG.meta.bastion.floorRatio, 3);
+    expect(sim.finished).toBe(false);
+    sim.timeMs = GAME_CONFIG.meta.bastion.untilMs + 1;
+    (sim as unknown as { damageFortress: (a: unknown, side: string, dmg: number) => void }).damageFortress(attacker, 'ai', 1e9);
+    expect(base.hp).toBe(0);
+  });
+
+  it('wards fortresses against early sieges', () => {
+    const sim = newSim();
+    expect(sim.ageWardMultiplier()).toBeCloseTo(GAME_CONFIG.meta.ageWard.startMultiplier, 5);
+    sim.timeMs = GAME_CONFIG.meta.ageWard.fullAtMs;
+    expect(sim.ageWardMultiplier()).toBeCloseTo(1, 5);
+  });
+
+  it('sells Veteran Drills only in the final age, at rising prices', () => {
+    const sim = newSim();
+    sim.sides.player.gold = 1e7;
+    expect(sim.getDrillCost('player')).toBeNull();
+    expect(sim.buyDrill('player')).toBe(false);
+    openAllGates(sim);
+    while (sim.advanceAge('player')) {
+      sim.sides.player.gold = 1e7;
+    }
+    const first = sim.getDrillCost('player')!;
+    expect(sim.buyDrill('player')).toBe(true);
+    expect(sim.sides.player.drillRank).toBe(1);
+    expect(sim.getDrillCost('player')!).toBeGreaterThan(first);
   });
 });

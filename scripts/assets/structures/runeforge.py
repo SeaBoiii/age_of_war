@@ -124,7 +124,60 @@ def build_relic_crystal():
     return root
 
 
-FORTRESS = {'build': build_fortress, 'frame': (520, 520), 'anchor': (272, 480)}
+
+def _spire_tip(ctx):
+    """Highest point of the keep (the castle's spire) in world space, or None."""
+    if ctx.keep is None:
+        return None
+    return max((o.matrix_world @ v.co for o in ctx.keep.children_recursive if o.type == 'MESH' for v in o.data.vertices), key=lambda p: p.z)
+
+
+def _kit_accents(ctx):
+    """Forge citadel: basalt stone, brick smokestacks with glowing mouths, gears on the curtain wall, ember seams."""
+    m = mats()
+    dmg, root, z = ctx.dmg, ctx.root, ctx.z
+    for k, (x, y, h) in enumerate(((-3.55, 3.1, 7.2), (-0.75, 3.4, 6.4))):
+        if dmg.keep(0.7):
+            hh = h if ctx.stage < 3 else h * 0.55
+            stack = empty(f'stack{k}', location=(x, y, z), parent=root, rotation=dmg.tilt(0.4))
+            cylinder(f'stack_body{k}', 0.42, hh, (0, 0, hh / 2), st.pick(dmg, m['brick']), stack, radius_top=0.34, segments=24, bevel=0.02)
+            for j, f in enumerate((0.35, 0.7)):
+                torus(f'stack_band{k}{j}', 0.4 - 0.05 * f, 0.05, (0, 0, hh * f), m['iron'], stack, major_segments=20, minor_segments=5)
+            torus(f'stack_mouth{k}', 0.33, 0.07, (0, 0, hh), m['ember'], stack, major_segments=20, minor_segments=6)
+    if dmg.keep(0.8):
+        gear_wheel('gear_big', (-2.95, -0.25, z + 1.25), 0.75, m['iron'], root)
+    if dmg.keep(0.8):
+        gear_wheel('gear_small', (-2.05, -0.3, z + 0.8), 0.42, m['brass'], root, teeth=9)
+    gx, gy = ctx.gate
+    for k, dx in enumerate((-1.25, 1.25)):
+        if dmg.keep(0.7):
+            box(f'ember_seam{k}', (0.07, 0.06, 1.7), (gx + dx, gy - 0.86, z + 1.15), m['ember'], root, bevel=0.01)
+    if ctx.keep is not None and dmg.keep(0.8):
+        box('keep_furnace', (0.9, 0.12, 0.7), (ctx.keep_pos[0] + 0.3, ctx.keep_pos[1] - 1.75, z + 0.5), m['ember'], root, bevel=0.03)
+
+
+def _kit_yard(ctx):
+    """The smithy on the lane side."""
+    if ctx.dmg.keep(0.6):
+        ctx.kit.piece('building_blacksmith_blue', ctx.root, (2.85, 1.9, ctx.z), rotation=-20, scale=ctx.S * 0.72, tilt=ctx.dmg.tilt(0.5))
+    else:
+        ctx.kit.piece('building_destroyed', ctx.root, (2.85, 1.9, ctx.z), rotation=40, scale=ctx.S * 0.7)
+
+
+def build_fortress_kit(stage):
+    from lib import fortkit
+    root, ctx = fortkit.build(stage, 'runeforge', seed=41, yard=_kit_yard, accents=_kit_accents)
+    if stage == 0:
+        fortkit.report_pennant(ctx, FORTRESS, 'runeforge')
+    return root
+
+
+def _fortress(stage):
+    from lib import kaymedieval as km
+    return build_fortress_kit(stage) if km.available() else build_fortress(stage)
+
+
+FORTRESS = {'build': _fortress, 'frame': (520, 520), 'anchor': (272, 480)}
 TURRET = {'mount': build_mount, 'head': turrets.runecannon, 'mount_frame': (110, 70), 'mount_anchor': (55, 22),
           'head_frame': (250, 170), 'head_anchor': (90, 90)}
 RELIC = {'build': build_relic, 'crystal': build_relic_crystal, 'frame': (300, 200), 'anchor': (150, 180),

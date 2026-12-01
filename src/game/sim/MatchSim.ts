@@ -412,7 +412,16 @@ export class MatchSim {
     if (base === null) {
       return null;
     }
-    return this.isAdvanceDiscounted(side) ? Math.round(base * (1 - this.config.meta.catchUp.advanceDiscountWhenBehind)) : base;
+    let cost = this.isAdvanceDiscounted(side) ? base * (1 - this.config.meta.catchUp.advanceDiscountWhenBehind) : base;
+    // Knowledge spreads: once an age has been open a while it gets steadily cheaper to reach.
+    const gate = this.config.meta.ageGatesMs[this.sides[side].ageIndex] ?? 0;
+    const open = this.timeMs - gate;
+    if (open > 0) {
+      const diffusion = this.config.meta.ageDiffusion;
+      const t = Math.min(1, open / diffusion.decayMs);
+      cost *= 1 - (1 - diffusion.minCostFraction) * t;
+    }
+    return Math.round(cost);
   }
 
   /** Echoes of the future: following the enemy into an age it already reached is cheaper. */
@@ -514,7 +523,7 @@ export class MatchSim {
     }
     const state = this.sides[side];
     const cost = this.getAdvanceCost(side);
-    if (cost === null || state.gold < cost) {
+    if (cost === null || state.gold < cost || this.getAdvanceGateRemainingMs(side) > 0) {
       return false;
     }
     state.gold -= cost;
@@ -733,6 +742,7 @@ export class MatchSim {
       lastStandCooldownMs: 0,
       incomeMultiplier,
       echoGainMultiplier: 1,
+      drillRank: 0,
       stats,
     };
   }
@@ -806,6 +816,53 @@ export class MatchSim {
   }
 
   /** Siege Fervor wears turrets down so late-game stalemates always break. */
+  /** Price of the next Veteran Drills rank, or null at the maximum rank. */
+  public getDrillCost(side: Side): number | null {
+    const drills = this.config.meta.drills;
+    const rank = this.sides[side].drillRank;
+    // Drills are the endgame's gold sink: they open once a side reaches the final age.
+    if (rank >= drills.maxRanks || this.sides[side].ageIndex < this.config.ages.length - 1) {
+      return null;
+    }
+    return Math.round((drills.baseCost * Math.pow(drills.costGrowth, rank)) / 10) * 10;
+  }
+
+  /** Buy the next Veteran Drills rank: every warrior (fielded and future) hits harder; new recruits are tougher. */
+  public buyDrill(side: Side): boolean {
+    if (this.finished) {
+      return false;
+    }
+    const cost = this.getDrillCost(side);
+    const state = this.sides[side];
+    if (cost === null || state.gold < cost) {
+      return false;
+    }
+    state.gold -= cost;
+    state.stats.goldSpent += cost;
+    state.drillRank += 1;
+    this.emit({ type: 'drill_upgraded', side, rank: state.drillRank });
+    return true;
+  }
+
+  /** Ages open on a shared timetable: how long until this side may enter its next age (0 = open). */
+  public getAdvanceGateRemainingMs(side: Side): number {
+    const next = this.sides[side].ageIndex + 1;
+    const gate = this.config.meta.ageGatesMs[next - 1] ?? 0;
+    return Math.max(0, gate - this.timeMs);
+  }
+
+  /** True while the Bastion of Ages still protects fortresses from falling. */
+  public isBastionActive(): boolean {
+    return this.timeMs < this.config.meta.bastion.untilMs;
+  }
+
+  /** Ward of Ages: siege damage ramps from a fraction to full strength over the early war. */
+  public ageWardMultiplier(): number {
+    const ward = this.config.meta.ageWard;
+    const t = Math.min(1, this.timeMs / ward.fullAtMs);
+    return ward.startMultiplier + (1 - ward.startMultiplier) * t;
+  }
+
   public fervorTurretMultiplier(): number {
     return Math.max(0.3, 1 - this.fervorStacks * this.config.meta.lateGame.turretDamagePenaltyPerStack);
   }
@@ -990,6 +1047,7 @@ export class MatchSim {
     if (FRONTLINE_CLASSES.includes(def.unitClass)) {
       hpMult *= this.doctrineProduct(side, 'frontlineHpMult');
     }
+    hpMult *= 1 + this.sides[side].drillRank * this.config.meta.drills.hpPerRank;
     const maxHp = Math.max(1, Math.round(def.maxHp * hpMult));
     const laneOffset = def.isFlying ? 0 : LANE_OFFSETS[this.nextUid % LANE_OFFSETS.length]!;
     const y = this.config.meta.laneY + laneOffset - (def.isFlying ? this.config.meta.flyingHeightPx : 0);
@@ -1508,6 +1566,16 @@ export class MatchSim {
     let damage = rawDamage * this.counterMultiplier(attacker, target);
     if (attacker.unitClass !== 'turret' && attacker.unitClass !== 'ability') {
       damage *= this.fervorUnitDamageMultiplier();
+      damage *= 1 + this.sides[attacker.side].drillRank * this.config.meta.drills.damagePerRank;
+      // Momentum: late in the war, warriors pressing into the enemy's half hit harder.
+      const momentum = this.config.meta.lateGame.momentumPerStack * this.fervorStacks;
+      if (momentum > 0) {
+        const center = (this.config.meta.playerBaseX + this.config.meta.aiBaseX) / 2;
+        const pressing = attacker.side === 'player' ? target.x > center : target.x < center;
+        if (pressing) {
+          damage *= 1 + momentum;
+        }
+      }
     }
     if (target.hexUntilMs > this.timeMs) {
       damage *= target.hexDamageTakenMult;
@@ -1611,9 +1679,13 @@ export class MatchSim {
       damage *= this.config.meta.fortressDamageByClass[attacker.unitClass] ?? 1;
     }
     damage *= this.doctrineProduct(attacker.side, 'fortressDamageMult');
+    damage *= this.ageWardMultiplier();
     damage *= 1 + this.fervorStacks * this.config.meta.lateGame.fortressDamageBonusPerStack;
 
-    const applied = Math.min(base.hp, damage);
+    // Bastion of Ages: early on a fortress cannot be pushed below its floor, so every war reaches the later ages.
+    const bastion = this.config.meta.bastion;
+    const floor = this.timeMs < bastion.untilMs ? base.maxHp * bastion.floorRatio : 0;
+    const applied = Math.max(0, Math.min(base.hp - Math.min(floor, base.hp), damage));
     base.hp -= applied;
     base.lastDamagedAtMs = this.timeMs;
     const stats = this.sides[attacker.side].stats;

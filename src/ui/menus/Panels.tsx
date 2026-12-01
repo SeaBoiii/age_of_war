@@ -493,7 +493,7 @@ export function EchoFlavourList({ ageIndex }: { ageIndex: number }) {
   return (
     <div className="flex gap-2 text-cq-xs">
       {(['rally', 'aegis', 'ancestral_echo', 'chrono_strike'] as AbilityId[]).map((id) => (
-        <span key={id} className="chip"><AbilityGlyph ability={id} /> {ECHO_FLAVOUR[age][id]}</span>
+        <span key={id} className="chip"><AbilityGlyph ability={id} age={age} /> {ECHO_FLAVOUR[age][id]}</span>
       ))}
     </div>
   );

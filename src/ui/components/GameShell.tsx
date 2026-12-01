@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { LaneMap } from '../hud/LaneMap';
 import { AudioEngine } from '../../audio/AudioEngine';
 import { gameBridge } from '../../state/gameBridge';
 import type { AbilityId } from '../../game/types';
@@ -102,8 +103,23 @@ export function GameShell() {
         }
         return;
       }
+      if (key === 'home') {
+        gameBridge.dispatch({ type: 'camera', action: 'home' });
+        event.preventDefault();
+        return;
+      }
+      if (key === 'end') {
+        gameBridge.dispatch({ type: 'camera', action: 'enemy' });
+        event.preventDefault();
+        return;
+      }
+      if (key === 'c') {
+        gameBridge.dispatch({ type: 'camera', action: gameBridge.live.follow ? 'free' : 'follow' });
+        return;
+      }
       if (key === 'e') {
-        gameBridge.dispatch({ type: 'advance_age' });
+        // E ascends; in the final age it trains Veteran Drills instead.
+        gameBridge.dispatch({ type: s.hud.nextAgeLabel ? 'advance_age' : 'buy_drill' });
         return;
       }
       if (key === 't') {
@@ -156,6 +172,7 @@ export function GameShell() {
         <PhaserViewport />
         <div className="overlay">
           {hudVisible && <TopBar state={state} />}
+          {hudVisible && <LaneMap state={state} />}
           {hudVisible && !portrait && <CommandDeck state={state} />}
           {hudVisible && !portrait && <SpectatorDeck state={state} />}
           {hudVisible && !portrait && <DoctrinePanel state={state} />}

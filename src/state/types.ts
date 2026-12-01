@@ -1,4 +1,4 @@
-﻿import type { AbilityId, DifficultyId, DoctrineId, Side, TurretRole, UnitClass, UnitId } from '../game/types';
+import type { AbilityId, DifficultyId, DoctrineId, Side, TurretRole, UnitClass, UnitId } from '../game/types';
 import type { QualityPreset } from '../game/view/quality';
 import type { BattlefieldVariant } from '../game/view/BattlefieldRenderer';
 import type { FactionPaletteId } from '../game/view/theme';
@@ -170,6 +170,24 @@ export interface FortificationsHud {
   power: number;
 }
 
+/**
+ * Per-frame view of the battlefield for the lane map. Mutated in place by the scene (never part of the
+ * React state, so it costs no re-renders); the map reads it on its own animation frame.
+ */
+export interface LiveView {
+  active: boolean;
+  worldWidth: number;
+  viewLeft: number;
+  viewWidth: number;
+  follow: boolean;
+  relicX: number;
+  relicOwner: Side | null;
+  bases: [number, number];
+  /** Packed markers: x, side (0 = player, 1 = ai), flying (0/1), repeated `unitCount` times. */
+  units: Float32Array;
+  unitCount: number;
+}
+
 export interface BattleHud {
   timeMs: number;
   gold: number;
@@ -183,6 +201,12 @@ export interface BattleHud {
   /** Both commanders' resources while spectating (null in a normal match). */
   spectator: { player: SpectatorSideHud; ai: SpectatorSideHud } | null;
   advanceCost: number | null;
+  /** Time until the next age opens on the shared timetable (0 = open now). */
+  advanceGateMs: number;
+  /** Veteran Drills (final age): current rank, price of the next rank (null = unavailable or maxed). */
+  drills: { rank: number; maxRanks: number; cost: number | null; bonusPct: number };
+  /** Seconds left of the Bastion of Ages (fortresses cannot fall below 25%), 0 once it has faded. */
+  bastionMs: number;
   nextAgeLabel: string | null;
   units: UnitCardHud[];
   queue: { items: UnitId[]; headProgress: number; headEtaMs: number; limit: number; blockedByCap: boolean };
@@ -308,6 +332,7 @@ export type GameCommand =
   | { type: 'return_to_menu' }
   | { type: 'queue_unit'; unitId: UnitId }
   | { type: 'advance_age' }
+  | { type: 'buy_drill' }
   | { type: 'build_turret'; slot: number; turretId: string }
   | { type: 'upgrade_turret'; slot: number }
   | { type: 'sell_turret'; slot: number }
@@ -328,4 +353,5 @@ export type GameCommand =
   | { type: 'set_palette'; palette: FactionPaletteId }
   | { type: 'set_variant'; variant: BattlefieldVariant }
   | { type: 'unlock_cosmetic'; kind: 'palette' | 'variant'; id: string }
-  | { type: 'set_debug_ai_vs_ai'; value: boolean };
+  | { type: 'set_debug_ai_vs_ai'; value: boolean }
+  | { type: 'camera'; action: 'jump' | 'follow' | 'free' | 'home' | 'enemy'; x?: number };

@@ -325,6 +325,14 @@ def platform_tower(age, deck_height, seed=0):
         beam = cylinder('beam', 0.08, max(0.1, h - 0.7), (0, 0, (h - 0.7) / 2), aow.preset('star_glow'), root, radius_top=0.02, bevel=0)
         beam.hide_render = h < 1.0
         return root
+    if age in ('hearth', 'arcane', 'beast', 'runeforge'):
+        # Stone towers from the KayKit castle pieces in each age's palette, matching the castle-kit fortresses.
+        from . import kaymedieval as km, fortkit
+        if km.available():
+            kit = km.Kit(f'{age}_platform{seed}')
+            km.stone_tower(kit, root, h, scale=1.15, rotation=-14)
+            kit.theme(rules=fortkit.THEMES[age], team=True)
+            return root
     if age == 'hearth':
         wood = aow.preset('wood')
         dark = aow.preset('wood_dark')

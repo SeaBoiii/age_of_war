@@ -118,8 +118,10 @@ def build_age(age):
     items.extend(mounts)
     portrait_dir = os.path.join(root, 'public', 'assets', 'ui', 'turrets')
     os.makedirs(portrait_dir, exist_ok=True)
+    from lib import turretmesh
     for turret_id, head_fn in AGE_TURRETS[age]:
-        head = head_fn or turret['head']
+        # Mesh heads reconstructed from painted concepts when downloaded, else the procedural heads.
+        head = turretmesh.head_fn(turret_id) or head_fn or turret['head']
         heads = []
         for level in range(3):
             heads.append(render_item(tmp, f'{turret_id}_head_{level}', turret['head_frame'], turret['head_anchor'], lambda lv=level, fn=head: fn(lv, False),

@@ -23,7 +23,7 @@ const sim = new MatchSim({
 const p = new AiController(sim, 'player', GAME_CONFIG.difficulties[playerDifficulty], {}, seed * 7 + 1, (m) => logs.push(`P ${m}`));
 const a = new AiController(sim, 'ai', GAME_CONFIG.difficulties[aiDifficulty], {}, seed * 13 + 5, (m) => logs.push(`A ${m}`));
 let next = every;
-while (!sim.finished && sim.timeMs < 1200000) {
+while (!sim.finished && sim.timeMs < 2400000) {
   p.update(1000 / 30);
   a.update(1000 / 30);
   sim.step(1000 / 30);

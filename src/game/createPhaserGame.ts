@@ -1,5 +1,5 @@
-﻿import Phaser from 'phaser';
-import { WORLD_HEIGHT, WORLD_WIDTH } from './constants/balance';
+import Phaser from 'phaser';
+import { VIEW_WIDTH, WORLD_HEIGHT } from './constants/balance';
 import { BattleScene } from './scenes/BattleScene';
 import { QUALITY_PRESETS } from './view/quality';
 import type { GameBridge } from '../state/gameBridge';
@@ -10,7 +10,7 @@ export function createPhaserGame(parent: HTMLDivElement, bridge: GameBridge): Ph
     type: Phaser.AUTO,
     parent,
     backgroundColor: '#141a26',
-    width: Math.round(WORLD_WIDTH * scale),
+    width: Math.round(VIEW_WIDTH * scale),
     height: Math.round(WORLD_HEIGHT * scale),
     scene: [new BattleScene(bridge)],
     scale: {

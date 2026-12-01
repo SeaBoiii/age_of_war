@@ -215,8 +215,32 @@ def build_relic_crystal():
     return root
 
 
+
+def _spire_tip(ctx):
+    """Highest point of the keep (the castle's spire) in world space, or None."""
+    if ctx.keep is None:
+        return None
+    return max((o.matrix_world @ v.co for o in ctx.keep.children_recursive if o.type == 'MESH' for v in o.data.vertices), key=lambda p: p.z)
+
+
+def build_fortress_kit(stage):
+    """Stone castle from KayKit Medieval Hexagon pieces (see lib/fortkit.py)."""
+    from lib import fortkit
+    root, ctx = fortkit.build(stage, 'hearth', seed=11)
+    if stage < 4 and stage < 3:
+        st.torch(root, (2.0, 0.0, 0.0), name='torch_gate', flame=True)
+    if stage == 0:
+        fortkit.report_pennant(ctx, FORTRESS, 'hearth')
+    return root
+
+
+def _fortress(stage):
+    from lib import kaymedieval as km
+    return build_fortress_kit(stage) if km.available() else build_fortress(stage)
+
+
 FORTRESS = {
-    'build': build_fortress,
+    'build': _fortress,
     'frame': (500, 470), 'anchor': (262, 430),
 }
 TURRET = {
