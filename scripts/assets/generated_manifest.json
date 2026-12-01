@@ -1,5 +1,5 @@
 {
-  "about": "AI-generated assets used by the game, created with Higgsfield (image models: Nano Banana 2, GPT Image 2.6; 3D: Meshy image-to-3D, Tripo H3.1 and SAM 3 image-to-3D, Meshy auto-rigging with library animation clips). Images are imported by scripts/assets/import_generated.py; 3D models are rendered into sprite atlases by scripts/assets/build_units.py. Run scripts/assets/fetch_generated.py to re-download the sources into assets-build/gen/.",
+  "about": "AI-generated assets used by the game, created with Higgsfield (image models: Nano Banana 2, GPT Image 2.6; 3D: Meshy image-to-3D, Tripo H3.1 and SAM 3 image-to-3D (turret heads from Codex-painted concepts), Meshy auto-rigging with library animation clips). Images are imported by scripts/assets/import_generated.py; 3D models are rendered into sprite atlases by scripts/assets/build_units.py. Run scripts/assets/fetch_generated.py to re-download the sources into assets-build/gen/.",
   "cdn": "https://d8j0ntlcm91z4.cloudfront.net/user_3M4rFg46yKw3yBS2avXVbUguu8n/",
   "files": {
     "treant_concept.png": {
@@ -296,6 +296,96 @@
       "model": "sam_3_3d",
       "use": "ballista turret mesh, low-cost comparison (test, not yet in the game)",
       "file": "hf_20261130_122122_9721167e-37b2-4fc7-b1fa-27e92b68e3f1.glb"
+    },
+    "turrets/ballista.glb": {
+      "job": "90fb24c6-1e18-4dcd-9d96-c40e69cb3248",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "ballista turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
+      "file": "hf_20261201_073310_90fb24c6-1e18-4dcd-9d96-c40e69cb3248.glb"
+    },
+    "turrets/stone_thrower.glb": {
+      "job": "4394bcb8-f9f5-45b8-802e-e19d14410e9a",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "stone_thrower turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
+      "file": "hf_20261201_073312_4394bcb8-f9f5-45b8-802e-e19d14410e9a.glb"
+    },
+    "turrets/volley_loft.glb": {
+      "job": "117e4632-f1df-45ca-b883-0072ffa5ede7",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "volley_loft turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
+      "file": "hf_20261201_073313_117e4632-f1df-45ca-b883-0072ffa5ede7.glb"
+    },
+    "turrets/runed_ballista.glb": {
+      "job": "842064b6-3d49-4f03-b573-7fdea2b6d9c9",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "runed_ballista turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
+      "file": "hf_20261201_073314_842064b6-3d49-4f03-b573-7fdea2b6d9c9.glb"
+    },
+    "turrets/frost_spire.glb": {
+      "job": "4c748e4e-0b5f-4321-9df2-97e1cf94094b",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "frost_spire turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
+      "file": "hf_20261201_073317_4c748e4e-0b5f-4321-9df2-97e1cf94094b.glb"
+    },
+    "turrets/boulder_sling.glb": {
+      "job": "428c92d7-3672-465c-b8c4-5c974cdf449f",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "boulder_sling turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
+      "file": "hf_20261201_073321_428c92d7-3672-465c-b8c4-5c974cdf449f.glb"
+    },
+    "turrets/ember_font.glb": {
+      "job": "209e4964-3909-4a67-91ce-07500cc214e8",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "ember_font turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
+      "file": "hf_20261201_073357_209e4964-3909-4a67-91ce-07500cc214e8.glb"
+    },
+    "turrets/thorn_spitter.glb": {
+      "job": "559a601e-aa78-4d35-ab84-0cf127b843a5",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "thorn_spitter turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
+      "file": "hf_20261201_073424_559a601e-aa78-4d35-ab84-0cf127b843a5.glb"
+    },
+    "turrets/runecannon.glb": {
+      "job": "ca1b70f0-15c8-450b-b985-480994445e18",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "runecannon turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
+      "file": "hf_20261201_073426_ca1b70f0-15c8-450b-b985-480994445e18.glb"
+    },
+    "turrets/rocket_battery.glb": {
+      "job": "d1e376bf-2058-4d6a-8cc9-d7688bde210d",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "rocket_battery turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
+      "file": "hf_20261201_073427_d1e376bf-2058-4d6a-8cc9-d7688bde210d.glb"
+    },
+    "turrets/storm_coil.glb": {
+      "job": "55f38b3a-c8bf-4041-b9ae-e902059d461d",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "storm_coil turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
+      "file": "hf_20261201_073429_55f38b3a-c8bf-4041-b9ae-e902059d461d.glb"
+    },
+    "turrets/nova_mortar.glb": {
+      "job": "7e05bedf-109e-4bcc-b75e-549213923287",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "nova_mortar turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
+      "file": "hf_20261201_073433_7e05bedf-109e-4bcc-b75e-549213923287.glb"
+    },
+    "turrets/void_lance.glb": {
+      "job": "2a0df111-fd7c-4084-ac77-ff4829204fad",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "void_lance turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
+      "file": "hf_20261201_073434_2a0df111-fd7c-4084-ac77-ff4829204fad.glb"
+    },
+    "turrets/thunder_harpoon.glb": {
+      "job": "c4b88e21-e86b-42bd-987c-c1a18eecc21f",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "thunder_harpoon turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
+      "file": "hf_20261201_073634_c4b88e21-e86b-42bd-987c-c1a18eecc21f.glb"
+    },
+    "turrets/starfall_prism.glb": {
+      "job": "dbdf09ca-ffe8-45cf-b23b-7197da90f689",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "starfall_prism turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
+      "file": "hf_20261201_073636_dbdf09ca-ffe8-45cf-b23b-7197da90f689.glb"
     }
   }
 }

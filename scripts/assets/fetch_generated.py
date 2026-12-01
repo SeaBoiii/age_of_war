@@ -23,6 +23,7 @@ def main():
         dest = os.path.join(OUT, name)
         if os.path.exists(dest):
             continue
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
         with urllib.request.urlopen(manifest['cdn'] + entry['file'], timeout=120) as resp, open(dest + '.part', 'wb') as out:
             out.write(resp.read())
         os.replace(dest + '.part', dest)
