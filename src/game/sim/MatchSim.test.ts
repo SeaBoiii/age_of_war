@@ -367,7 +367,8 @@ describe('victory and determinism', () => {
       expect(sim.sides.player.ageIndex, `seed ${seed} player age`).toBe(GAME_CONFIG.ages.length - 1);
       expect(sim.sides.ai.ageIndex, `seed ${seed} ai age`).toBe(GAME_CONFIG.ages.length - 1);
     }
-  });
+    // Twelve whole matches: ~5 s on a desktop, slower on CI runners. The limit under test is game time, not wall time.
+  }, 60_000);
 
   it('replays identically for the same seed and AI', () => {
     const play = () => {
