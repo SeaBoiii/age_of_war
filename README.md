@@ -100,7 +100,7 @@ Turret reach is capped at a little over a third of the lane and shrinks, along w
 
 ### Echo commands
 
-Echo Energy (max 100) builds from kills, units in combat, damage to the enemy fortress, advancing an age and holding the relic. After any cast, all commands lock for 3.5 seconds. Names and visuals change with your age (the Hearth Age calls them War Horn, Shield Wall, Echo of the First Hearth and Sundering Bell).
+Echo Energy (max 100) builds from kills, units in combat, damage to the enemy fortress, advancing an age and holding the relic. After any cast, all commands lock for 3.5 seconds. Names, icons and visuals change with your age: the Hearth Age calls them War Horn, Shield Wall, Echo of the First Hearth and Sundering Bell, the Beast Age Primal Howl, Barkskin, Echo of the Ward Circle and Thunderroot, and each age has its own set of four painted icons (shown on the command orbs and in the main menu's age showcase).
 
 | Command | Cost | Cooldown | Effect |
 |---|---|---|---|
@@ -229,6 +229,8 @@ python scripts/assets/fetch_kaykit.py      # KayKit Adventurers, Skeletons and M
 python scripts/assets/fetch_generated.py   # generated models and images listed in generated_manifest.json
 python scripts/assets/fetch_thirdparty.py  # Quaternius wolf and trees (CC0); lists how to get the CC-BY Sketchfab wyvern
 python scripts/assets/import_generated.py  # painted icons, crests, ornaments, skies and key art -> public/assets
+bash scripts/assets/codex_echo_icons.sh    # per-age Echo icons with the Codex CLI image tool (needs a signed-in Codex)
+python scripts/assets/import_echo_icons.py # chroma-key cut-out of those icons -> public/assets/ui/art/echo_<age>_<ability>.webp
 blender -b --factory-startup -P scripts/assets/build_units.py -- --all
 blender -b --factory-startup -P scripts/assets/build_structures.py -- --all
 blender -b --factory-startup -P scripts/assets/build_environments.py -- --all
@@ -279,7 +281,7 @@ Trees: "Tree" (two variants), "Twisted Tree", "Pine" and "Dead Tree" by [Quatern
 
 Creatures: the wolf rider's mount is "Wolf" by [Quaternius](https://quaternius.com) ([Poly Pizza](https://poly.pizza/m/P1gU3Qkr9r), CC0). The wyvern skirmisher is ["Animated Dragon Three Motion Loops"](https://sketchfab.com/3d-models/eca98cf6cd084c1596cecf716e110c29) by LasquetiSpice, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); for the game it was resized, its root motion removed, attack, hit and death motions added, and it was re-lit and rendered to sprites. Sources and checksums are in `scripts/assets/thirdparty_manifest.json`.
 
-AI-generated assets: the militia swordsman, treant, runic golem, gyrocopter hull and comet sled models, the logo, the splash and loading art, and the painted menu and Echo icons, age crests, corner ornaments and sky layers were generated for this project with [Higgsfield](https://higgsfield.ai) (Meshy and Tripo image-to-3D, Meshy auto-rigging and library animation clips for the models; Nano Banana 2 and GPT Image for the concept art and 2D art), then processed and rendered by the scripts above. They were not modelled in Blender. Every generated file is listed with its model and job ID in `scripts/assets/generated_manifest.json`.
+AI-generated assets: the militia swordsman, treant, runic golem, gyrocopter hull and comet sled models, the logo, the splash and loading art, and the painted menu and Echo icons, age crests, corner ornaments and sky layers were generated for this project with [Higgsfield](https://higgsfield.ai) (Meshy and Tripo image-to-3D, Meshy auto-rigging and library animation clips for the models; Nano Banana 2 and GPT Image for the concept art and 2D art), then processed and rendered by the scripts above. They were not modelled in Blender. Every generated file is listed with its model and job ID in `scripts/assets/generated_manifest.json`. The 20 per-age Echo command icons were generated with the image tool of OpenAI's Codex CLI, using the shared Echo icons as a style reference; their prompts are in `scripts/assets/codex_echo_icons.sh`.
 
 Music: the optional track *Glorious Morning* by Waterflame (`public/assets/music/glorious-morning-waterflame.mp3`) is used under a licence held by the project owner. It is not covered by this repository's code licence, is off by default, and is only downloaded when a player selects it in Settings.
 

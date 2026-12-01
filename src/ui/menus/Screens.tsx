@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { GAME_CONFIG } from '../../game/config/resolveConfig';
 import { ACHIEVEMENTS, CHALLENGES, VARIANT_UNLOCKS, isChallengeUnlocked, xpIntoLevel } from '../../game/content/progression';
 import { DIFFICULTY_IDS, UNIT_IDS, type AbilityId, type DifficultyId } from '../../game/types';
-import { AGE_THEME, FACTION_PALETTES } from '../../game/view/theme';
+import { AGE_THEME, ECHO_FLAVOUR, FACTION_PALETTES } from '../../game/view/theme';
 import { AudioEngine } from '../../audio/AudioEngine';
 import { gameBridge } from '../../state/gameBridge';
 import type { GameUiState } from '../../state/types';
@@ -40,6 +40,7 @@ const tap = () => {
 };
 
 const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
+const ECHO_IDS: AbilityId[] = ['rally', 'aegis', 'ancestral_echo', 'chrono_strike'];
 
 function fmtDuration(ms: number): string {
   const s = Math.round(ms / 1000);
@@ -120,6 +121,14 @@ function AgeShowcase({ highest }: { highest: number }) {
               <div className="portrait" style={{ backgroundImage: `url(${portraitUrl(id)})` }} />
               <div className="name" style={{ fontSize: cq(9, 1.35) }}>{GAME_CONFIG.units[id].name}</div>
             </div>
+          ))}
+        </div>
+        <div className="showcase-echo mt-[1.6cqh]" aria-label={`${age.fullName} Echo commands`}>
+          <span className="engraved-label" style={{ fontSize: cq(9, 1.3) }}>Echo</span>
+          {ECHO_IDS.map((id) => (
+            <span key={id} className="echo-chip" title={ECHO_FLAVOUR[age.id][id]}>
+              <AbilityGlyph ability={id} age={age.id} size="4.4cqh" />
+            </span>
           ))}
         </div>
       </div>

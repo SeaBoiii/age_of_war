@@ -678,6 +678,30 @@
   border-radius: 20px;
 }
 
+/* The age's four Echo command icons under its roster. */
+.showcase-echo {
+  display: flex;
+  align-items: center;
+  gap: 1.1cqh;
+}
+
+.showcase-echo .echo-chip {
+  display: grid;
+  place-items: center;
+  width: 5.6cqh;
+  height: 5.6cqh;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--age) 70%, #000);
+  background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--age) 30%, #1a2440), #0c1222 75%);
+  box-shadow: 0 0 1cqh color-mix(in srgb, var(--age) 35%, transparent);
+}
+
+@container (max-height: 560px) {
+  .showcase-echo {
+    display: none;
+  }
+}
+
 .stat-cell {
   border: 1.5px solid var(--outline);
   background: linear-gradient(180deg, #24335a, #121a2e);

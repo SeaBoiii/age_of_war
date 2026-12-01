@@ -408,8 +408,15 @@ export function ArtIcon({ name, size = '1em', fallback, className, style, scale 
   );
 }
 
-export function AbilityGlyph({ ability, size = '1em', className, ...rest }: IconProps & { ability: AbilityId }) {
-  return <ArtIcon name={ability} size={size} scale={1.25} fallback={<AbilityGlyphSvg ability={ability} size={size} className={className} {...rest} />} />;
+/** Echo command icon. With `age`, each age's own painted icon (War Horn, Mana Surge...), falling back to the shared art, then the SVG. */
+export function AbilityGlyph({ ability, age, size = '1em', className, ...rest }: IconProps & { ability: AbilityId; age?: AgeId }) {
+  const svg = <AbilityGlyphSvg ability={ability} size={size} className={className} {...rest} />;
+  const shared = <ArtIcon key={ability} name={ability} size={size} scale={1.25} fallback={svg} />;
+  if (!age) {
+    return shared;
+  }
+  // Keyed by name so a failed load for one age does not stick when the age changes.
+  return <ArtIcon key={`${age}_${ability}`} name={`echo_${age}_${ability}`} size={size} scale={1.25} fallback={shared} />;
 }
 
 export function AgeEmblem({ age, size = '1em', className, ...rest }: IconProps & { age: AgeId }) {

@@ -336,7 +336,7 @@ function CommandOrb({ ability, hud, state }: { ability: BattleHud['abilities'][n
         <div className="orb-ring">
           <RingGauge value={ability.cooldownMs > 0 ? cooldownFrac : echoFrac} color={ability.cooldownMs > 0 ? '#c8b89a' : ability.affordable ? theme.css : '#5f7f99'} width={3.2} glow={ability.ready} />
         </div>
-        <AbilityGlyph ability={ability.id as AbilityId} size="52%" className="glyph" style={{ color: ability.ready ? '#fff6e0' : theme.css }} />
+        <AbilityGlyph ability={ability.id as AbilityId} age={AGE_IDS[hud.player.ageIndex]} size="64%" className="glyph" style={{ color: ability.ready ? '#fff6e0' : theme.css }} />
         {ability.cooldownMs > 0 && (
           <span className="absolute inset-0 grid place-items-center rounded-full bg-black/55 font-display font-bold tabular-nums" style={{ fontSize: fs(12, 2.2) }}>
             {Math.ceil(ability.cooldownMs / 1000)}
