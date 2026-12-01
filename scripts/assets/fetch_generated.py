@@ -1,7 +1,7 @@
 """
 Re-download the AI-generated sources listed in scripts/assets/generated_manifest.json into assets-build/gen/
-(git-ignored). Needed only to rebuild the generated units (treant, runic golem, gyrocopter, comet lancer) or
-re-import the painted UI art; the game itself ships the processed WebP outputs.
+(git-ignored). Needed only to rebuild the generated units (treant, runic golem, gyrocopter, comet lancer, the painted
+KayKit-skeleton units), the turret heads or the painted UI art; the game itself ships the processed WebP outputs.
 
   python scripts/assets/fetch_generated.py
 """
@@ -24,7 +24,9 @@ def main():
         if os.path.exists(dest):
             continue
         os.makedirs(os.path.dirname(dest), exist_ok=True)
-        with urllib.request.urlopen(manifest['cdn'] + entry['file'], timeout=120) as resp, open(dest + '.part', 'wb') as out:
+        # Generation outputs live on the results CDN; uploaded inputs (the keyed unit concepts) carry their own url.
+        url = entry.get('url') or manifest['cdn'] + entry['file']
+        with urllib.request.urlopen(url, timeout=120) as resp, open(dest + '.part', 'wb') as out:
             out.write(resp.read())
         os.replace(dest + '.part', dest)
         fetched += 1

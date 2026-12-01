@@ -1,5 +1,5 @@
 {
-  "about": "AI-generated assets used by the game, created with Higgsfield (image models: Nano Banana 2, GPT Image 2.6; 3D: Meshy image-to-3D, Tripo H3.1 and SAM 3 image-to-3D (turret heads from Codex-painted concepts), Meshy auto-rigging with library animation clips). Images are imported by scripts/assets/import_generated.py; 3D models are rendered into sprite atlases by scripts/assets/build_units.py. Run scripts/assets/fetch_generated.py to re-download the sources into assets-build/gen/.",
+  "about": "AI-generated assets used by the game, created with Higgsfield (image models: Nano Banana 2, GPT Image 2.6; 3D: Meshy image-to-3D, Tripo H3.1 and SAM 3 image-to-3D (turret heads and the bodies of the KayKit-skeleton units, from Codex-painted concepts), Meshy auto-rigging with library animation clips). Images are imported by scripts/assets/import_generated.py; 3D models are rendered into sprite atlases by scripts/assets/build_units.py. Run scripts/assets/fetch_generated.py to re-download the sources into assets-build/gen/.",
   "cdn": "https://d8j0ntlcm91z4.cloudfront.net/user_3M4rFg46yKw3yBS2avXVbUguu8n/",
   "files": {
     "treant_concept.png": {
@@ -386,6 +386,162 @@
       "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
       "use": "starfall_prism turret head mesh, reconstructed from a Codex-painted concept (scripts/assets/codex_turrets.sh)",
       "file": "hf_20261201_073636_dbdf09ca-ffe8-45cf-b23b-7197da90f689.glb"
+    },
+    "units/keyed_hedge_archer.png": {
+      "media": "deed4a26-35f0-47dc-ae5b-21cbe773523b",
+      "model": "Codex CLI image generation (scripts/assets/codex_units.sh), background keyed by scripts/assets/key_unit_concepts.py",
+      "use": "hedge_archer T-pose concept: SAM 3 source and the texture of its painted hand items",
+      "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3M4rFg46yKw3yBS2avXVbUguu8n/deed4a26-35f0-47dc-ae5b-21cbe773523b.png"
+    },
+    "units/hedge_archer.glb": {
+      "job": "36d9ed27-79b9-48b4-991e-1d64081715c8",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "hedge_archer body mesh, reconstructed from its Codex-painted T-pose concept and skinned on the KayKit skeleton (scripts/assets/lib/paintedunit.py)",
+      "file": "hf_20261201_111454_36d9ed27-79b9-48b4-991e-1d64081715c8.glb"
+    },
+    "units/keyed_pike_guard.png": {
+      "media": "29c49f8b-9109-4222-8eef-2ad154eba133",
+      "model": "Codex CLI image generation (scripts/assets/codex_units.sh), background keyed by scripts/assets/key_unit_concepts.py",
+      "use": "pike_guard T-pose concept: SAM 3 source and the texture of its painted hand items",
+      "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3M4rFg46yKw3yBS2avXVbUguu8n/29c49f8b-9109-4222-8eef-2ad154eba133.png"
+    },
+    "units/pike_guard.glb": {
+      "job": "2a5b3cff-76d7-43e2-a346-d376b8754fa0",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "pike_guard body mesh, reconstructed from its Codex-painted T-pose concept and skinned on the KayKit skeleton (scripts/assets/lib/paintedunit.py)",
+      "file": "hf_20261201_111458_2a5b3cff-76d7-43e2-a346-d376b8754fa0.glb"
+    },
+    "units/keyed_firepot_thrower.png": {
+      "media": "eed906be-aef3-431b-be56-1bfbd8ecd1b6",
+      "model": "Codex CLI image generation (scripts/assets/codex_units.sh), background keyed by scripts/assets/key_unit_concepts.py",
+      "use": "firepot_thrower T-pose concept: SAM 3 source and the texture of its painted hand items",
+      "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3M4rFg46yKw3yBS2avXVbUguu8n/eed906be-aef3-431b-be56-1bfbd8ecd1b6.png"
+    },
+    "units/firepot_thrower.glb": {
+      "job": "3e74c469-d7cf-49a1-88b6-07edc0c7768e",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "firepot_thrower body mesh, reconstructed from its Codex-painted T-pose concept and skinned on the KayKit skeleton (scripts/assets/lib/paintedunit.py)",
+      "file": "hf_20261201_111500_3e74c469-d7cf-49a1-88b6-07edc0c7768e.glb"
+    },
+    "units/keyed_ward_acolyte.png": {
+      "media": "28322430-708c-4ab5-891a-528a901613aa",
+      "model": "Codex CLI image generation (scripts/assets/codex_units.sh), background keyed by scripts/assets/key_unit_concepts.py",
+      "use": "ward_acolyte T-pose concept: SAM 3 source and the texture of its painted hand items",
+      "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3M4rFg46yKw3yBS2avXVbUguu8n/28322430-708c-4ab5-891a-528a901613aa.png"
+    },
+    "units/ward_acolyte.glb": {
+      "job": "e4c62f2d-b317-4f95-b9db-5f5ca8eef302",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "ward_acolyte body mesh, reconstructed from its Codex-painted T-pose concept and skinned on the KayKit skeleton (scripts/assets/lib/paintedunit.py)",
+      "file": "hf_20261201_111501_e4c62f2d-b317-4f95-b9db-5f5ca8eef302.glb"
+    },
+    "units/keyed_battlemage.png": {
+      "media": "bae05046-ad4d-499f-86d9-f24a0878f6a9",
+      "model": "Codex CLI image generation (scripts/assets/codex_units.sh), background keyed by scripts/assets/key_unit_concepts.py",
+      "use": "battlemage T-pose concept: SAM 3 source and the texture of its painted hand items",
+      "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3M4rFg46yKw3yBS2avXVbUguu8n/bae05046-ad4d-499f-86d9-f24a0878f6a9.png"
+    },
+    "units/battlemage.glb": {
+      "job": "d4a41894-73e6-4e48-8eab-d32601647739",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "battlemage body mesh, reconstructed from its Codex-painted T-pose concept and skinned on the KayKit skeleton (scripts/assets/lib/paintedunit.py)",
+      "file": "hf_20261201_111503_d4a41894-73e6-4e48-8eab-d32601647739.glb"
+    },
+    "units/keyed_hexer.png": {
+      "media": "048f2b1b-0682-4ef4-8047-6692a42f6c1e",
+      "model": "Codex CLI image generation (scripts/assets/codex_units.sh), background keyed by scripts/assets/key_unit_concepts.py",
+      "use": "hexer T-pose concept: SAM 3 source and the texture of its painted hand items",
+      "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3M4rFg46yKw3yBS2avXVbUguu8n/048f2b1b-0682-4ef4-8047-6692a42f6c1e.png"
+    },
+    "units/hexer.glb": {
+      "job": "aab70245-62c9-430a-a77a-005a3101f325",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "hexer body mesh, reconstructed from its Codex-painted T-pose concept and skinned on the KayKit skeleton (scripts/assets/lib/paintedunit.py)",
+      "file": "hf_20261201_111505_aab70245-62c9-430a-a77a-005a3101f325.glb"
+    },
+    "units/keyed_spellblade.png": {
+      "media": "dd605711-3639-4c7d-99c2-bdc2b0d1a95a",
+      "model": "Codex CLI image generation (scripts/assets/codex_units.sh), background keyed by scripts/assets/key_unit_concepts.py",
+      "use": "spellblade T-pose concept: SAM 3 source and the texture of its painted hand items",
+      "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3M4rFg46yKw3yBS2avXVbUguu8n/dd605711-3639-4c7d-99c2-bdc2b0d1a95a.png"
+    },
+    "units/spellblade.glb": {
+      "job": "3fcbf541-0dc0-4487-be0c-bcab50a788b6",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "spellblade body mesh, reconstructed from its Codex-painted T-pose concept and skinned on the KayKit skeleton (scripts/assets/lib/paintedunit.py)",
+      "file": "hf_20261201_111506_3fcbf541-0dc0-4487-be0c-bcab50a788b6.glb"
+    },
+    "units/keyed_spirit_shaman.png": {
+      "media": "35645702-382b-4c44-8b4a-1352200589c3",
+      "model": "Codex CLI image generation (scripts/assets/codex_units.sh), background keyed by scripts/assets/key_unit_concepts.py",
+      "use": "spirit_shaman T-pose concept: SAM 3 source and the texture of its painted hand items",
+      "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3M4rFg46yKw3yBS2avXVbUguu8n/35645702-382b-4c44-8b4a-1352200589c3.png"
+    },
+    "units/spirit_shaman.glb": {
+      "job": "976931ae-a803-404e-9bb6-5d2071f55cec",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "spirit_shaman body mesh, reconstructed from its Codex-painted T-pose concept and skinned on the KayKit skeleton (scripts/assets/lib/paintedunit.py)",
+      "file": "hf_20261201_111507_976931ae-a803-404e-9bb6-5d2071f55cec.glb"
+    },
+    "units/keyed_rune_gunner.png": {
+      "media": "620fb92b-6929-4d14-8e91-7d7e14302130",
+      "model": "Codex CLI image generation (scripts/assets/codex_units.sh), background keyed by scripts/assets/key_unit_concepts.py",
+      "use": "rune_gunner T-pose concept: SAM 3 source and the texture of its painted hand items",
+      "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3M4rFg46yKw3yBS2avXVbUguu8n/620fb92b-6929-4d14-8e91-7d7e14302130.png"
+    },
+    "units/rune_gunner.glb": {
+      "job": "90e55354-9384-488c-bd25-f02f16d9d69b",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "rune_gunner body mesh, reconstructed from its Codex-painted T-pose concept and skinned on the KayKit skeleton (scripts/assets/lib/paintedunit.py)",
+      "file": "hf_20261201_111607_90e55354-9384-488c-bd25-f02f16d9d69b.glb"
+    },
+    "units/keyed_siege_artificer.png": {
+      "media": "32e18db3-1cc3-42cd-8565-786a17e086d5",
+      "model": "Codex CLI image generation (scripts/assets/codex_units.sh), background keyed by scripts/assets/key_unit_concepts.py",
+      "use": "siege_artificer T-pose concept: SAM 3 source and the texture of its painted hand items",
+      "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3M4rFg46yKw3yBS2avXVbUguu8n/32e18db3-1cc3-42cd-8565-786a17e086d5.png"
+    },
+    "units/siege_artificer.glb": {
+      "job": "30d3cd84-f856-4791-a768-3da364233a8a",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "siege_artificer body mesh, reconstructed from its Codex-painted T-pose concept and skinned on the KayKit skeleton (scripts/assets/lib/paintedunit.py)",
+      "file": "hf_20261201_111643_30d3cd84-f856-4791-a768-3da364233a8a.glb"
+    },
+    "units/keyed_portal_knight.png": {
+      "media": "c70d7b97-d667-48a4-94f9-8c1b5b943b76",
+      "model": "Codex CLI image generation (scripts/assets/codex_units.sh), background keyed by scripts/assets/key_unit_concepts.py",
+      "use": "portal_knight T-pose concept: SAM 3 source and the texture of its painted hand items",
+      "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3M4rFg46yKw3yBS2avXVbUguu8n/c70d7b97-d667-48a4-94f9-8c1b5b943b76.png"
+    },
+    "units/portal_knight.glb": {
+      "job": "e5dadc5b-03df-40b2-b0a1-c016cffebaa7",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "portal_knight body mesh, reconstructed from its Codex-painted T-pose concept and skinned on the KayKit skeleton (scripts/assets/lib/paintedunit.py)",
+      "file": "hf_20261201_110932_e5dadc5b-03df-40b2-b0a1-c016cffebaa7.glb"
+    },
+    "units/keyed_starcaller.png": {
+      "media": "6a4629ca-c401-4efd-ace0-bc3915ba028c",
+      "model": "Codex CLI image generation (scripts/assets/codex_units.sh), background keyed by scripts/assets/key_unit_concepts.py",
+      "use": "starcaller T-pose concept: SAM 3 source and the texture of its painted hand items",
+      "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3M4rFg46yKw3yBS2avXVbUguu8n/6a4629ca-c401-4efd-ace0-bc3915ba028c.png"
+    },
+    "units/starcaller.glb": {
+      "job": "cafa7b2c-a11f-4c66-b6c1-818e16e2203d",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "starcaller body mesh, reconstructed from its Codex-painted T-pose concept and skinned on the KayKit skeleton (scripts/assets/lib/paintedunit.py)",
+      "file": "hf_20261201_111646_cafa7b2c-a11f-4c66-b6c1-818e16e2203d.glb"
+    },
+    "units/keyed_void_reaper.png": {
+      "media": "40b7244e-0c9b-4505-840b-9aa92c73471c",
+      "model": "Codex CLI image generation (scripts/assets/codex_units.sh), background keyed by scripts/assets/key_unit_concepts.py",
+      "use": "void_reaper T-pose concept: SAM 3 source and the texture of its painted hand items",
+      "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3M4rFg46yKw3yBS2avXVbUguu8n/40b7244e-0c9b-4505-840b-9aa92c73471c.png"
+    },
+    "units/void_reaper.glb": {
+      "job": "415e017d-e8b7-49bb-a87a-9372c95024dc",
+      "model": "sam_3_3d (Meta SAM 3 via Higgsfield)",
+      "use": "void_reaper body mesh, reconstructed from its Codex-painted T-pose concept and skinned on the KayKit skeleton (scripts/assets/lib/paintedunit.py)",
+      "file": "hf_20261201_111648_415e017d-e8b7-49bb-a87a-9372c95024dc.glb"
     }
   }
 }

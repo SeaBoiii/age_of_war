@@ -67,7 +67,7 @@ def unit_config(unit_id):
 
 
 def build_kaykit_unit(unit_id, spec, preview=False, skip_portrait=False):
-    from lib import kaykit
+    from lib import kaykit, paintedunit
     from units import kaykit_units
 
     root = aow.repo_root()
@@ -110,6 +110,11 @@ def build_kaykit_unit(unit_id, spec, preview=False, skip_portrait=False):
             rider = mount_rider(kaykit, char, spec['rider'], unit_id, height_m)
         elif spec.get('pennant', True):
             kaykit.back_pennant(char, unit_id, height_m * spec.get('pennant_scale', 1.0))
+    elif paintedunit.available(unit_id):
+        # Body reconstructed from a Codex-painted T-pose concept, skinned on the unit's KayKit skeleton; its blue cloth
+        # is the faction-colour layer.
+        char = paintedunit.load(unit_id, spec, height_m)
+        spec = dict(spec, source=f'Painted {unit_id} (Codex concept, SAM 3 mesh) on the KayKit {spec["character"]} skeleton (CC0)')
     else:
         char = kaykit.load(spec['character'], keep=spec['keep'], hide=spec['hide'], height_m=height_m)
         for pack, weapon, socket in spec['weapons']:
