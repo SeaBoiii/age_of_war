@@ -86,11 +86,45 @@ export interface UnitAbilities {
   charge?: { idleMs: number; damageMultiplier: number; knockbackPx: number };
   regen?: { percentPerSec: number; afterMs: number };
   cleave?: { everyNth: number; radius: number; damageRatio: number };
-  deploy?: { unit: UnitId; afterDistancePx: number; lifetimeMs: number };
-  phaseStep?: { everyMs: number; searchRangePx: number; invulnerableMs: number };
+  deploy?: { unit: UnitId; afterDistancePx: number; lifetimeMs: number; count: number; redeployMs: number };
+  phaseStep?: { everyMs: number; searchRangePx: number; invulnerableMs: number; target: 'backline' | 'wounded' };
   execute?: { threshold: number; damageMultiplier: number };
   lifesteal?: { ratio: number };
   debuffImmune?: boolean;
+  burnGround?: { durationMs: number; dpsRatio: number; radius: number };
+  hexBurn?: { dpsRatio: number };
+  rootOnCleave?: { durationMs: number };
+}
+
+/** Elite units must be unlocked (once per age) before they can be recruited; their stats are the upgraded ones. */
+export interface EliteDefinition {
+  unlockCost: number;
+  /** Recruit cost before the upgrade (for the Codex). */
+  baseCost: number;
+  abilityName: string;
+  abilityText: string;
+  icon: string;
+}
+
+export type FormationId = 'shield_wall' | 'volley_line' | 'spearhead';
+export const FORMATION_IDS: FormationId[] = ['shield_wall', 'volley_line', 'spearhead'];
+export const FORMATION_LABELS: Record<FormationId, string> = {
+  shield_wall: 'Shield Wall',
+  volley_line: 'Volley Line',
+  spearhead: 'Spearhead',
+};
+
+export interface FormationsDefinition {
+  ranks: number;
+  rankSpacingPx: number;
+  rankSwitchCooldownMs: number;
+  linkPx: number;
+  minUnits: number;
+  grandUnits: number;
+  tickMs: number;
+  shieldWall: { minGuards: number; damageTaken: [number, number] };
+  volleyLine: { minRanged: number; minMelee: number; attackSpeed: [number, number] };
+  spearhead: { minRaiders: number; damage: [number, number]; moveSpeed: [number, number] };
 }
 
 export interface UnitDefinition {
@@ -118,6 +152,7 @@ export interface UnitDefinition {
   hidden: boolean;
   projectile?: ProjectileDefinition;
   abilities: UnitAbilities;
+  elite?: EliteDefinition;
 }
 
 export interface TurretLevelDefinition {
@@ -286,7 +321,8 @@ export interface GameMeta {
   ageWard: { startMultiplier: number; fullAtMs: number };
   ageGatesMs: number[];
   bastion: { untilMs: number; floorRatio: number };
-  ageDiffusion: { decayMs: number; minCostFraction: number };
+  ageCatchUp: { sides: Side[]; behindDiscount: number; decayMs: number; minCostFraction: number };
+  formations: FormationsDefinition;
   drills: { maxRanks: number; baseCost: number; costGrowth: number; damagePerRank: number; hpPerRank: number };
   lateGame: {
     startMs: number;
@@ -300,7 +336,7 @@ export interface GameMeta {
     maxStacks: number;
   };
   lastStand: { hpThreshold: number; cooldownMs: number; defenders: number; lifetimeMs: number };
-  catchUp: { advanceDiscountWhenBehind: number; homeBountyBonus: number; homeZoneRatio: number };
+  catchUp: { homeBountyBonus: number; homeZoneRatio: number };
   fortressDamageByClass: Record<UnitClass, number>;
   turretDamageVsClass: Record<UnitClass, number>;
   turretSlots: { initial: number; max: number; unlockCosts: number[]; sellRefund: number };

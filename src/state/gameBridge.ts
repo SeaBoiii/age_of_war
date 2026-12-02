@@ -183,6 +183,7 @@ export class GameBridge {
         this.patch({ turretPanel: { open: command.open, slot: command.slot ?? this.state.turretPanel.slot }, targeting: null });
         return;
       case 'queue_unit':
+      case 'unlock_elite':
       case 'advance_age':
       case 'buy_drill':
       case 'build_turret':

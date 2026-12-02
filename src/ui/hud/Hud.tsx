@@ -218,6 +218,20 @@ function UnitTooltip({ card }: { card: UnitCardHud }) {
         ))}
       </div>
       <p className="mt-2 leading-snug text-[var(--ink-soft)]">{codex.ability}</p>
+      {card.elite && (
+        <div className="mt-2 flex items-start gap-2 rounded-md border border-[var(--gold)]/40 bg-black/30 p-1.5">
+          <ArtIcon name={card.elite.icon} size="2.2em" scale={1.1} />
+          <div className="leading-snug">
+            <div className="font-display font-bold text-[var(--gold)]">Elite: {card.elite.abilityName}</div>
+            <div className="text-[var(--ink-soft)]">{card.elite.abilityText}</div>
+            {card.elite.locked && (
+              <div className={card.elite.affordable ? 'text-[var(--good)]' : 'text-[var(--ink-muted)]'}>
+                Unlock for {card.elite.unlockCost} gold (this age only), then recruit for {card.cost}.
+              </div>
+            )}
+          </div>
+        </div>
+      )}
       <div className="mt-1 leading-snug">
         {counters.strongVs.length > 0 && <div className="text-[var(--good)]">Strong vs {counters.strongVs.map((c) => UNIT_CLASS_LABELS[c]).join(', ')}</div>}
         {counters.weakVs.length > 0 && <div className="text-[var(--bad)]">Weak vs {counters.weakVs.map((c) => UNIT_CLASS_LABELS[c]).join(', ')}</div>}
@@ -230,20 +244,23 @@ function UnitCard({ card, hud, showHotkeys }: { card: UnitCardHud; hud: BattleHu
   const [hover, setHover] = useState(false);
   const pressRef = useRef<HTMLButtonElement>(null);
   const queueFull = hud.queue.items.length >= hud.queue.limit;
-  const disabled = !card.affordable || queueFull;
-  const charge = Math.max(0, Math.min(1, hud.gold / Math.max(1, card.cost)));
+  const locked = card.elite?.locked === true;
+  const price = locked ? card.elite!.unlockCost : card.cost;
+  const affordable = locked ? card.elite!.affordable : card.affordable;
+  const disabled = locked ? !affordable : !card.affordable || queueFull;
+  const charge = Math.max(0, Math.min(1, hud.gold / Math.max(1, price)));
   const age = AGE_THEME[GAME_CONFIG.units[card.unitId].age];
-  const reason = !card.affordable ? `Need ${card.cost - hud.gold} more gold` : queueFull ? 'Queue full' : '';
+  const reason = !affordable ? `Need ${price - hud.gold} more gold` : queueFull && !locked ? 'Queue full' : '';
   return (
     <div className="relative" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
       {hover && <Tooltip><UnitTooltip card={card} /></Tooltip>}
       <button
         ref={pressRef}
         type="button"
-        className="unit-card-v2"
+        className={`unit-card-v2 ${locked ? 'locked' : ''} ${card.elite ? 'elite' : ''}`}
         style={{ width: px(12.8), height: px(15.2), ['--portrait' as string]: `url(${portraitUrl(card.unitId)})`, ['--age-tint' as string]: `${age.css}55`, ['--age-glow' as string]: `${age.css}66` }}
         aria-disabled={disabled}
-        aria-label={`Recruit ${card.name} for ${card.cost} gold${reason ? ` (${reason})` : ''}`}
+        aria-label={`${locked ? 'Unlock' : 'Recruit'} ${card.name} for ${price} gold${reason ? ` (${reason})` : ''}`}
         onFocus={() => setHover(true)}
         onBlur={() => setHover(false)}
         onClick={() => {
@@ -255,11 +272,21 @@ function UnitCard({ card, hud, showHotkeys }: { card: UnitCardHud; hud: BattleHu
             void pressRef.current.offsetWidth;
             pressRef.current.classList.add('pressed');
           }
-          gameBridge.dispatch({ type: 'queue_unit', unitId: card.unitId });
+          gameBridge.dispatch(locked ? { type: 'unlock_elite', unitId: card.unitId } : { type: 'queue_unit', unitId: card.unitId });
         }}
       >
         <div className="art" />
-        {!card.affordable && <div className="charge" style={{ height: `calc((100% - var(--u) * 0.9) * ${1 - charge})`, top: 'calc(var(--u) * 0.45)', bottom: 'auto', borderRadius: 'calc(var(--u) * 0.7) calc(var(--u) * 0.7) 0 0' }} />}
+        {locked && (
+          <span className="elite-lock" aria-hidden="true">
+            <ArtIcon name="elite_lock" size={px(4.4)} scale={1} />
+          </span>
+        )}
+        {card.elite && !locked && (
+          <span className="elite-badge" title={`Elite: ${card.elite.abilityName}`}>
+            <ArtIcon name={card.elite.icon} size={px(2.6)} scale={1} />
+          </span>
+        )}
+        {!affordable && <div className="charge" style={{ height: `calc((100% - var(--u) * 0.9) * ${1 - charge})`, top: 'calc(var(--u) * 0.45)', bottom: 'auto', borderRadius: 'calc(var(--u) * 0.7) calc(var(--u) * 0.7) 0 0' }} />}
         <div className="flash" />
         <span className="absolute left-[calc(var(--u)*0.8)] top-[calc(var(--u)*0.8)] grid place-items-center rounded-full border border-[var(--bronze)] bg-black/70 text-[var(--bronze-hi)]" style={{ width: px(2.5), height: px(2.5) }} title={UNIT_CLASS_LABELS[card.unitClass]}>
           <ClassGlyph unitClass={card.unitClass} size={px(1.5)} />
@@ -268,8 +295,9 @@ function UnitCard({ card, hud, showHotkeys }: { card: UnitCardHud; hud: BattleHu
         {card.queuedCount > 0 && <span key={card.queuedCount} className="queue-badge" style={{ fontSize: fs(10, 1.4) }}>x{card.queuedCount}</span>}
         <div className="nameplate">
           <div className="compact-hide font-display line-clamp-2 font-bold leading-[1.05] text-[var(--ink)]" style={{ fontSize: fs(10, 1.42) }}>{card.name}</div>
-          <span className={`cost-gem mt-[calc(var(--u)*0.3)] tabular-nums ${card.affordable ? '' : 'poor'}`} style={{ fontSize: fs(10, 1.55) }}>
-            <GoldIcon size="1em" /> {card.cost}
+          <span className={`cost-gem mt-[calc(var(--u)*0.3)] tabular-nums ${affordable ? '' : 'poor'}`} style={{ fontSize: fs(10, 1.55) }}>
+            {locked && <span className="compact-hide mr-0.5 font-display uppercase" style={{ fontSize: '0.78em' }}>Unlock</span>}
+            <GoldIcon size="1em" /> {price}
           </span>
         </div>
       </button>

@@ -109,7 +109,10 @@ function OptionCard({ option, slot }: { option: TurretOptionHud; slot: number })
         <TurretPortrait turretId={option.typeId} role={option.role} size="100%" />
       </span>
       <span className="flex min-w-0 flex-col items-start gap-[calc(var(--u)*0.25)] text-left">
-        <span className="font-display font-bold leading-tight text-[var(--ink)]" style={{ fontSize: fs(11, 1.6) }}>{option.name}</span>
+        <span className="flex items-center gap-[calc(var(--u)*0.5)] font-display font-bold leading-tight text-[var(--ink)]" style={{ fontSize: fs(11, 1.6) }}>
+          {option.older && <AgeEmblem age={AGE_IDS[option.ageIndex]!} size="1.1em" />}
+          {option.name}
+        </span>
         <span className="role-chip" style={{ fontSize: fs(9, 1.15) }}>
           <TurretRoleGlyph role={option.role} size="1.1em" /> {TURRET_ROLE_LABELS[option.role]}
         </span>
@@ -124,6 +127,24 @@ function OptionCard({ option, slot }: { option: TurretOptionHud; slot: number })
         <GoldIcon size="1em" /> {option.buildCost}
       </span>
     </button>
+  );
+}
+
+/** Designs from earlier ages: cheaper and weaker, folded away until asked for. */
+function OlderDesigns({ options, slot }: { options: TurretOptionHud[]; slot: number }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="grid gap-[calc(var(--u)*0.8)]">
+      <button type="button" className="older-designs-toggle" aria-expanded={open} onClick={() => { tap(); setOpen(!open); }} style={{ fontSize: fs(10, 1.3) }}>
+        <span>{open ? '▾' : '▸'} Older designs</span>
+        <span className="text-[var(--ink-muted)]">cheaper, weaker - {options.length} from earlier ages</span>
+      </button>
+      {open && (
+        <div className="grid gap-[calc(var(--u)*0.8)] @xl:grid-cols-3">
+          {options.map((option) => <OptionCard key={option.typeId} option={option} slot={slot} />)}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -146,9 +167,14 @@ function SlotDetail({ slot, hud }: { slot: TurretSlotHud; hud: BattleHud }) {
     );
   }
   if (slot.state === 'empty' || !slot.turret) {
+    const current = f.options.filter((option) => !option.older);
+    const older = f.options.filter((option) => option.older);
     return (
-      <div className="grid gap-[calc(var(--u)*0.8)] @xl:grid-cols-3">
-        {f.options.map((option) => <OptionCard key={option.typeId} option={option} slot={slot.slot} />)}
+      <div className="grid gap-[calc(var(--u)*0.8)]">
+        <div className="grid gap-[calc(var(--u)*0.8)] @xl:grid-cols-3">
+          {current.map((option) => <OptionCard key={option.typeId} option={option} slot={slot.slot} />)}
+        </div>
+        {older.length > 0 && <OlderDesigns options={older} slot={slot.slot} />}
       </div>
     );
   }

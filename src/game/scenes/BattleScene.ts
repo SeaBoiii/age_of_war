@@ -6,7 +6,8 @@ import { CHALLENGES } from '../content/progression';
 import { MatchSim, otherSide } from '../sim/MatchSim';
 import { AiController } from '../sim/ai/AiController';
 import type { ChallengeModifiers, SimEvent } from '../sim/simTypes';
-import { ABILITY_IDS, AGE_IDS, type AbilityId, type Side, type UnitId } from '../types';
+import { ABILITY_IDS, AGE_IDS, FORMATION_IDS, FORMATION_LABELS, type AbilityId, type FormationId, type Side, type UnitId } from '../types';
+import { formationEffect } from '../content/formations';
 import type { GameBridge, MatchFacts } from '../../state/gameBridge';
 import type { BattleHud, GameCommand, Settings, SpectatorSideHud } from '../../state/types';
 import { isAgeLoaded, markAssetFailed, queueAgeAssets } from '../view/assets';
@@ -31,6 +32,9 @@ type Phase = 'attract' | 'match' | 'cinematic' | 'ended';
 
 export class BattleScene extends Phaser.Scene {
   private sim!: MatchSim;
+
+  /** When each formation was last announced to the player (toasts are throttled). */
+  private readonly formationToastAt = new Map<FormationId, number>();
 
   private aiControllers: Partial<Record<Side, AiController>> = {};
 
@@ -94,6 +98,11 @@ export class BattleScene extends Phaser.Scene {
 
   public preload(): void {
     queueAgeAssets(this, 0);
+    for (const id of FORMATION_IDS) {
+      this.load.image(`formation_${id}`, `assets/ui/art/formation_${id}.webp`);
+    }
+    this.load.image('fx_burning_ground', 'assets/fx/burning_ground.webp');
+    this.load.image('fx_roots', 'assets/fx/roots.webp');
     this.load.on(Phaser.Loader.Events.PROGRESS, (value: number) => {
       this.bridge.setLoading(Math.round(value * 100), 100, false);
     });
@@ -255,6 +264,7 @@ export class BattleScene extends Phaser.Scene {
       difficulty: 'normal',
       startAgeIndex: pair[0],
       challenge: { id: 'attract', aiStartAgeBonus: Math.max(0, pair[1] - pair[0]) },
+      catchUpSides: ['player', 'ai'],
     });
     this.aiControllers = {
       player: new AiController(this.sim, 'player', GAME_CONFIG.difficulties.normal, { aggression: 1.2 }, this.seed + 3),
@@ -269,6 +279,7 @@ export class BattleScene extends Phaser.Scene {
 
   private startMatch(): void {
     const state = this.bridge.getState();
+    this.formationToastAt.clear();
     this.spectating = state.spectate.enabled;
     const challenge: ChallengeModifiers | undefined = this.spectating
       ? { id: 'spectate', playerIncomeMult: GAME_CONFIG.difficulties[state.spectate.left].incomeMultiplier }
@@ -276,7 +287,9 @@ export class BattleScene extends Phaser.Scene {
     this.challengeModifiers = challenge;
     this.seed = (Date.now() ^ 0x5bd1e995) >>> 0;
     const rightDifficulty = this.spectating ? state.spectate.right : state.difficulty;
-    this.sim = new MatchSim({ seed: this.seed, difficulty: rightDifficulty, startAgeIndex: 0, challenge });
+    // When the left side is computer-controlled too (spectating, debug AI vs AI) it gets the AI's age catch-up.
+    const leftIsAi = this.spectating || (DEBUG && state.debugAiVsAi);
+    this.sim = new MatchSim({ seed: this.seed, difficulty: rightDifficulty, startAgeIndex: 0, challenge, catchUpSides: leftIsAi ? ['player', 'ai'] : undefined });
     const difficulty = GAME_CONFIG.difficulties[rightDifficulty];
     this.aiControllers = {
       ai: new AiController(this.sim, 'ai', difficulty, {}, this.seed + 11, DEBUG ? (m) => this.debugLog(`AI ${m}`) : undefined),
@@ -434,6 +447,12 @@ export class BattleScene extends Phaser.Scene {
     const sim = this.sim;
     switch (command.type) {
       case 'queue_unit': {
+        const def = sim.config.units[command.unitId];
+        // A locked elite card unlocks the unit instead of recruiting it.
+        if (def.elite && sim.getRoster('player').includes(def) && !sim.isUnitUnlocked('player', def.id)) {
+          this.unlockElite(def.id);
+          return;
+        }
         const result = sim.queueUnit('player', command.unitId);
         if (result === 'queued') {
           this.audio.ui('queue');
@@ -448,6 +467,9 @@ export class BattleScene extends Phaser.Scene {
         }
         return;
       }
+      case 'unlock_elite':
+        this.unlockElite(command.unitId);
+        return;
       case 'buy_drill': {
         if (sim.buyDrill('player')) {
           const drills = sim.config.meta.drills;
@@ -531,6 +553,23 @@ export class BattleScene extends Phaser.Scene {
       default:
         return;
     }
+  }
+
+  private unlockElite(unitId: UnitId): void {
+    const sim = this.sim;
+    const def = sim.config.units[unitId];
+    const result = sim.unlockElite('player', unitId);
+    if (result === 'ok') {
+      this.audio.ui('doctrine');
+      return;
+    }
+    this.audio.ui('deny');
+    const messages: Record<string, string> = {
+      insufficient_gold: `Unlocking the ${def.name} costs ${def.elite?.unlockCost ?? 0} gold.`,
+      already_unlocked: `The ${def.name} is already unlocked.`,
+      not_available: 'That unit cannot be unlocked in this age.',
+    };
+    this.bridge.toast(messages[result] ?? 'Cannot unlock that now.', 'warn');
   }
 
   // ---------------------------------------------------------------------------
@@ -723,6 +762,21 @@ export class BattleScene extends Phaser.Scene {
           this.bridge.toast(`The enemy has entered the ${ageName('ai')}.`, 'bad');
         }
         break;
+      case 'elite_unlocked': {
+        const def = this.sim.config.units[event.unitId];
+        if (event.side === 'player') {
+          this.bridge.toast(`${def.name} unlocked: ${def.elite?.abilityName ?? 'elite'} ready to recruit.`, 'good');
+        } else {
+          this.bridge.toast(`The enemy unlocked the ${def.name}.`, 'bad');
+        }
+        break;
+      }
+      case 'formation_formed':
+        if (event.side === 'player' && this.sim.timeMs - (this.formationToastAt.get(event.formation) ?? -1e9) > 20_000) {
+          this.formationToastAt.set(event.formation, this.sim.timeMs);
+          this.bridge.toast(`${event.tier >= 2 ? 'Grand ' : ''}${FORMATION_LABELS[event.formation]} formed: ${formationEffect(this.sim.config, event.formation, event.tier)}.`, 'good');
+        }
+        break;
       case 'turret_upgraded':
         if (event.side === 'player') {
           const def = this.sim.getTurretDef(event.turretId);
@@ -838,6 +892,8 @@ export class BattleScene extends Phaser.Scene {
         };
       }),
       options: sim.getAvailableTurrets('player').map((def) => ({
+        ageIndex: def.ageIndex,
+        older: def.ageIndex < player.ageIndex,
         typeId: def.id,
         name: def.name,
         role: def.role,
@@ -919,6 +975,16 @@ export class BattleScene extends Phaser.Scene {
         dps: Math.round((unit.damage * 1000) / unit.attackIntervalMs),
         range: unit.attackRange,
         hotkey: String(index + 1),
+        elite: unit.elite
+          ? {
+              locked: !sim.isUnitUnlocked('player', unit.id),
+              unlockCost: unit.elite.unlockCost,
+              affordable: player.gold >= unit.elite.unlockCost,
+              abilityName: unit.elite.abilityName,
+              abilityText: unit.elite.abilityText,
+              icon: unit.elite.icon,
+            }
+          : null,
       })),
       queue: {
         items: queue.map((entry) => entry.unitId),
