@@ -130,7 +130,9 @@ describe('progression', () => {
     // the Arcane line-up becomes buildable.
     expect(sim.getTurret('player', 0)?.typeId).toBe(GAME_CONFIG.ages[1]!.turrets[0]!.id);
     expect(sim.getTurret('player', 0)?.level).toBe(1);
-    expect(sim.getAvailableTurrets('player').map((t) => t.id)).toEqual(GAME_CONFIG.ages[1]!.turrets.map((t) => t.id));
+    expect(sim.getAvailableTurrets('player').map((t) => t.id)).toEqual(
+      [...GAME_CONFIG.ages[1]!.turrets, ...GAME_CONFIG.ages[0]!.turrets].map((t) => t.id),
+    );
     expect(sim.bases.player.maxHp).toBeGreaterThan(hpBefore);
     expect(sim.sides.player.pendingDoctrine).toBe(true);
     expect(events.some((e) => e.type === 'doctrine_offer')).toBe(true);
@@ -214,6 +216,7 @@ describe('turrets', () => {
     // A wyvern (flying) and a treant (ground) are placed inside both turrets' reach,
     // the treant a little closer so 'nearest' alone would pick it.
     sim.sides.ai.gold = 1e6;
+    expect(sim.unlockElite('ai', 'treant')).toBe('ok');
     sim.queueUnit('ai', 'wyvern_skirmisher');
     sim.queueUnit('ai', 'treant');
     for (let i = 0; i < 60 * 20 && sim.units.filter((u) => u.side === 'ai').length < 2; i += 1) {
@@ -353,7 +356,13 @@ describe('victory and determinism', () => {
   it('never stalls: strong AI pairings always finish within 30 minutes', () => {
     for (let index = 0; index < 12; index += 1) {
       const seed = 190264 + index * 7919;
-      const sim = new MatchSim({ seed, difficulty: 'veteran', challenge: { id: 'test', playerIncomeMult: GAME_CONFIG.difficulties.nightmare.incomeMultiplier } });
+      // Both sides are computer-controlled here, so both get the AI's age catch-up.
+      const sim = new MatchSim({
+        seed,
+        difficulty: 'veteran',
+        challenge: { id: 'test', playerIncomeMult: GAME_CONFIG.difficulties.nightmare.incomeMultiplier },
+        catchUpSides: ['player', 'ai'],
+      });
       const p = new AiController(sim, 'player', GAME_CONFIG.difficulties.nightmare, {}, seed * 7 + 1);
       const a = new AiController(sim, 'ai', GAME_CONFIG.difficulties.veteran, {}, seed * 13 + 5);
       while (!sim.finished && sim.timeMs < 1_800_000) {
@@ -363,9 +372,10 @@ describe('victory and determinism', () => {
         sim.drainEvents();
       }
       expect(sim.finished, `seed ${seed} stalled`).toBe(true);
-      // Every war climbs to the final age before it ends (the shared timetable, Bastion and age diffusion).
-      expect(sim.sides.player.ageIndex, `seed ${seed} player age`).toBe(GAME_CONFIG.ages.length - 1);
-      expect(sim.sides.ai.ageIndex, `seed ${seed} ai age`).toBe(GAME_CONFIG.ages.length - 1);
+      // Ages cost their full price now, so not every war reaches the last one, but strong commanders climb deep:
+      // both sides reach at least the fourth age (the shared timetable, Bastion and the AI's catch-up).
+      expect(sim.sides.player.ageIndex, `seed ${seed} player age`).toBeGreaterThanOrEqual(GAME_CONFIG.ages.length - 2);
+      expect(sim.sides.ai.ageIndex, `seed ${seed} ai age`).toBeGreaterThanOrEqual(GAME_CONFIG.ages.length - 2);
     }
     // Twelve whole matches: ~5 s on a desktop, slower on CI runners. The limit under test is game time, not wall time.
   }, 60_000);
@@ -400,14 +410,31 @@ describe('the journey through the ages', () => {
     expect(sim.advanceAge('player')).toBe(false);
   });
 
-  it('makes an open age steadily cheaper (knowledge spreads)', () => {
+  it('always charges the player the listed price for the next age', () => {
     const sim = newSim();
+    const listed = GAME_CONFIG.ages[0]!.advanceCost!;
     sim.timeMs = GAME_CONFIG.meta.ageGatesMs[0]! + 1;
-    const fresh = sim.getAdvanceCost('player')!;
-    sim.timeMs += GAME_CONFIG.meta.ageDiffusion.decayMs;
-    const later = sim.getAdvanceCost('player')!;
-    expect(later).toBeLessThan(fresh * 0.5);
-    expect(later).toBeGreaterThan(0);
+    expect(sim.getAdvanceCost('player')).toBe(listed);
+    // Even long after the gate opened and with the enemy a full age ahead.
+    sim.sides.ai.ageIndex = 1;
+    sim.timeMs += GAME_CONFIG.meta.ageCatchUp.decayMs * 3;
+    expect(sim.isAdvanceDiscounted('player')).toBe(false);
+    expect(sim.getAdvanceCost('player')).toBe(listed);
+  });
+
+  it('lets only a lagging AI catch up, and never below the price floor', () => {
+    const sim = newSim();
+    const listed = GAME_CONFIG.ages[0]!.advanceCost!;
+    const rule = GAME_CONFIG.meta.ageCatchUp;
+    sim.timeMs = GAME_CONFIG.meta.ageGatesMs[0]! + 1;
+    expect(sim.getAdvanceCost('ai')).toBe(listed);
+    sim.sides.player.ageIndex = 1;
+    expect(sim.isAdvanceDiscounted('ai')).toBe(true);
+    const behind = sim.getAdvanceCost('ai')!;
+    expect(behind).toBeLessThan(listed);
+    sim.timeMs += rule.decayMs * 5;
+    expect(sim.getAdvanceCost('ai')).toBeLessThan(behind);
+    expect(sim.getAdvanceCost('ai')).toBe(Math.round(listed * rule.minCostFraction));
   });
 
   it('keeps fortresses above the Bastion floor early on, then lets them fall', () => {
@@ -442,5 +469,96 @@ describe('the journey through the ages', () => {
     expect(sim.buyDrill('player')).toBe(true);
     expect(sim.sides.player.drillRank).toBe(1);
     expect(sim.getDrillCost('player')!).toBeGreaterThan(first);
+  });
+});
+
+describe('turret designs', () => {
+  it('builds designs from this age and older ones, never later ones', () => {
+    const sim = newSim();
+    sim.sides.player.gold = 1e6;
+    sim.unlockTurretSlot('player');
+    const later = GAME_CONFIG.ages[1]!.turrets[1]!;
+    expect(sim.buildTurret('player', 1, later.id)).toBe('not_available');
+    sim.timeMs = GAME_CONFIG.meta.ageGatesMs[0]! + 1;
+    expect(sim.advanceAge('player')).toBe(true);
+    const older = GAME_CONFIG.ages[0]!.turrets[1]!;
+    expect(sim.buildTurret('player', 1, older.id)).toBe('ok');
+    expect(sim.getTurret('player', 1)?.typeId).toBe(older.id);
+  });
+});
+
+describe('elite units', () => {
+  it('must be unlocked before recruiting, and the unlock costs gold once', () => {
+    const sim = newSim();
+    const elite = GAME_CONFIG.units.firepot_thrower;
+    expect(elite.elite).toBeDefined();
+    sim.sides.player.gold = 1000;
+    expect(sim.queueUnit('player', 'firepot_thrower')).toBe('unit_locked');
+    const before = sim.sides.player.gold;
+    expect(sim.unlockElite('player', 'firepot_thrower')).toBe('ok');
+    expect(sim.sides.player.gold).toBe(before - elite.elite!.unlockCost);
+    expect(sim.unlockElite('player', 'firepot_thrower')).toBe('already_unlocked');
+    expect(sim.queueUnit('player', 'firepot_thrower')).toBe('queued');
+    // Another age's elite cannot be unlocked from here, and ordinary units need no unlock.
+    expect(sim.unlockElite('player', 'hexer')).toBe('not_available');
+    expect(sim.unlockElite('player', 'militia_swordsman')).toBe('not_available');
+  });
+
+  it('field upgraded stats and their new ability', () => {
+    const elite = GAME_CONFIG.units.firepot_thrower;
+    expect(elite.cost).toBeGreaterThan(elite.elite!.baseCost);
+    expect(elite.abilities.burnGround).toBeDefined();
+    expect(GAME_CONFIG.units.hexer.abilities.hexBurn).toBeDefined();
+    expect(GAME_CONFIG.units.treant.abilities.rootOnCleave).toBeDefined();
+    expect(GAME_CONFIG.units.siege_artificer.abilities.deploy?.count).toBe(2);
+    expect(GAME_CONFIG.units.void_reaper.abilities.phaseStep?.target).toBe('wounded');
+    // One elite per age.
+    for (const age of GAME_CONFIG.ages) {
+      expect(age.unitRoster.filter((id) => GAME_CONFIG.units[id].elite).length).toBe(1);
+    }
+  });
+
+  it('Wildfire pots leave burning ground that keeps hurting', () => {
+    const sim = newSim();
+    sim.sides.player.gold = 1000;
+    sim.unlockElite('player', 'firepot_thrower');
+    sim.queueUnit('player', 'firepot_thrower');
+    sim.sides.ai.gold = 1000;
+    for (let i = 0; i < 4; i += 1) {
+      sim.queueUnit('ai', 'pike_guard');
+    }
+    const events: SimEvent[] = [];
+    run(sim, 40_000, events);
+    expect(events.some((e) => e.type === 'hazard_spawned')).toBe(true);
+  });
+});
+
+describe('ranks and formations', () => {
+  it('lets three allies stand abreast at the front', () => {
+    const sim = newSim();
+    sim.sides.player.gold = 1000;
+    for (let i = 0; i < 3; i += 1) {
+      sim.queueUnit('player', 'militia_swordsman');
+    }
+    run(sim, 6000);
+    const ranks = new Set(sim.units.filter((u) => u.side === 'player').map((u) => u.rank));
+    expect(ranks.size).toBe(3);
+  });
+
+  it('forms a formation from four allies and drops it below that', () => {
+    const sim = newSim();
+    sim.sides.player.gold = 1000;
+    for (let i = 0; i < 4; i += 1) {
+      sim.queueUnit('player', 'pike_guard');
+    }
+    const events: SimEvent[] = [];
+    run(sim, 9000, events);
+    const pikes = sim.units.filter((u) => u.side === 'player');
+    expect(pikes.length).toBe(4);
+    expect(pikes.every((u) => u.formation === 'shield_wall' && u.formationTier === 1)).toBe(true);
+    expect(events.some((e) => e.type === 'formation_formed' && e.formation === 'shield_wall')).toBe(true);
+    pikes[0]!.alive = false;
+    run(sim, 600);
+    expect(sim.units.filter((u) => u.side === 'player' && u.alive).every((u) => u.formation === null)).toBe(true);
   });
 });

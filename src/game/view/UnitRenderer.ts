@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { MatchSim } from '../sim/MatchSim';
 import type { SimEvent, SimUnit } from '../sim/simTypes';
-import type { Side, UnitId } from '../types';
+import type { FormationId, Side, UnitId } from '../types';
 import { ensureUnitAnimations, getAtlasMeta, unitAtlasKey, type UnitAnimMeta } from './assets';
 import type { FxSystem } from './FxSystem';
 import { AGE_THEME, FX_DEPTH } from './theme';
@@ -19,6 +19,10 @@ interface UnitView {
   barShield: Phaser.GameObjects.Rectangle;
   pip: Phaser.GameObjects.Image;
   aura: Phaser.GameObjects.Image;
+  /** Formation ring under the feet, and the formation's emblem over the group's lead. */
+  ring: Phaser.GameObjects.Image;
+  banner: Phaser.GameObjects.Image;
+  nextEmberAtMs: number;
   state: AnimState;
   anims: Record<string, UnitAnimMeta>;
   anchorX: number;
@@ -43,6 +47,13 @@ interface UnitView {
 }
 
 const BAR_HEIGHT = 5;
+
+/** Ring colours for each formation (gold shields, sky-blue volleys, red spearheads). */
+const FORMATION_COLORS: Record<FormationId, number> = {
+  shield_wall: 0xf2c14e,
+  volley_line: 0x7fd1ff,
+  spearhead: 0xff7a59,
+};
 
 export class UnitRenderer {
   private readonly views = new Map<number, UnitView>();
@@ -84,6 +95,8 @@ export class UnitRenderer {
       view.barShield.destroy();
       view.pip.destroy();
       view.aura.destroy();
+      view.ring.destroy();
+      view.banner.destroy();
     }
     this.free.length = 0;
   }
@@ -101,8 +114,10 @@ export class UnitRenderer {
     const barShield = scene.add.rectangle(0, 0, 40, 2, 0xbfe7ff, 1).setOrigin(0, 0.5).setDepth(FX_DEPTH.overlay + 2);
     const pip = scene.add.image(0, 0, 'pip_player').setDepth(FX_DEPTH.overlay + 2).setScale(0.75);
     const aura = scene.add.image(0, 0, 'fx_glow').setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
+    const ring = scene.add.image(0, 0, 'fx_ring').setVisible(false);
+    const banner = scene.add.image(0, 0, 'fx_ring').setVisible(false).setDepth(FX_DEPTH.overlay + 3);
     const view: UnitView = {
-      uid: 0, unitId: 'militia_swordsman', side: 'player', base, team, barBg, barFill, barShield, pip, aura,
+      uid: 0, unitId: 'militia_swordsman', side: 'player', base, team, barBg, barFill, barShield, pip, aura, ring, banner, nextEmberAtMs: 0,
       state: 'idle', anims: {}, anchorX: 0.5, anchorY: 1, drawScale: 1, hasTeam: false, lastHitAtMs: -9999, flashUntilMs: 0, nextFlashAtMs: 0,
       spectral: false, spectralKind: null, facing: 1, x: 0, y: 0, heightPx: 90, bodyWidth: 40, flying: false, large: false,
       stepTimer: 0, active: false,
@@ -154,6 +169,9 @@ export class UnitRenderer {
     view.barFill.setVisible(false);
     view.barShield.setVisible(false);
     view.aura.setVisible(false);
+    view.ring.setVisible(false);
+    view.banner.setVisible(false);
+    view.nextEmberAtMs = 0;
     this.applyTint(view);
     this.playLoop(view, 'idle');
     this.views.set(unit.uid, view);
@@ -186,6 +204,8 @@ export class UnitRenderer {
     view.barShield.setVisible(false);
     view.pip.setVisible(false);
     view.aura.setVisible(false);
+    view.ring.setVisible(false);
+    view.banner.setVisible(false);
     this.scene.tweens.killTweensOf([view.base, view.team]);
     this.free.push(view);
   }
@@ -328,6 +348,32 @@ export class UnitRenderer {
         }
         return;
       }
+      case 'unit_rooted': {
+        const view = this.views.get(event.uid);
+        if (view && this.scene.textures.exists('fx_roots')) {
+          // Roots coil up around the feet, hold, then sink back.
+          const roots = this.scene.add.image(view.x, view.y + 4, 'fx_roots').setOrigin(0.5, 0.85).setDepth(FX_DEPTH.units + 60).setAlpha(0);
+          const width = Math.max(56, view.bodyWidth * 1.7);
+          roots.setScale(width / roots.width, 0.2 * (width / roots.width));
+          this.scene.tweens.add({ targets: roots, alpha: 1, scaleY: width / roots.width, duration: 160, ease: 'Back.Out' });
+          this.scene.tweens.add({ targets: roots, alpha: 0, delay: Math.max(200, event.durationMs - 260), duration: 260, onComplete: () => roots.destroy() });
+        }
+        return;
+      }
+      case 'hazard_spawned': {
+        if (!this.scene.textures.exists('fx_burning_ground')) {
+          return;
+        }
+        const laneY = sim.config.meta.laneY;
+        const fire = this.scene.add.image(event.x, laneY + 10, 'fx_burning_ground').setOrigin(0.5, 0.8).setDepth(FX_DEPTH.decals + 1).setAlpha(0);
+        const width = event.radius * 2.3;
+        const sx = width / fire.width;
+        fire.setScale(sx, sx * 0.4);
+        this.scene.tweens.add({ targets: fire, alpha: 0.95, scaleY: sx, duration: 180, ease: 'Quad.Out' });
+        this.scene.tweens.add({ targets: fire, scaleY: sx * 0.82, duration: 260, yoyo: true, repeat: Math.max(0, Math.floor(event.durationMs / 520) - 1), delay: 180, ease: 'Sine.InOut' });
+        this.scene.tweens.add({ targets: fire, alpha: 0, delay: Math.max(200, event.durationMs - 300), duration: 300, onComplete: () => fire.destroy() });
+        return;
+      }
       case 'unit_knockback': {
         const view = this.views.get(event.uid);
         if (view && !view.flying) {
@@ -461,8 +507,10 @@ export class UnitRenderer {
         let tint: number | null = view.spectral ? (view.spectralKind === 'garrison' ? 0xffe2a8 : 0xa8f0ff) : null;
         if (unit.hexUntilMs > now) {
           tint = 0xd7a6ff;
+        } else if (unit.burnUntilMs > now) {
+          tint = 0xffb27a;
         } else if (unit.slowUntilMs > now) {
-          tint = 0xb4d6ff;
+          tint = unit.slowMoveMult === 0 ? 0xc8e0a0 : 0xb4d6ff;
         }
         if (tint !== null) {
           view.base.setTint(tint);
@@ -475,6 +523,40 @@ export class UnitRenderer {
         view.base.setAlpha(0.45 + 0.4 * Math.abs(Math.sin(this.clockMs / 40)));
       } else if (!view.spectral && view.base.alpha < 1 && !this.scene.tweens.isTweening(view.base)) {
         view.base.setAlpha(1);
+      }
+
+      // Burning: a few embers rise now and then.
+      if (unit.burnUntilMs > now && this.clockMs >= view.nextEmberAtMs) {
+        view.nextEmberAtMs = this.clockMs + 320;
+        this.fx.burst('dots', x, y - view.heightPx * 0.45, 2, 0xff8a3c, 0.8);
+      }
+
+      // Formation: a ring under the feet, and the formation's emblem over the group's lead.
+      if (unit.formation && !view.flying) {
+        const color = FORMATION_COLORS[unit.formation];
+        const grand = unit.formationTier >= 2;
+        const ringWidth = Math.max(44, view.bodyWidth * 1.35);
+        view.ring
+          .setVisible(true)
+          .setPosition(x, y + 1)
+          .setTint(color)
+          .setAlpha(grand ? 0.75 : 0.5)
+          .setScale(ringWidth / 128, (ringWidth * 0.26) / 128)
+          .setDepth(depth - 0.02);
+        const bannerKey = `formation_${unit.formation}`;
+        if (unit.formationLead && this.scene.textures.exists(bannerKey)) {
+          const top = y - view.heightPx - 34 + Math.sin(this.clockMs / 300) * 2;
+          const size = grand ? 46 : 38;
+          if (view.banner.texture.key !== bannerKey) {
+            view.banner.setTexture(bannerKey);
+          }
+          view.banner.setVisible(true).setPosition(x, top).setScale(size / Math.max(1, view.banner.width)).setAlpha(0.95);
+        } else {
+          view.banner.setVisible(false);
+        }
+      } else {
+        view.ring.setVisible(false);
+        view.banner.setVisible(false);
       }
 
       // Rally aura.

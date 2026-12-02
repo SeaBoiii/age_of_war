@@ -8,13 +8,13 @@
     "populationCap": 14,
     "unitDamageScale": 1.3,
     "unitSpeedScale": 1.2,
-    "turretDamageScale": 1.95,
-    "turretRangeScale": 1.0,
+    "turretDamageScale": 1.2,
+    "turretRangeScale": 1.12,
     "turretUpgradeCostScale": 0.75,
-    "worldWidth": 3840,
+    "worldWidth": 3000,
     "laneY": 800,
     "playerBaseX": 150,
-    "aiBaseX": 3690,
+    "aiBaseX": 2850,
     "baseTouchRangePx": 104,
     "spawnOffsetPx": 128,
     "minUnitSpacingPx": 4,
@@ -23,12 +23,18 @@
     "ageWard": { "startMultiplier": 0.25, "fullAtSec": 600 },
     "ageGatesSec": [90, 210, 330, 450],
     "bastion": { "untilSec": 600, "floorRatio": 0.25 },
-    "ageDiffusion": { "decaySec": 120, "minCostFraction": 0.15 },
+    "ageCatchUp": { "sides": ["ai"], "behindDiscount": 0.25, "decaySec": 120, "minCostFraction": 0.5 },
+    "formations": {
+      "ranks": 3, "rankSpacingPx": 22, "rankSwitchCooldownSec": 1.2, "linkPx": 110, "minUnits": 4, "grandUnits": 8, "tickSec": 0.25,
+      "shieldWall": { "minGuards": 2, "damageTaken": [0.88, 0.8] },
+      "volleyLine": { "minRanged": 2, "minMelee": 2, "attackSpeed": [1.15, 1.25] },
+      "spearhead": { "minRaiders": 3, "damage": [1.1, 1.18], "moveSpeed": [1.1, 1.18] }
+    },
     "drills": { "maxRanks": 10, "baseCost": 400, "costGrowth": 1.5, "damagePerRank": 0.06, "hpPerRank": 0.06 },
     "lateGame": { "startSec": 630, "stackEverySec": 45, "fortressDamageBonusPerStack": 0.22, "turretDamagePenaltyPerStack": 0.1, "unitDamageBonusPerStack": 0.06, "sustainPenaltyPerStack": 0.08, "incomeBonusPerStack": 0.08,
       "momentumPerStack": 0.1, "maxStacks": 14 },
     "lastStand": { "hpThreshold": 0.35, "cooldownSec": 60, "defenders": 2, "lifetimeSec": 30 },
-    "catchUp": { "advanceDiscountWhenBehind": 0.45, "homeBountyBonus": 0.25, "homeZoneRatio": 0.34 },
+    "catchUp": { "homeBountyBonus": 0.25, "homeZoneRatio": 0.34 },
     "fortressDamageByClass": {
       "light": 0.9,
       "heavy": 1.0,
@@ -116,7 +122,7 @@
     ]
   },
   "relic": {
-    "x": 1920,
+    "x": 1500,
     "radiusPx": 150,
     "captureRatePerSec": 0.1,
     "extraUnitRateBonus": 0.15,
@@ -188,13 +194,13 @@
     {
       "id": "veteran",
       "displayName": "Veteran",
-      "description": "Sharp counters, disciplined age timing and well-timed commands, plus a documented +10% income bonus.",
+      "description": "Sharp counters, disciplined age timing and well-timed commands, plus a documented +20% income bonus.",
       "decisionIntervalMs": 850,
       "mistakeChance": 0.04,
       "counterAwareness": 0.9,
       "abilityUseChance": 0.9,
       "abilityReactionMs": 650,
-      "incomeMultiplier": 1.1,
+      "incomeMultiplier": 1.2,
       "bankingDiscipline": 0.9,
       "relicAwareness": 0.9,
       "fortifyDrive": 1.0
@@ -202,13 +208,13 @@
     {
       "id": "nightmare",
       "displayName": "Nightmare",
-      "description": "Near-optimal decisions and instant reactions, plus a documented +20% income bonus.",
+      "description": "Near-optimal decisions and instant reactions, plus a documented +50% income bonus.",
       "decisionIntervalMs": 850,
       "mistakeChance": 0,
       "counterAwareness": 1.0,
       "abilityUseChance": 1.0,
       "abilityReactionMs": 300,
-      "incomeMultiplier": 1.2,
+      "incomeMultiplier": 1.5,
       "bankingDiscipline": 1.0,
       "relicAwareness": 1.0,
       "fortifyDrive": 1.0
@@ -345,7 +351,12 @@
           "bodyWidth": 38,
           "heightPx": 98,
           "tags": ["ranged"],
-          "projectile": {"style": "bomb", "path": "arc", "speed": 520, "hitRadius": 20, "splashRadius": 48, "splashFalloff": 0.6}
+          "projectile": {"style": "bomb", "path": "arc", "speed": 520, "hitRadius": 20, "splashRadius": 48, "splashFalloff": 0.6},
+          "elite": {
+            "unlockCost": 160, "cost": 75, "hpMult": 1.3, "damageMult": 1.3, "icon": "elite_wildfire",
+            "abilityName": "Wildfire", "abilityText": "Pots leave burning ground for 3 s that scorches every enemy standing in it.",
+            "abilities": { "burnGround": { "durationSec": 3, "dpsRatio": 0.35, "radius": 56 } }
+          }
         }
       ]
     },
@@ -465,7 +476,12 @@
           "heightPx": 100,
           "tags": ["ranged"],
           "projectile": { "style": "hex", "path": "arc", "speed": 560, "hitRadius": 20, "splashRadius": 54, "splashFalloff": 1 },
-          "abilities": { "hex": { "durationSec": 3, "attackSpeedMultiplier": 0.7, "moveSpeedMultiplier": 0.75, "damageTakenMultiplier": 1.15, "radius": 54 } }
+          "abilities": { "hex": { "durationSec": 3, "attackSpeedMultiplier": 0.7, "moveSpeedMultiplier": 0.75, "damageTakenMultiplier": 1.15, "radius": 54 } },
+          "elite": {
+            "unlockCost": 300, "cost": 115, "hpMult": 1.3, "damageMult": 1.3, "icon": "elite_withering_hex",
+            "abilityName": "Withering Hex", "abilityText": "Hexed enemies also wither, burning for a share of the bolt's damage every second while the hex lasts.",
+            "abilities": { "hexBurn": { "dpsRatio": 0.3 } }
+          }
         },
         {
           "id": "spellblade",
@@ -586,6 +602,11 @@
           "abilities": {
             "regen": { "percentPerSec": 0.015, "afterSec": 3 },
             "cleave": { "everyNth": 3, "radius": 72, "damageRatio": 0.7 }
+          },
+          "elite": {
+            "unlockCost": 560, "cost": 240, "hpMult": 1.25, "damageMult": 1.25, "icon": "elite_rootbind",
+            "abilityName": "Rootbind", "abilityText": "Every third swing cleaves and roots its targets in place for 1.5 s.",
+            "abilities": { "rootOnCleave": { "durationSec": 1.5 } }
           }
         },
         {
@@ -742,7 +763,12 @@
           "heightPx": 110,
           "tags": ["ranged"],
           "projectile": { "style": "bomb", "path": "arc", "speed": 600, "hitRadius": 24, "splashRadius": 70, "splashFalloff": 0.55 },
-          "abilities": { "deploy": { "unit": "sentry_totem", "afterDistancePx": 240, "lifetimeSec": 15 } }
+          "abilities": { "deploy": { "unit": "sentry_totem", "afterDistancePx": 240, "lifetimeSec": 15 } },
+          "elite": {
+            "unlockCost": 1050, "cost": 440, "hpMult": 1.25, "damageMult": 1.25, "icon": "elite_twin_totems",
+            "abilityName": "Twin Totems", "abilityText": "Keeps two Sentry Totems standing, each lasting 25 s, and builds a new one 5 s after one falls.",
+            "abilities": { "deploy": { "unit": "sentry_totem", "afterDistancePx": 240, "lifetimeSec": 25, "count": 2, "redeploySec": 5 } }
+          }
         },
         {
           "id": "sentry_totem",
@@ -898,7 +924,12 @@
           "bodyWidth": 50,
           "heightPx": 134,
           "tags": ["melee"],
-          "abilities": { "execute": { "thresholdPct": 40, "damageMultiplier": 2.2 }, "lifesteal": { "ratio": 0.25 } }
+          "abilities": { "execute": { "thresholdPct": 40, "damageMultiplier": 2.2 }, "lifesteal": { "ratio": 0.25 } },
+          "elite": {
+            "unlockCost": 1900, "cost": 960, "hpMult": 1.25, "damageMult": 1.25, "icon": "elite_shadowstep",
+            "abilityName": "Shadowstep", "abilityText": "Every 8 s, steps through the void to the most wounded enemy within reach.",
+            "abilities": { "phaseStep": { "everySec": 8, "searchRangePx": 360, "invulnerableSec": 0.4, "target": "wounded" } }
+          }
         },
         {
           "id": "comet_lancer",

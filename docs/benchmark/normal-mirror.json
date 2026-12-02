@@ -16,86 +16,86 @@
   "report": {
     "normal_vs_normal": {
       "matches": 200,
-      "playerWinRate": 0.52,
-      "aiWinRate": 0.48,
+      "playerWinRate": 0.545,
+      "aiWinRate": 0.455,
       "drawRate": 0,
       "timeoutRate": 0,
       "durationSec": {
-        "mean": 1078.3365000002054,
-        "p10": 880.6666666669595,
-        "p50": 1012.8666666671135,
-        "p90": 1378.59999999972
+        "mean": 921.1285000003018,
+        "p10": 800.7333333335331,
+        "p50": 911.1333333336617,
+        "p90": 1033.0333333338035
       },
       "firstCombatSec": {
-        "mean": 28.38983333333301,
-        "p90": 28.96666666666633
+        "mean": 22.046833333333257,
+        "p90": 24.09999999999984
       },
       "finalAge": {
-        "player": 5,
-        "ai": 5
+        "player": 4.675,
+        "ai": 4.625
       },
       "astral": {
-        "player": 1,
-        "ai": 1,
-        "both": 1
+        "player": 0.75,
+        "ai": 0.7,
+        "both": 0.545
       },
       "meanAgeReachedSec": [
         {
           "age": 2,
-          "player": 149.25666666666538,
-          "ai": 149.19633333333198,
+          "player": 144.40283333333497,
+          "ai": 139.284166666668,
           "reachedRate": 1
         },
         {
           "age": 3,
-          "player": 252.9233333333563,
-          "ai": 254.04266666668983,
+          "player": 290.02166666667347,
+          "ai": 291.5673333333397,
           "reachedRate": 1
         },
         {
           "age": 4,
-          "player": 376.1906666666307,
-          "ai": 377.0349999999637,
-          "reachedRate": 1
+          "player": 588.9855855855672,
+          "ai": 585.0989189189091,
+          "reachedRate": 0.925
         },
         {
           "age": 5,
-          "player": 509.53999999989867,
-          "ai": 510.42849999989636,
-          "reachedRate": 1
+          "player": 783.7862222223704,
+          "ai": 780.71452380968,
+          "reachedRate": 0.725
         }
       ],
       "kills": {
-        "player": 223.075,
-        "ai": 223.29
+        "player": 232.005,
+        "ai": 230.38
       },
       "deployed": {
-        "player": 226.195,
-        "ai": 225.005
+        "player": 229.215,
+        "ai": 229.385
       },
       "abilitiesPerMatch": {
-        "player": 38.825,
-        "ai": 38.35
+        "player": 34.945,
+        "ai": 35.17
       },
       "relicShare": {
-        "player": 0.451133818968869,
-        "ai": 0.4288555828216982
+        "player": 0.43428547241771787,
+        "ai": 0.4494538903245575
       },
       "peakUnits": {
-        "mean": 28.365,
+        "mean": 24.865,
         "max": 30
       },
-      "leadChanges": 3.1,
-      "lastStandsPerMatch": 1.355,
+      "leadChanges": 6.88,
+      "lastStandsPerMatch": 2.63,
       "turrets": {
-        "built": 5.4025,
-        "upgrades": 5.305,
-        "slots": 4.3875,
-        "sold": 2.3575,
-        "killShare": 0.08039915746709028,
-        "final": 4.045
+        "built": 6.3325,
+        "upgrades": 5.9175,
+        "slots": 3.85,
+        "sold": 3.6575,
+        "killShare": 0.18509403843555178,
+        "final": 3.675
       }
     }
   },
-  "elapsedSec": 101.589
+  "elapsedSec": 79.801
 }

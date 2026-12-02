@@ -147,6 +147,8 @@ function runMatch(options: Options, seed: number, playerDifficulty: DifficultyId
       id: 'benchmark',
       playerIncomeMult: GAME_CONFIG.difficulties[playerDifficulty].incomeMultiplier,
     },
+    // Both sides are computer-controlled, so both get the AI's age catch-up.
+    catchUpSides: ['player', 'ai'],
   });
   const controllers = {
     player: new AiController(sim, 'player', GAME_CONFIG.difficulties[playerDifficulty], PERSONALITY, seed * 7 + 1),
@@ -313,9 +315,10 @@ function printAggregate(label: string, agg: Aggregate): void {
 
 function printTargets(agg: Aggregate): void {
   const checks: Array<[string, boolean, string]> = [
-    ['First clash 20-35s on the long lane (AI spawns instantly)', agg.firstCombatSec.mean >= 20 && agg.firstCombatSec.mean <= 35, `${agg.firstCombatSec.mean.toFixed(1)}s`],
+    ['First clash 15-30s on the lane (AI spawns instantly)', agg.firstCombatSec.mean >= 15 && agg.firstCombatSec.mean <= 30, `${agg.firstCombatSec.mean.toFixed(1)}s`],
     ['Median match 12-22 minutes (a journey through all five ages)', agg.durationSec.p50 >= 720 && agg.durationSec.p50 <= 1320, `${(agg.durationSec.p50 / 60).toFixed(2)} min`],
-    ['Both sides reach the final age in 95%+ of wars', agg.astral.both >= 0.95, pct(agg.astral.both)],
+    // Ages cost their full price, so not every war reaches the last one; most should still climb deep.
+    ['Age 4 reached in 90%+ of wars', (agg.meanAgeReachedSec.find((entry) => entry.age === 4)?.reachedRate ?? 0) >= 0.9, pct(agg.meanAgeReachedSec.find((entry) => entry.age === 4)?.reachedRate ?? 0)],
     ['Few stalemates (<5% timeouts)', agg.timeoutRate < 0.05, pct(agg.timeoutRate)],
     ['Mirror balance within 40-60%', agg.playerWinRate >= 0.4 && agg.playerWinRate <= 0.6, pct(agg.playerWinRate)],
     ['Echo commands used', agg.abilitiesPerMatch.player >= 3 && agg.abilitiesPerMatch.ai >= 3, `${agg.abilitiesPerMatch.ai.toFixed(1)}/match`],

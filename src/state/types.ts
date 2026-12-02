@@ -111,6 +111,15 @@ export interface UnitCardHud {
   dps: number;
   range: number;
   hotkey: string;
+  /** Elite units: locked until unlocked (once per age), with their elite ability. */
+  elite: {
+    locked: boolean;
+    unlockCost: number;
+    affordable: boolean;
+    abilityName: string;
+    abilityText: string;
+    icon: string;
+  } | null;
 }
 
 export interface SideHud {
@@ -158,6 +167,9 @@ export interface TurretOptionHud {
   range: number;
   canHitFlying: boolean;
   affordable: boolean;
+  /** Age the design comes from; older designs are cheaper and weaker. */
+  ageIndex: number;
+  older: boolean;
 }
 
 export interface FortificationsHud {
@@ -331,6 +343,7 @@ export type GameCommand =
   | { type: 'restart_match' }
   | { type: 'return_to_menu' }
   | { type: 'queue_unit'; unitId: UnitId }
+  | { type: 'unlock_elite'; unitId: UnitId }
   | { type: 'advance_age' }
   | { type: 'buy_drill' }
   | { type: 'build_turret'; slot: number; turretId: string }

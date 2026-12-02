@@ -41,6 +41,7 @@ type ActionKind =
   | 'spawn_counter'
   | 'spawn_duo'
   | 'spawn_cheapest'
+  | 'unlock_elite'
   | 'hold';
 
 interface ClassComposition {
@@ -84,6 +85,8 @@ interface Candidate {
   primary?: UnitDefinition;
   secondary?: UnitDefinition;
   fortify?: FortifyPlan;
+  /** unlock_elite: the elite unit to unlock. */
+  elite?: UnitDefinition;
   score: number;
 }
 
@@ -102,10 +105,10 @@ const CLASSES: UnitClass[] = ['light', 'heavy', 'ranged', 'cavalry', 'flying', '
 const FRONTLINE: UnitClass[] = ['light', 'heavy', 'cavalry', 'support'];
 
 const MODE_WEIGHTS: Record<StrategyMode, Record<ActionKind, number>> = {
-  defend: { advance_age: 60, upgrade_turret: 200, spawn_frontline: 190, spawn_ranged: 95, spawn_counter: 200, spawn_duo: 170, spawn_cheapest: 90, hold: 20 },
-  stabilize: { advance_age: 160, upgrade_turret: 120, spawn_frontline: 140, spawn_ranged: 128, spawn_counter: 150, spawn_duo: 148, spawn_cheapest: 100, hold: 80 },
-  tech: { advance_age: 265, upgrade_turret: 90, spawn_frontline: 105, spawn_ranged: 110, spawn_counter: 118, spawn_duo: 118, spawn_cheapest: 80, hold: 140 },
-  pressure: { advance_age: 220, upgrade_turret: 80, spawn_frontline: 120, spawn_ranged: 132, spawn_counter: 140, spawn_duo: 150, spawn_cheapest: 72, hold: 90 },
+  defend: { advance_age: 60, upgrade_turret: 200, spawn_frontline: 190, spawn_ranged: 95, spawn_counter: 200, spawn_duo: 170, spawn_cheapest: 90, unlock_elite: 40, hold: 20 },
+  stabilize: { advance_age: 160, upgrade_turret: 120, spawn_frontline: 140, spawn_ranged: 128, spawn_counter: 150, spawn_duo: 148, spawn_cheapest: 100, unlock_elite: 135, hold: 80 },
+  tech: { advance_age: 265, upgrade_turret: 90, spawn_frontline: 105, spawn_ranged: 110, spawn_counter: 118, spawn_duo: 118, spawn_cheapest: 80, unlock_elite: 90, hold: 140 },
+  pressure: { advance_age: 220, upgrade_turret: 80, spawn_frontline: 120, spawn_ranged: 132, spawn_counter: 140, spawn_duo: 150, spawn_cheapest: 72, unlock_elite: 150, hold: 90 },
 };
 
 export const DEFAULT_PERSONALITY: AiPersonality = {
@@ -442,23 +445,28 @@ export class AiController {
    * so a disciplined commander saves behind its turrets once the next age is within reach.
    */
   private siegeTech(s: Snapshot): boolean {
-    if (s.advanceCost === null || s.baseHpRatio < 0.3 || (!s.underPressure && s.enemyAgeIndex <= s.ageIndex)) {
+    if (s.advanceCost === null || (!s.underPressure && s.enemyAgeIndex <= s.ageIndex)) {
       return false;
     }
     const defended = s.ally.total >= 3 || s.turretCount >= 1;
     if (!defended) {
       return false;
     }
-    // Out-teched: more units of an older age only feed the enemy bounties. Save from the first coin.
-    if (s.enemyAgeIndex > s.ageIndex) {
+    // Out-teched: more units of an older age only feed the enemy bounties. Save from the first coin, even pinned at
+    // the Bastion floor, where the fortress cannot fall anyway.
+    if (s.enemyAgeIndex > s.ageIndex && (s.baseHpRatio >= 0.3 || this.sim.isBastionActive())) {
       return true;
+    }
+    if (s.baseHpRatio < 0.3) {
+      return false;
     }
     return s.enemyAgeIndex === s.ageIndex && s.gold >= s.advanceCost * (0.6 - this.difficulty.bankingDiscipline * 0.25);
   }
 
   private shouldBank(s: Snapshot): boolean {
     if (this.siegeTech(s)) {
-      return this.rng() < 0.55 + this.difficulty.bankingDiscipline * 0.45;
+      // Out-teched, every coin goes to the next age; otherwise a disciplined commander mostly saves.
+      return s.enemyAgeIndex > s.ageIndex || this.rng() < 0.55 + this.difficulty.bankingDiscipline * 0.45;
     }
     if (s.advanceCost === null || s.underPressure || s.baseHpRatio < 0.5) {
       return false;
@@ -591,6 +599,21 @@ export class AiController {
         score += s.underPressure ? 14 : 0;
         score += s.gold < (s.advanceCost ?? Infinity) * 0.2 ? 8 : 0;
         break;
+      case 'unlock_elite': {
+        const elite = candidate.elite;
+        if (!elite) {
+          return -Infinity;
+        }
+        // Worth it once the economy is rolling and not when the next age is about to be bought.
+        score += Math.min(50, this.unitPower(elite) / Math.max(1, s.rosterPower) * 18);
+        score -= s.underPressure ? 60 : 0;
+        score -= bank ? 120 : 0;
+        score -= s.enemyAgeIndex > s.ageIndex ? 90 : 0;
+        if (s.advanceCost !== null && s.gold < s.advanceCost + (candidate.cost ?? 0)) {
+          score -= 40;
+        }
+        break;
+      }
       case 'hold': {
         if (s.advanceCost !== null) {
           const remaining = s.advanceCost - s.gold;
@@ -598,8 +621,8 @@ export class AiController {
         }
         score -= s.underPressure && !bank ? 70 : 0;
         score += bank ? 70 : 0;
-        // Never sit on a pile of gold with an empty field.
-        score -= s.ally.total === 0 ? 80 : 0;
+        // Never sit on a pile of gold with an empty field (unless saving to catch up an age behind).
+        score -= s.ally.total === 0 && !(bank && s.enemyAgeIndex > s.ageIndex) ? 80 : 0;
         score += s.atCap ? 60 : 0;
         break;
       }
@@ -610,7 +633,11 @@ export class AiController {
     if (isSpawn) {
       score -= s.atCap ? 400 : 0;
       score += relicPush;
-      score -= bank ? (this.siegeTech(s) && s.ally.total >= 3 ? 230 : 120) : 0;
+      score -= bank ? (this.siegeTech(s) && (s.ally.total >= 3 || s.enemyAgeIndex > s.ageIndex) ? 260 : 120) : 0;
+      // An age behind and saving: units of the old age only feed the enemy's bounties, so spend only the surplus.
+      if (bank && s.enemyAgeIndex > s.ageIndex && s.advanceCost !== null && s.gold - candidate.cost < s.advanceCost) {
+        score -= 1000;
+      }
       score -= s.queueCount >= s.queueLimit - 1 ? 60 : s.queueCount * 8;
       score *= this.personality.aggression;
     } else if (candidate.kind === 'advance_age') {
@@ -640,7 +667,8 @@ export class AiController {
     const s = this.snapshot();
     const mode = this.pickMode(s);
     const bank = this.shouldBank(s);
-    const roster = this.sim.getRoster(this.side);
+    const fullRoster = this.sim.getRoster(this.side);
+    const roster = fullRoster.filter((unit) => this.sim.isUnitUnlocked(this.side, unit.id));
     const frontliner = this.selectFrontliner(roster, s);
     const ranged = this.selectRanged(roster, s);
     const counter = this.selectCounter(roster, s);
@@ -675,6 +703,10 @@ export class AiController {
     if (cheapest) {
       candidates.push({ kind: 'spawn_cheapest', label: cheapest.name, cost: cheapest.cost, primary: cheapest, score: 0 });
     }
+    const lockedElite = fullRoster.find((unit) => unit.elite && !this.sim.isUnitUnlocked(this.side, unit.id));
+    if (lockedElite?.elite) {
+      candidates.push({ kind: 'unlock_elite', label: `Unlock ${lockedElite.name}`, cost: lockedElite.elite.unlockCost, elite: lockedElite, score: 0 });
+    }
 
     for (const candidate of candidates) {
       candidate.score = this.scoreCandidate(candidate, s, mode, bank);
@@ -703,6 +735,8 @@ export class AiController {
     switch (candidate.kind) {
       case 'advance_age':
         return sim.advanceAge(this.side);
+      case 'unlock_elite':
+        return candidate.elite ? sim.unlockElite(this.side, candidate.elite.id) === 'ok' : false;
       case 'upgrade_turret': {
         const plan = candidate.fortify;
         if (!plan) {

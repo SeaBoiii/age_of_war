@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { GAME_CONFIG } from '../../game/config/resolveConfig';
 import { CODEX, TURRET_CODEX, counterSummary } from '../../game/content/codex';
 import { ACHIEVEMENTS, CHALLENGES, PALETTE_UNLOCKS, VARIANT_UNLOCKS, xpIntoLevel } from '../../game/content/progression';
-import { AGE_IDS, TURRET_ROLE_LABELS, UNIT_CLASS_LABELS, UNIT_IDS, type AbilityId, type TurretDefinition, type UnitClass, type UnitId } from '../../game/types';
+import { AGE_IDS, FORMATION_IDS, FORMATION_LABELS, TURRET_ROLE_LABELS, UNIT_CLASS_LABELS, UNIT_IDS, type AbilityId, type TurretDefinition, type UnitClass, type UnitId } from '../../game/types';
+import { formationEffect, formationRequirement } from '../../game/content/formations';
 import { AGE_THEME, ECHO_FLAVOUR, FACTION_PALETTES } from '../../game/view/theme';
 import type { QualityPreset } from '../../game/view/quality';
 import { AudioEngine } from '../../audio/AudioEngine';
 import { gameBridge } from '../../state/gameBridge';
 import type { AchievementId, GameUiState, Settings } from '../../state/types';
-import { AbilityGlyph, AgeEmblem, CheckIcon, ClassGlyph, EchoIcon, GoldIcon, HelmIcon, LockIcon, RelicIcon, ShardIcon, TrophyIcon, TurretRoleGlyph } from '../icons';
+import { AbilityGlyph, AgeEmblem, ArtIcon, CheckIcon, ClassGlyph, EchoIcon, GoldIcon, HelmIcon, LockIcon, RelicIcon, ShardIcon, TrophyIcon, TurretRoleGlyph } from '../icons';
 import { TurretPortrait } from '../hud/Fortifications';
 import { TURRET_ROLE_COLORS } from '../turretStyle';
 import { portraitUrl } from '../assetUrl';
@@ -52,7 +53,27 @@ export function HowToPlay() {
               </div>
             ))}
           </div>
-          <p>Advancing unlocks a new roster, three new turret designs and a sturdier fortress, and reforges your built-in turret. Each age changes your half of the battlefield.</p>
+          <p>Advancing unlocks a new roster, three new turret designs and a sturdier fortress, and reforges your built-in turret. Each age changes your half of the battlefield. An age always costs its full price: plan your savings.</p>
+        </section>
+        <section className="panel p-[2cqh] md:col-span-2">
+          <h3 className="font-display mb-1 font-bold text-[var(--bronze-hi)]">Ranks, formations and elites</h3>
+          <p>Warriors march up to three abreast, so a crowded front line fights side by side. When {GAME_CONFIG.meta.formations.minUnits} or more allies gather they lock into a formation, chosen by who is in the group; {GAME_CONFIG.meta.formations.grandUnits} or more make it a grand formation.</p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-3">
+            {FORMATION_IDS.map((id) => (
+              <div key={id} className="flex items-start gap-2 rounded-lg border border-[var(--line)] bg-black/30 p-2 text-cq-xs">
+                <ArtIcon name={`formation_${id}`} size="2.6em" scale={1} />
+                <div>
+                  <div className="font-display font-bold text-[var(--ink)]">{FORMATION_LABELS[id]}</div>
+                  <div>Needs {formationRequirement(GAME_CONFIG, id)}.</div>
+                  <div className="text-[var(--good)]">{formationEffect(GAME_CONFIG, id, 1)} (grand: {formationEffect(GAME_CONFIG, id, 2)}).</div>
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="mt-2 flex items-start gap-2">
+            <ArtIcon name="elite_lock" size="1.6em" scale={1} />
+            <span>Each age has one elite warrior. Unlock it once per age (click its card) to recruit it: elites are stronger, cost more and bring a new ability. Turrets from earlier ages stay buildable as cheaper, weaker designs.</span>
+          </p>
         </section>
         <section className="panel p-[2cqh]">
           <h3 className="font-display mb-1 flex items-center gap-1 font-bold text-[var(--bronze-hi)]"><EchoIcon /> Echo commands</h3>
@@ -185,6 +206,16 @@ function WarriorCodex({ state }: { state: GameUiState }) {
               <div className="stat-cell">Speed<b>{def.moveSpeed}</b></div>
             </div>
             <p className="text-cq-sm text-[var(--ink)]">{entry.ability}</p>
+            {def.elite && (
+              <div className="flex items-start gap-2 rounded-lg border border-[var(--gold)]/40 bg-black/30 p-2 text-cq-xs">
+                <ArtIcon name={def.elite.icon} size="2.4em" scale={1} />
+                <div>
+                  <div className="font-display font-bold text-[var(--gold)]">Elite: {def.elite.abilityName}</div>
+                  <div className="text-[var(--ink-soft)]">{def.elite.abilityText}</div>
+                  <div className="text-[var(--ink-muted)]">Unlock for {def.elite.unlockCost} gold once per age; then recruit for {def.cost} (base unit {def.elite.baseCost}).</div>
+                </div>
+              </div>
+            )}
             <p className="text-cq-xs text-[var(--good)]">Strong vs: {summary.strongVs.map((c) => UNIT_CLASS_LABELS[c]).join(', ') || '-'}</p>
             <p className="text-cq-xs text-[var(--bad)]">Weak vs: {summary.weakVs.map((c) => UNIT_CLASS_LABELS[c]).join(', ') || '-'}</p>
             <p className="text-cq-sm italic leading-relaxed text-[var(--ink-soft)]">"{entry.lore}"</p>
@@ -225,7 +256,7 @@ function TurretCodex({ state }: { state: GameUiState }) {
     <div className="grid gap-[2cqh] md:grid-cols-[1.3fr_1fr]">
       <div className="grid content-start gap-[1.4cqh]">
         <p className="text-cq-xs text-[var(--ink-muted)]">
-          Every age offers {GAME_CONFIG.ages[0]!.turrets.length} turret designs, each upgradable to Mk III. Your fortress starts with {slots.initial} turret slot; unlock up to {slots.max} from the Turrets panel (<span className="kbd">T</span>). Selling refunds {Math.round(slots.sellRefund * 100)}% of the gold invested.
+          Every age offers {GAME_CONFIG.ages[0]!.turrets.length} turret designs, each upgradable to Mk III; designs from earlier ages stay buildable. Your fortress starts with {slots.initial} turret slot; unlock up to {slots.max} from the Turrets panel (<span className="kbd">T</span>). Selling refunds {Math.round(slots.sellRefund * 100)}% of the gold invested.
         </p>
         {GAME_CONFIG.ages.map((age) => (
           <div key={age.id}>

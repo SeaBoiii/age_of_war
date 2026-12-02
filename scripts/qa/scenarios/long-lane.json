@@ -13,7 +13,7 @@
   { "eval": "window.__aowBridge.dispatch({type:'camera',action:'enemy'}); 'enemy'" },
   { "wait": 2000 },
   { "shot": "ll-03-enemy-base" },
-  { "eval": "window.__aowBridge.dispatch({type:'camera',action:'jump',x:1920}); 'mid'" },
+  { "eval": "window.__aowBridge.dispatch({type:'camera',action:'jump',x:1500}); 'mid'" },
   { "wait": 2000 },
   { "shot": "ll-04-mid-relic" },
   { "eval": "(()=>{const s=window.__aowGame.scene.getScene('battle'); return JSON.stringify({center: Math.round(s.cameraRig.center), view: Math.round(s.cameraRig.viewWidth), live: window.__aowBridge.live.unitCount})})()" },

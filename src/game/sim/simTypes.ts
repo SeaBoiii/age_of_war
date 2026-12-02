@@ -2,6 +2,7 @@ import type {
   AbilityId,
   DifficultyId,
   DoctrineId,
+  FormationId,
   ProjectilePath,
   ProjectileStyle,
   Side,
@@ -22,7 +23,24 @@ export interface SimUnit {
   prevX: number;
   prevY: number;
   vx: number;
+  /** Vertical offset from the lane line (rank row plus a little jitter); the renderer sorts depth by it. */
   laneOffset: number;
+  /** Depth row (0 = centre, 1 = back, 2 = front, ...); -1 for flyers. Allies only block allies in their own rank. */
+  rank: number;
+  rankCooldownMs: number;
+  /** Formation this unit currently fights in (recomputed a few times a second), its tier (1, or 2 = grand) and
+   *  whether it leads (is the front of) its group. */
+  formation: FormationId | null;
+  formationTier: number;
+  formationLead: boolean;
+  /** Burning: damage per second until burnUntilMs, from burnAttacker. */
+  burnUntilMs: number;
+  burnDps: number;
+  burnTickMs: number;
+  burnAttacker: AttackerInfo | null;
+  /** Deployables: the unit that placed them. Deployers: time until they may place another. */
+  ownerUid: number | null;
+  deployTimerMs: number;
   hp: number;
   maxHp: number;
   damageMult: number;
@@ -64,6 +82,8 @@ export interface SimUnit {
 
 export interface ProjectileEffects {
   hex?: UnitDefinition['abilities']['hex'];
+  hexBurn?: UnitDefinition['abilities']['hexBurn'];
+  burnGround?: UnitDefinition['abilities']['burnGround'];
   slow?: { durationMs: number; moveMult: number; attackMult: number };
   chain?: number;
   knockbackPx?: number;
@@ -116,6 +136,17 @@ export interface SimProjectile {
   /** Lobbed barrage shells burst on the ground and never touch flyers. */
   hitsFlying: boolean;
   alive: boolean;
+}
+
+/** A patch of burning ground: enemies standing in it burn. */
+export interface SimHazard {
+  id: number;
+  side: Side;
+  x: number;
+  radius: number;
+  dps: number;
+  untilMs: number;
+  attacker: AttackerInfo;
 }
 
 /** One turret mounted on a fortress slot. */
@@ -202,6 +233,8 @@ export interface SideState {
   echoGainMultiplier: number;
   /** Veteran Drills rank (each rank: more damage and health for every warrior). */
   drillRank: number;
+  /** Elite units unlocked for recruiting (each age's elite is unlocked separately). */
+  unlockedElites: UnitId[];
   stats: SideStats;
 }
 
@@ -245,9 +278,13 @@ export interface MatchOptions {
   difficulty: DifficultyId;
   startAgeIndex?: number;
   challenge?: ChallengeModifiers;
+  /** Sides that get the age catch-up discount while behind (default: meta.ageCatchUp.sides). AI-vs-AI runs pass
+   *  both sides, since both are computer-controlled. */
+  catchUpSides?: Side[];
 }
 
 export type QueueResult = 'queued' | 'queue_full' | 'insufficient_gold' | 'unit_locked' | 'match_over';
+export type UnlockResult = 'ok' | 'insufficient_gold' | 'not_available' | 'already_unlocked' | 'match_over';
 export type TurretResult =
   | 'ok'
   | 'insufficient_gold'
@@ -304,4 +341,8 @@ export type SimEvent =
   | { type: 'echo_gain'; side: Side; amount: number; reason: 'kill' | 'advance' | 'relic' | 'defense' | 'combat' }
   | { type: 'fervor'; stacks: number }
   | { type: 'totem_deployed'; uid: number; side: Side; x: number }
+  | { type: 'elite_unlocked'; side: Side; unitId: UnitId }
+  | { type: 'formation_formed'; side: Side; formation: FormationId; tier: number; x: number; size: number }
+  | { type: 'hazard_spawned'; id: number; side: Side; x: number; radius: number; durationMs: number }
+  | { type: 'unit_rooted'; uid: number; side: Side; durationMs: number }
   | { type: 'match_finished'; winner: Side };

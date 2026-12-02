@@ -6,6 +6,7 @@ import type {
   RawGameConfig,
   RawProjectileConfig,
   RawTurretConfig,
+  RawUnitAbilities,
   RawUnitConfig,
 } from './schema';
 import {
@@ -21,6 +22,8 @@ import {
   type DifficultyId,
   type DoctrineDefinition,
   type DoctrineId,
+  type EliteDefinition,
+  type FormationsDefinition,
   type ProjectileDefinition,
   type ResolvedGameConfig,
   type TurretDefinition,
@@ -76,9 +79,8 @@ function resolveProjectile(raw: RawProjectileConfig, label: string): ProjectileD
   };
 }
 
-function resolveAbilities(raw: RawUnitConfig): UnitAbilities {
+function resolveAbilities(raw: RawUnitConfig, source: RawUnitAbilities = raw.abilities ?? {}): UnitAbilities {
   const abilities: UnitAbilities = {};
-  const source = raw.abilities ?? {};
 
   if (source.barrierPulse) {
     abilities.barrierPulse = {
@@ -123,6 +125,8 @@ function resolveAbilities(raw: RawUnitConfig): UnitAbilities {
       unit: source.deploy.unit,
       afterDistancePx: source.deploy.afterDistancePx,
       lifetimeMs: Math.round(source.deploy.lifetimeSec * 1000),
+      count: Math.max(1, Math.round(source.deploy.count ?? 1)),
+      redeployMs: Math.round(Math.max(0, source.deploy.redeploySec ?? 0) * 1000),
     };
   }
   if (source.phaseStep) {
@@ -130,6 +134,7 @@ function resolveAbilities(raw: RawUnitConfig): UnitAbilities {
       everyMs: Math.round(source.phaseStep.everySec * 1000),
       searchRangePx: source.phaseStep.searchRangePx,
       invulnerableMs: Math.round(source.phaseStep.invulnerableSec * 1000),
+      target: source.phaseStep.target ?? 'backline',
     };
   }
   if (source.execute) {
@@ -140,6 +145,19 @@ function resolveAbilities(raw: RawUnitConfig): UnitAbilities {
   }
   if (source.debuffImmune) {
     abilities.debuffImmune = true;
+  }
+  if (source.burnGround) {
+    abilities.burnGround = {
+      durationMs: Math.round(positive(source.burnGround.durationSec, `${raw.id}.burnGround.durationSec`) * 1000),
+      dpsRatio: positive(source.burnGround.dpsRatio, `${raw.id}.burnGround.dpsRatio`),
+      radius: positive(source.burnGround.radius, `${raw.id}.burnGround.radius`),
+    };
+  }
+  if (source.hexBurn) {
+    abilities.hexBurn = { dpsRatio: positive(source.hexBurn.dpsRatio, `${raw.id}.hexBurn.dpsRatio`) };
+  }
+  if (source.rootOnCleave) {
+    abilities.rootOnCleave = { durationMs: Math.round(positive(source.rootOnCleave.durationSec, `${raw.id}.rootOnCleave.durationSec`) * 1000) };
   }
   return abilities;
 }
@@ -152,6 +170,19 @@ function resolveUnit(raw: RawUnitConfig, age: RawAgeConfig, bountyRatio: number,
   const windupMs = Math.round(positive(raw.windupSec, `${raw.id}.windupSec`) * 1000);
   const attackIntervalMs = rateToIntervalMs(positive(raw.attackRate, `${raw.id}.attackRate`));
   assert(windupMs < attackIntervalMs, `${raw.id} windup must be shorter than its attack interval`);
+  // Elite units field their upgraded stats and abilities: they can only be recruited once unlocked.
+  const elite = raw.elite;
+  let eliteDef: EliteDefinition | undefined;
+  if (elite) {
+    assert(raw.hidden !== true, `${raw.id}: hidden units cannot be elite`);
+    assert(positive(elite.cost, `${raw.id}.elite.cost`) > raw.cost, `${raw.id}.elite.cost must exceed the base cost`);
+    positive(elite.unlockCost, `${raw.id}.elite.unlockCost`);
+    assert(elite.hpMult >= 1 && elite.damageMult >= 1, `${raw.id}.elite multipliers must not weaken the unit`);
+    eliteDef = { unlockCost: Math.round(elite.unlockCost), baseCost: raw.cost, abilityName: elite.abilityName, abilityText: elite.abilityText, icon: elite.icon };
+  }
+  const cost = elite ? elite.cost : raw.cost;
+  const hpMult = elite?.hpMult ?? 1;
+  const damageMult = elite?.damageMult ?? 1;
 
   return {
     id: raw.id,
@@ -160,24 +191,25 @@ function resolveUnit(raw: RawUnitConfig, age: RawAgeConfig, bountyRatio: number,
     unitClass: raw.class,
     age: age.id as AgeId,
     ageIndex: age.index,
-    cost: Math.round(positive(raw.cost, `${raw.id}.cost`, raw.hidden === true)),
+    cost: Math.round(positive(cost, `${raw.id}.cost`, raw.hidden === true)),
     spawnMs: Math.round(positive(raw.spawnSec, `${raw.id}.spawnSec`, raw.hidden === true) * 1000),
-    maxHp: Math.round(positive(raw.hp, `${raw.id}.hp`)),
-    damage: positive(raw.damage, `${raw.id}.damage`) * damageScale,
+    maxHp: Math.round(positive(raw.hp, `${raw.id}.hp`) * hpMult),
+    damage: positive(raw.damage, `${raw.id}.damage`) * damageScale * damageMult,
     attackIntervalMs,
     windupMs,
     attackRange: positive(raw.rangePx, `${raw.id}.rangePx`),
     moveSpeed: positive(raw.speed, `${raw.id}.speed`, true) * speedScale,
     bodyWidth: positive(raw.bodyWidth, `${raw.id}.bodyWidth`),
     heightPx: positive(raw.heightPx, `${raw.id}.heightPx`),
-    bounty: Math.round(raw.cost * bountyRatio),
+    bounty: Math.round(cost * bountyRatio),
     tags,
     isRanged,
     isFlying: raw.class === 'flying' || tags.includes('flying'),
     isStationary: raw.speed <= 0 || tags.includes('stationary'),
     hidden: raw.hidden === true,
     projectile: raw.projectile ? resolveProjectile(raw.projectile, raw.id) : undefined,
-    abilities: resolveAbilities(raw),
+    abilities: resolveAbilities(raw, { ...(raw.abilities ?? {}), ...(elite?.abilities ?? {}) }),
+    elite: eliteDef,
   };
 }
 
@@ -298,6 +330,43 @@ function resolveAbility(raw: RawAbilityConfig, unitIds: Set<UnitId>, ageCount: n
     slow: raw.slow ? { durationMs: Math.round(raw.slow.durationSec * 1000), multiplier: raw.slow.multiplier } : undefined,
     summonsByAge: summons,
     requiresTarget: raw.id === 'chrono_strike',
+  };
+}
+
+function resolveFormations(raw: RawGameConfig['meta']['formations']): FormationsDefinition {
+  const pair = (value: [number, number] | undefined, label: string): [number, number] => {
+    assert(Array.isArray(value) && value.length === 2, `meta.formations.${label} must be a [formation, grand] pair`);
+    return [positive(value[0], `meta.formations.${label}[0]`), positive(value[1], `meta.formations.${label}[1]`)];
+  };
+  if (!raw) {
+    // No formations configured: one rank, and groups never large enough to form.
+    return {
+      ranks: 1, rankSpacingPx: 0, rankSwitchCooldownMs: 1000, linkPx: 0, minUnits: 1e9, grandUnits: 1e9, tickMs: 1000,
+      shieldWall: { minGuards: 1e9, damageTaken: [1, 1] },
+      volleyLine: { minRanged: 1e9, minMelee: 1e9, attackSpeed: [1, 1] },
+      spearhead: { minRaiders: 1e9, damage: [1, 1], moveSpeed: [1, 1] },
+    };
+  }
+  assert(raw.minUnits >= 2 && raw.grandUnits > raw.minUnits, 'meta.formations: grandUnits must exceed minUnits (>= 2)');
+  return {
+    ranks: Math.max(1, Math.min(5, Math.round(raw.ranks))),
+    rankSpacingPx: Math.max(0, raw.rankSpacingPx),
+    rankSwitchCooldownMs: Math.round(Math.max(0.1, raw.rankSwitchCooldownSec) * 1000),
+    linkPx: positive(raw.linkPx, 'meta.formations.linkPx'),
+    minUnits: Math.round(raw.minUnits),
+    grandUnits: Math.round(raw.grandUnits),
+    tickMs: Math.round(Math.max(0.05, raw.tickSec) * 1000),
+    shieldWall: { minGuards: Math.round(raw.shieldWall.minGuards), damageTaken: pair(raw.shieldWall.damageTaken, 'shieldWall.damageTaken') },
+    volleyLine: {
+      minRanged: Math.round(raw.volleyLine.minRanged),
+      minMelee: Math.round(raw.volleyLine.minMelee),
+      attackSpeed: pair(raw.volleyLine.attackSpeed, 'volleyLine.attackSpeed'),
+    },
+    spearhead: {
+      minRaiders: Math.round(raw.spearhead.minRaiders),
+      damage: pair(raw.spearhead.damage, 'spearhead.damage'),
+      moveSpeed: pair(raw.spearhead.moveSpeed, 'spearhead.moveSpeed'),
+    },
   };
 }
 
@@ -462,7 +531,13 @@ export function resolveGameConfig(raw: RawGameConfig): ResolvedGameConfig {
       flyingHeightPx: meta.flyingHeightPx,
       doctrineAges: meta.doctrineAges,
       ageGatesMs: (meta.ageGatesSec ?? []).map((sec) => Math.max(0, sec * 1000)),
-      ageDiffusion: { decayMs: Math.max(1, (meta.ageDiffusion?.decaySec ?? 1e6) * 1000), minCostFraction: Math.min(1, Math.max(0.01, meta.ageDiffusion?.minCostFraction ?? 1)) },
+      ageCatchUp: {
+        sides: (meta.ageCatchUp?.sides ?? []).filter((side) => side === 'player' || side === 'ai'),
+        behindDiscount: Math.min(0.9, Math.max(0, meta.ageCatchUp?.behindDiscount ?? 0)),
+        decayMs: Math.max(1, (meta.ageCatchUp?.decaySec ?? 1e6) * 1000),
+        minCostFraction: Math.min(1, Math.max(0.05, meta.ageCatchUp?.minCostFraction ?? 1)),
+      },
+      formations: resolveFormations(meta.formations),
       bastion: { untilMs: Math.max(0, (meta.bastion?.untilSec ?? 0) * 1000), floorRatio: Math.min(0.9, Math.max(0, meta.bastion?.floorRatio ?? 0)) },
       drills: {
         maxRanks: Math.max(0, Math.floor(meta.drills?.maxRanks ?? 0)),
@@ -487,7 +562,6 @@ export function resolveGameConfig(raw: RawGameConfig): ResolvedGameConfig {
         maxStacks: meta.lateGame.maxStacks,
       },
       catchUp: {
-        advanceDiscountWhenBehind: Math.max(0, Math.min(0.9, meta.catchUp?.advanceDiscountWhenBehind ?? 0)),
         homeBountyBonus: Math.max(0, meta.catchUp?.homeBountyBonus ?? 0),
         homeZoneRatio: Math.max(0, Math.min(0.5, meta.catchUp?.homeZoneRatio ?? 0)),
       },

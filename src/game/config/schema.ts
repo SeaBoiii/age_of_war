@@ -49,12 +49,35 @@ export interface RawUnitAbilities {
   charge?: { idleSec: number; damageMultiplier: number; knockbackPx: number };
   regen?: { percentPerSec: number; afterSec: number };
   cleave?: { everyNth: number; radius: number; damageRatio: number };
-  deploy?: { unit: string; afterDistancePx: number; lifetimeSec: number };
-  phaseStep?: { everySec: number; searchRangePx: number; invulnerableSec: number };
+  /** count: totems kept up at once; redeploySec: delay before replacing an expired one (needs count > 1). */
+  deploy?: { unit: string; afterDistancePx: number; lifetimeSec: number; count?: number; redeploySec?: number };
+  /** target: 'backline' dives ranged and siege units; 'wounded' blinks to the most wounded enemy in reach. */
+  phaseStep?: { everySec: number; searchRangePx: number; invulnerableSec: number; target?: 'backline' | 'wounded' };
   execute?: { thresholdPct: number; damageMultiplier: number };
   lifesteal?: { ratio: number };
   debuffImmune?: boolean;
   lifetimeSec?: number;
+  /** Projectile impacts leave burning ground: enemies inside burn for dpsRatio x the hit damage per second. */
+  burnGround?: { durationSec: number; dpsRatio: number; radius: number };
+  /** Hexed enemies also burn for dpsRatio x the hit damage per second while the hex lasts. */
+  hexBurn?: { dpsRatio: number };
+  /** Cleaving strikes root their targets in place. */
+  rootOnCleave?: { durationSec: number };
+}
+
+/** An elite unit must be unlocked (once per age) before it can be recruited; it fields these upgraded stats. */
+export interface RawEliteConfig {
+  unlockCost: number;
+  /** Recruit cost once unlocked (replaces the base cost). */
+  cost: number;
+  hpMult: number;
+  damageMult: number;
+  abilityName: string;
+  abilityText: string;
+  /** Painted icon name in public/assets/ui/art (without extension). */
+  icon: string;
+  /** Abilities added to (or replacing) the base unit's abilities. */
+  abilities?: RawUnitAbilities;
 }
 
 export interface RawUnitConfig {
@@ -77,6 +100,7 @@ export interface RawUnitConfig {
   abilities?: RawUnitAbilities;
   /** Not purchasable (deployables, summons). */
   hidden?: boolean;
+  elite?: RawEliteConfig;
 }
 
 export interface RawTurretLevel {
@@ -236,8 +260,11 @@ export interface RawGameConfigMeta {
   ageGatesSec?: number[];
   /** Bastion of Ages: until this time a fortress cannot drop below floorRatio of its health. */
   bastion?: { untilSec: number; floorRatio: number };
-  /** After an age's gate opens, its price falls to minCostFraction over decaySec (knowledge spreads). */
-  ageDiffusion?: { decaySec: number; minCostFraction: number };
+  /** Catch-up for the listed sides only while they are behind in ages: an immediate discount, then the price falls
+   *  further over decaySec after the age's gate opened, never below minCostFraction of the listed price. */
+  ageCatchUp?: { sides: Array<'player' | 'ai'>; behindDiscount: number; decaySec: number; minCostFraction: number };
+  /** Ranks (units stand several abreast) and formations (bonuses for groups of allies fighting together). */
+  formations?: RawFormationsConfig;
   /** Veteran Drills: a ranked gold sink. Each rank adds damage and health to every warrior. */
   drills?: { maxRanks: number; baseCost: number; costGrowth: number; damagePerRank: number; hpPerRank: number };
   lateGame: {
@@ -256,12 +283,29 @@ export interface RawGameConfigMeta {
     maxStacks: number;
   };
   lastStand: { hpThreshold: number; cooldownSec: number; defenders: number; lifetimeSec: number };
-  /** Comeback rules: cheaper ages the enemy already reached, richer bounties when defending at home. */
-  catchUp?: { advanceDiscountWhenBehind: number; homeBountyBonus: number; homeZoneRatio: number };
+  /** Comeback rule: richer bounties when defending at home. */
+  catchUp?: { homeBountyBonus: number; homeZoneRatio: number };
   fortressDamageByClass: Record<RawUnitClass, number>;
   turretDamageVsClass: Partial<Record<RawUnitClass, number>>;
   /** Fortress turret slots: how many start unlocked, the hard cap and the price of each extra slot. */
   turretSlots: { initial: number; max: number; unlockCosts: number[]; sellRefund: number };
+}
+
+export interface RawFormationsConfig {
+  /** Depth rows ground units march in; allies block only allies in their own rank. */
+  ranks: number;
+  rankSpacingPx: number;
+  rankSwitchCooldownSec: number;
+  /** Allies within linkPx of each other (along the lane) form one group. */
+  linkPx: number;
+  /** Group size for a formation, and for its stronger (grand) tier. */
+  minUnits: number;
+  grandUnits: number;
+  tickSec: number;
+  /** Bonus pairs are [formation, grand formation]. */
+  shieldWall: { minGuards: number; damageTaken: [number, number] };
+  volleyLine: { minRanged: number; minMelee: number; attackSpeed: [number, number] };
+  spearhead: { minRaiders: number; damage: [number, number]; moveSpeed: [number, number] };
 }
 
 export interface RawGameConfig {

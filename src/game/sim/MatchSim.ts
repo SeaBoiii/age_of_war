@@ -4,6 +4,7 @@ import {
   type AbilityId,
   type DoctrineDefinition,
   type DoctrineId,
+  type FormationId,
   type ResolvedGameConfig,
   type Side,
   type TurretDefinition,
@@ -27,10 +28,12 @@ import type {
   SideStats,
   SimBase,
   SimEvent,
+  SimHazard,
   SimProjectile,
   SimTurret,
   SimUnit,
   TurretResult,
+  UnlockResult,
 } from './simTypes';
 
 export const TURRET_MUZZLE_LENGTH = 62;
@@ -42,7 +45,11 @@ const ENGAGED_WINDOW_MS = 1200;
 const CHAIN_RANGE_PX = 130;
 const CHAIN_DAMAGE_RATIO = 0.55;
 const MAX_SHIELD_RATIO = 1.5;
-const LANE_OFFSETS = [0, -15, 12, -7, 6, -19, 17, -3];
+/** Rank rows as multiples of the rank spacing: centre, back, front, then further back and front. */
+const RANK_ROWS = [0, -1, 1, -2, 2];
+/** Preferred rank order for a new unit when several have the same room: centre, front, back. */
+const RANK_PREFERENCE = [0, 2, 1, 4, 3];
+const BURN_TICK_MS = 250;
 
 const FRONTLINE_CLASSES: UnitClass[] = ['light', 'heavy', 'cavalry', 'support'];
 const BACKLINE_CLASSES: UnitClass[] = ['ranged', 'magic'];
@@ -108,6 +115,9 @@ export class MatchSim {
 
   public readonly chronoStrikes: PendingChronoStrike[] = [];
 
+  /** Patches of burning ground (Wildfire). */
+  public readonly hazards: SimHazard[] = [];
+
   public timeMs = 0;
 
   public winner: Side | null = null;
@@ -126,12 +136,19 @@ export class MatchSim {
 
   private nextChronoId = 1;
 
+  private nextHazardId = 1;
+
+  private formationTimerMs = 0;
+
   private readonly challenge: ChallengeModifiers | undefined;
+
+  private readonly catchUpSides: Side[];
 
   public constructor(options: MatchOptions, config: ResolvedGameConfig = GAME_CONFIG) {
     this.config = config;
     this.rng = createRng(options.seed);
     this.challenge = options.challenge;
+    this.catchUpSides = options.catchUpSides ?? config.meta.ageCatchUp.sides;
 
     const startAge = Math.max(0, Math.min(options.startAgeIndex ?? 0, config.ages.length - 1));
     const difficulty = config.difficulties[options.difficulty];
@@ -255,8 +272,14 @@ export class MatchSim {
   }
 
   /** Turret types the side can build right now (its current age's line-up). */
+  /** Turret designs a side may build: its current age's first, then every older age's (cheaper, weaker). */
   public getAvailableTurrets(side: Side): TurretDefinition[] {
-    return this.config.ages[this.sides[side].ageIndex]!.turrets;
+    const ageIndex = this.sides[side].ageIndex;
+    const designs: TurretDefinition[] = [];
+    for (let index = ageIndex; index >= 0; index -= 1) {
+      designs.push(...this.config.ages[index]!.turrets);
+    }
+    return designs;
   }
 
   public getSlotUnlockCost(side: Side): number | null {
@@ -407,26 +430,32 @@ export class MatchSim {
     return this.config.ages[this.sides[side].ageIndex]!.unitRoster.map((id) => this.config.units[id]);
   }
 
+  /**
+   * Price of the next age. Sides without catch-up (the player, by default) always pay the listed price. A catch-up
+   * side (the AI) that is behind in ages gets a discount that deepens once the age's gate has been open a while, but
+   * never below meta.ageCatchUp.minCostFraction of the listed price.
+   */
   public getAdvanceCost(side: Side): number | null {
     const base = this.config.ages[this.sides[side].ageIndex]!.advanceCost;
     if (base === null) {
       return null;
     }
-    let cost = this.isAdvanceDiscounted(side) ? base * (1 - this.config.meta.catchUp.advanceDiscountWhenBehind) : base;
-    // Knowledge spreads: once an age has been open a while it gets steadily cheaper to reach.
+    if (!this.isAdvanceDiscounted(side)) {
+      return base;
+    }
+    const rule = this.config.meta.ageCatchUp;
+    let fraction = 1 - rule.behindDiscount;
     const gate = this.config.meta.ageGatesMs[this.sides[side].ageIndex] ?? 0;
     const open = this.timeMs - gate;
     if (open > 0) {
-      const diffusion = this.config.meta.ageDiffusion;
-      const t = Math.min(1, open / diffusion.decayMs);
-      cost *= 1 - (1 - diffusion.minCostFraction) * t;
+      fraction -= (fraction - rule.minCostFraction) * Math.min(1, open / rule.decayMs);
     }
-    return Math.round(cost);
+    return Math.round(base * Math.max(rule.minCostFraction, fraction));
   }
 
-  /** Echoes of the future: following the enemy into an age it already reached is cheaper. */
+  /** True while this side gets the catch-up discount: it has catch-up and the enemy is in a later age. */
   public isAdvanceDiscounted(side: Side): boolean {
-    return this.config.meta.catchUp.advanceDiscountWhenBehind > 0 && this.sides[otherSide(side)].ageIndex > this.sides[side].ageIndex;
+    return this.catchUpSides.includes(side) && this.sides[otherSide(side)].ageIndex > this.sides[side].ageIndex;
   }
 
   /** True when x lies in the side's home zone (the third of the lane nearest its fortress). */
@@ -491,13 +520,40 @@ export class MatchSim {
     return side === 'player' ? playerProgress - aiProgress : aiProgress - playerProgress;
   }
 
+  /** Elite units must be unlocked before they can be recruited. */
+  public isUnitUnlocked(side: Side, unitId: UnitId): boolean {
+    return !this.config.units[unitId].elite || this.sides[side].unlockedElites.includes(unitId);
+  }
+
+  public unlockElite(side: Side, unitId: UnitId): UnlockResult {
+    if (this.finished) {
+      return 'match_over';
+    }
+    const state = this.sides[side];
+    const def = this.config.units[unitId];
+    if (!def?.elite || !this.config.ages[state.ageIndex]!.unitRoster.includes(unitId)) {
+      return 'not_available';
+    }
+    if (state.unlockedElites.includes(unitId)) {
+      return 'already_unlocked';
+    }
+    if (state.gold < def.elite.unlockCost) {
+      return 'insufficient_gold';
+    }
+    state.gold -= def.elite.unlockCost;
+    state.stats.goldSpent += def.elite.unlockCost;
+    state.unlockedElites.push(unitId);
+    this.emit({ type: 'elite_unlocked', side, unitId });
+    return 'ok';
+  }
+
   public queueUnit(side: Side, unitId: UnitId): QueueResult {
     if (this.finished) {
       return 'match_over';
     }
     const state = this.sides[side];
     const age = this.config.ages[state.ageIndex]!;
-    if (!age.unitRoster.includes(unitId)) {
+    if (!age.unitRoster.includes(unitId) || !this.isUnitUnlocked(side, unitId)) {
       return 'unit_locked';
     }
     if (state.queue.length >= this.config.meta.maxQueue) {
@@ -702,6 +758,8 @@ export class MatchSim {
       }
     }
 
+    this.updateHazards();
+    this.updateFormations(deltaMs);
     this.updateProjectiles(deltaMs);
     this.updateTurrets('player', deltaMs);
     this.updateTurrets('ai', deltaMs);
@@ -743,6 +801,7 @@ export class MatchSim {
       incomeMultiplier,
       echoGainMultiplier: 1,
       drillRank: 0,
+      unlockedElites: [],
       stats,
     };
   }
@@ -1049,7 +1108,8 @@ export class MatchSim {
     }
     hpMult *= 1 + this.sides[side].drillRank * this.config.meta.drills.hpPerRank;
     const maxHp = Math.max(1, Math.round(def.maxHp * hpMult));
-    const laneOffset = def.isFlying ? 0 : LANE_OFFSETS[this.nextUid % LANE_OFFSETS.length]!;
+    const rank = def.isFlying ? -1 : this.pickSpawnRank(side, def, x);
+    const laneOffset = def.isFlying ? 0 : this.rankOffset(rank, this.nextUid);
     const y = this.config.meta.laneY + laneOffset - (def.isFlying ? this.config.meta.flyingHeightPx : 0);
     const spectral = reason === 'echo' || reason === 'garrison';
     const unit: SimUnit = {
@@ -1063,6 +1123,17 @@ export class MatchSim {
       prevY: y,
       vx: 0,
       laneOffset,
+      rank,
+      rankCooldownMs: 0,
+      formation: null,
+      formationTier: 0,
+      formationLead: false,
+      burnUntilMs: 0,
+      burnDps: 0,
+      burnTickMs: 0,
+      burnAttacker: null,
+      ownerUid: null,
+      deployTimerMs: 0,
       hp: maxHp,
       maxHp,
       damageMult: statScale,
@@ -1121,6 +1192,9 @@ export class MatchSim {
     if (unit.rallyUntilMs > this.timeMs) {
       mult *= 1 + unit.rallyMoveBonus;
     }
+    if (unit.formation === 'spearhead') {
+      mult *= this.formationBonus(this.config.meta.formations.spearhead.moveSpeed, unit.formationTier);
+    }
     return mult;
   }
 
@@ -1134,6 +1208,9 @@ export class MatchSim {
     }
     if (unit.rallyUntilMs > this.timeMs) {
       mult *= 1 + unit.rallyAttackBonus;
+    }
+    if (unit.formation === 'volley_line' && unit.def.isRanged) {
+      mult *= this.formationBonus(this.config.meta.formations.volleyLine.attackSpeed, unit.formationTier);
     }
     return mult;
   }
@@ -1162,6 +1239,11 @@ export class MatchSim {
     }
 
     this.updateStatuses(unit);
+    this.updateRank(unit, deltaMs);
+    this.updateBurn(unit, deltaMs);
+    if (!unit.alive) {
+      return;
+    }
 
     if (def.abilities.regen && this.timeMs - unit.lastDamagedAtMs >= def.abilities.regen.afterMs && unit.hp < unit.maxHp) {
       unit.hp = Math.min(unit.maxHp, unit.hp + unit.maxHp * def.abilities.regen.percentPerSec * this.fervorSustainMultiplier() * (deltaMs / 1000));
@@ -1214,8 +1296,31 @@ export class MatchSim {
       unit.state = 'holding';
       return;
     }
-    const moved = this.advance(unit, deltaMs);
+    const moved = this.advance(unit, deltaMs * this.cohesionPace(unit));
     unit.state = moved ? 'advancing' : 'holding';
+  }
+
+  /**
+   * Marching cohesion: a unit eases off while the next ally behind it is falling out of the group, so a column
+   * closes up on the march and can lock into a formation before it meets the enemy.
+   */
+  private cohesionPace(unit: SimUnit): number {
+    if (unit.def.isFlying) {
+      return 1;
+    }
+    const link = this.config.meta.formations.linkPx;
+    const dir = sideDirection(unit.side);
+    let nearestBehind = Infinity;
+    for (const other of this.units) {
+      if (other === unit || !other.alive || other.side !== unit.side || other.def.isFlying || other.def.isStationary) {
+        continue;
+      }
+      const behind = (unit.x - other.x) * dir;
+      if (behind >= 0 && behind < nearestBehind) {
+        nearestBehind = behind;
+      }
+    }
+    return nearestBehind > link * 0.8 && nearestBehind < link * 3 ? 0.55 : 1;
   }
 
   private updateUnitAbilities(unit: SimUnit, deltaMs: number): void {
@@ -1259,12 +1364,20 @@ export class MatchSim {
       unit.abilityTimerMs -= deltaMs;
       if (unit.abilityTimerMs <= 0 && unit.state !== 'windup') {
         let target: SimUnit | null = null;
+        const wounded = abilities.phaseStep.target === 'wounded';
         for (const enemy of this.units) {
           if (!enemy.alive || enemy.side === unit.side || enemy.def.isFlying) {
             continue;
           }
           const ahead = (enemy.x - unit.x) * dir;
-          if (ahead < 90 || ahead > abilities.phaseStep.searchRangePx) {
+          if (ahead < (wounded ? 70 : 90) || ahead > abilities.phaseStep.searchRangePx) {
+            continue;
+          }
+          if (wounded) {
+            // Shadowstep: the most wounded enemy in reach (it must actually be hurt).
+            if (enemy.hp / enemy.maxHp < 0.85 && (target === null || enemy.hp / enemy.maxHp < target.hp / target.maxHp)) {
+              target = enemy;
+            }
             continue;
           }
           const isBackline = BACKLINE_CLASSES.includes(enemy.def.unitClass) || enemy.def.unitClass === 'siege';
@@ -1291,14 +1404,39 @@ export class MatchSim {
       }
     }
 
-    if (abilities.deploy && !unit.deployed && Math.abs(unit.x - unit.spawnX) >= abilities.deploy.afterDistancePx) {
-      unit.deployed = true;
-      const totemDef = this.config.units[abilities.deploy.unit];
-      const totem = this.spawnUnit(unit.side, totemDef, unit.x - dir * 26, 'deploy', {
-        statScale: unit.damageMult,
-        lifetimeMs: abilities.deploy.lifetimeMs,
-      });
-      this.emit({ type: 'totem_deployed', uid: totem.uid, side: unit.side, x: totem.x });
+    if (abilities.deploy) {
+      const deploy = abilities.deploy;
+      unit.deployTimerMs = Math.max(0, unit.deployTimerMs - deltaMs);
+      let place = false;
+      if (!unit.deployed) {
+        place = Math.abs(unit.x - unit.spawnX) >= deploy.afterDistancePx;
+      } else if (deploy.count > 1 && unit.deployTimerMs <= 0) {
+        // Twin Totems: keep `count` totems standing, replacing a fallen one after a short delay.
+        let standing = 0;
+        for (const other of this.units) {
+          if (other.alive && other.ownerUid === unit.uid) {
+            standing += 1;
+          }
+        }
+        place = standing < deploy.count;
+      }
+      if (place) {
+        unit.deployed = true;
+        unit.deployTimerMs = deploy.redeployMs;
+        const totemDef = this.config.units[deploy.unit];
+        let spot = unit.x - dir * 26;
+        for (const other of this.units) {
+          if (other.alive && other.ownerUid === unit.uid && Math.abs(other.x - spot) < 40) {
+            spot -= dir * 46;
+          }
+        }
+        const totem = this.spawnUnit(unit.side, totemDef, spot, 'deploy', {
+          statScale: unit.damageMult,
+          lifetimeMs: deploy.lifetimeMs,
+        });
+        totem.ownerUid = unit.uid;
+        this.emit({ type: 'totem_deployed', uid: totem.uid, side: unit.side, x: totem.x });
+      }
     }
   }
 
@@ -1390,6 +1528,9 @@ export class MatchSim {
     if (unit.def.unitClass === 'siege') {
       damage *= this.doctrineProduct(unit.side, 'siegeDamageMult');
     }
+    if (unit.formation === 'spearhead') {
+      damage *= this.formationBonus(this.config.meta.formations.spearhead.damage, unit.formationTier);
+    }
     return damage;
   }
 
@@ -1440,12 +1581,19 @@ export class MatchSim {
         this.knockback(target, def.abilities.charge.knockbackPx, unit.side);
       }
       if (cleave) {
+        const root = def.abilities.rootOnCleave;
+        if (root) {
+          this.rootUnit(target, root.durationMs);
+        }
         for (const other of this.units) {
           if (other === target || !other.alive || other.side === unit.side) {
             continue;
           }
           if (Math.abs(other.x - target.x) <= cleave.radius) {
             this.damageUnit(attacker, other, damage * cleave.damageRatio, { lifestealFrom: unit });
+            if (root) {
+              this.rootUnit(other, root.durationMs);
+            }
           }
         }
       }
@@ -1471,6 +1619,7 @@ export class MatchSim {
     const dir = sideDirection(unit.side);
     const step = unit.def.moveSpeed * this.moveMultiplier(unit) * (deltaMs / 1000);
     let limit = this.getBaseX(otherSide(unit.side)) - dir * (this.config.meta.baseTouchRangePx + 2);
+    let allyBlocked = false;
 
     if (!unit.def.isFlying) {
       for (const other of this.units) {
@@ -1481,15 +1630,22 @@ export class MatchSim {
         if (ahead <= 0) {
           continue;
         }
-        // Frontliners slip past their own ranged allies so archers never end up leading the column.
-        if (other.side === unit.side && !unit.def.isRanged && other.def.isRanged) {
-          continue;
+        if (other.side === unit.side) {
+          // Ranks: allies only block allies marching in the same row; enemies hold the whole line.
+          if (other.rank !== unit.rank) {
+            continue;
+          }
+          // Frontliners slip past their own ranged allies so archers never end up leading the column.
+          if (!unit.def.isRanged && other.def.isRanged) {
+            continue;
+          }
         }
         const spacing =
           (unit.def.bodyWidth + other.def.bodyWidth) * 0.5 + (other.side === unit.side ? this.config.meta.minUnitSpacingPx : 0);
         const stopAt = other.x - dir * spacing;
         if ((stopAt - limit) * dir < 0) {
           limit = stopAt;
+          allyBlocked = other.side === unit.side;
         }
       }
     } else {
@@ -1511,10 +1667,261 @@ export class MatchSim {
     const desired = unit.x + dir * step;
     const next = dir > 0 ? Math.min(desired, limit) : Math.max(desired, limit);
     if ((next - unit.x) * dir <= 0.01) {
+      if (allyBlocked) {
+        this.trySidestep(unit);
+      }
       return false;
     }
     unit.x = next;
     return true;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Ranks and formations
+  // ---------------------------------------------------------------------------
+
+  /** Vertical offset of a rank row, with a small per-unit jitter so a block of troops does not look gridded. */
+  private rankOffset(rank: number, uid: number): number {
+    const spacing = this.config.meta.formations.rankSpacingPx;
+    const jitter = (((uid * 37) % 7) - 3) * 1.2;
+    return (RANK_ROWS[rank] ?? 0) * spacing + jitter;
+  }
+
+  /** Room a ground unit at x would have to march forward in `rank` before reaching an ally in that rank. */
+  private rankRoom(side: Side, rank: number, x: number, self: SimUnit | null, bodyWidth: number, isRanged: boolean): number {
+    const dir = sideDirection(side);
+    let room = Infinity;
+    for (const other of this.units) {
+      if (other === self || !other.alive || other.side !== side || other.def.isFlying || other.rank !== rank) {
+        continue;
+      }
+      if (!isRanged && other.def.isRanged) {
+        continue;
+      }
+      const ahead = (other.x - x) * dir;
+      const spacing = (bodyWidth + other.def.bodyWidth) * 0.5 + this.config.meta.minUnitSpacingPx;
+      if (ahead < -spacing) {
+        continue;
+      }
+      room = Math.min(room, ahead - spacing);
+    }
+    return room;
+  }
+
+  private pickSpawnRank(side: Side, def: UnitDefinition, x: number): number {
+    const ranks = this.config.meta.formations.ranks;
+    let best = 0;
+    let bestRoom = -Infinity;
+    for (const rank of RANK_PREFERENCE) {
+      if (rank >= ranks) {
+        continue;
+      }
+      const room = Math.min(400, this.rankRoom(side, rank, x, null, def.bodyWidth, def.isRanged));
+      if (room > bestRoom + 1) {
+        best = rank;
+        bestRoom = room;
+      }
+    }
+    return best;
+  }
+
+  /** A unit held up by an ally in its own rank steps into a row with more room, now and then. */
+  private trySidestep(unit: SimUnit): void {
+    const ranks = this.config.meta.formations.ranks;
+    if (ranks <= 1 || unit.rank < 0 || unit.rankCooldownMs > 0 || unit.def.isStationary) {
+      return;
+    }
+    const current = this.rankRoom(unit.side, unit.rank, unit.x, unit, unit.def.bodyWidth, unit.def.isRanged);
+    let best = unit.rank;
+    let bestRoom = current + 24;
+    for (const rank of RANK_PREFERENCE) {
+      if (rank >= ranks || rank === unit.rank) {
+        continue;
+      }
+      const room = this.rankRoom(unit.side, rank, unit.x, unit, unit.def.bodyWidth, unit.def.isRanged);
+      if (room > bestRoom) {
+        best = rank;
+        bestRoom = room;
+      }
+    }
+    unit.rankCooldownMs = this.config.meta.formations.rankSwitchCooldownMs;
+    unit.rank = best;
+  }
+
+  /** Units ease toward their rank row. */
+  private updateRank(unit: SimUnit, deltaMs: number): void {
+    unit.rankCooldownMs = Math.max(0, unit.rankCooldownMs - deltaMs);
+    if (unit.rank < 0) {
+      return;
+    }
+    const target = this.rankOffset(unit.rank, unit.uid);
+    unit.laneOffset += (target - unit.laneOffset) * Math.min(1, deltaMs / 220);
+    unit.y = this.config.meta.laneY + unit.laneOffset;
+  }
+
+  private formationBonus(pair: [number, number], tier: number): number {
+    return tier >= 2 ? pair[1] : tier >= 1 ? pair[0] : 1;
+  }
+
+  private classifyFormation(group: SimUnit[]): FormationId | null {
+    const rules = this.config.meta.formations;
+    let guards = 0;
+    let ranged = 0;
+    let raiders = 0;
+    let heavy = 0;
+    for (const unit of group) {
+      const unitClass = unit.def.unitClass;
+      if (unitClass === 'heavy' || unitClass === 'support') {
+        guards += 1;
+      }
+      if (unitClass === 'heavy') {
+        heavy += 1;
+      }
+      if (unitClass === 'light' || unitClass === 'cavalry') {
+        raiders += 1;
+      }
+      if (unit.def.isRanged) {
+        ranged += 1;
+      }
+    }
+    const melee = group.length - ranged;
+    if (guards >= rules.shieldWall.minGuards) {
+      return 'shield_wall';
+    }
+    if (ranged >= rules.volleyLine.minRanged && melee >= rules.volleyLine.minMelee) {
+      return 'volley_line';
+    }
+    if (raiders >= rules.spearhead.minRaiders && heavy === 0) {
+      return 'spearhead';
+    }
+    return null;
+  }
+
+  /**
+   * A few times a second, each side's ground troops are grouped (allies chained within linkPx along the lane). A
+   * group of minUnits or more fights in a formation chosen by its make-up; grandUnits or more is the stronger tier.
+   */
+  private updateFormations(deltaMs: number): void {
+    const rules = this.config.meta.formations;
+    this.formationTimerMs -= deltaMs;
+    if (this.formationTimerMs > 0) {
+      return;
+    }
+    this.formationTimerMs += rules.tickMs;
+    for (const side of ['player', 'ai'] as const) {
+      const dir = sideDirection(side);
+      const members: SimUnit[] = [];
+      const previous = new Map<number, { formation: FormationId | null; tier: number }>();
+      for (const unit of this.units) {
+        if (unit.side !== side) {
+          continue;
+        }
+        previous.set(unit.uid, { formation: unit.formation, tier: unit.formationTier });
+        unit.formation = null;
+        unit.formationTier = 0;
+        unit.formationLead = false;
+        if (unit.alive && !unit.def.isFlying && !unit.def.isStationary) {
+          members.push(unit);
+        }
+      }
+      members.sort((a, b) => (b.x - a.x) * dir);
+      let start = 0;
+      for (let index = 1; index <= members.length; index += 1) {
+        const breaks = index === members.length || Math.abs(members[index - 1]!.x - members[index]!.x) > rules.linkPx;
+        if (!breaks) {
+          continue;
+        }
+        const group = members.slice(start, index);
+        start = index;
+        if (group.length < rules.minUnits) {
+          continue;
+        }
+        const formation = this.classifyFormation(group);
+        if (!formation) {
+          continue;
+        }
+        const tier = group.length >= rules.grandUnits ? 2 : 1;
+        for (const unit of group) {
+          unit.formation = formation;
+          unit.formationTier = tier;
+        }
+        const lead = group[0]!;
+        lead.formationLead = true;
+        const before = previous.get(lead.uid);
+        if (!before || before.formation !== formation || before.tier < tier) {
+          this.emit({ type: 'formation_formed', side, formation, tier, x: lead.x, size: group.length });
+        }
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Burning, roots and burning ground
+  // ---------------------------------------------------------------------------
+
+  private igniteUnit(unit: SimUnit, dps: number, untilMs: number, attacker: AttackerInfo): void {
+    if (!unit.alive || dps <= 0) {
+      return;
+    }
+    if (unit.burnUntilMs <= this.timeMs || dps >= unit.burnDps) {
+      unit.burnDps = dps;
+      unit.burnAttacker = attacker;
+    }
+    unit.burnUntilMs = Math.max(unit.burnUntilMs, untilMs);
+  }
+
+  private updateBurn(unit: SimUnit, deltaMs: number): void {
+    if (unit.burnUntilMs <= this.timeMs || !unit.burnAttacker) {
+      unit.burnDps = 0;
+      unit.burnTickMs = 0;
+      return;
+    }
+    unit.burnTickMs += deltaMs;
+    if (unit.burnTickMs >= BURN_TICK_MS) {
+      const damage = (unit.burnDps * unit.burnTickMs) / 1000;
+      unit.burnTickMs = 0;
+      this.damageUnit(unit.burnAttacker, unit, damage);
+    }
+  }
+
+  private rootUnit(unit: SimUnit, durationMs: number): void {
+    if (!unit.alive || unit.def.abilities.debuffImmune || unit.def.isStationary || unit.def.isFlying) {
+      return;
+    }
+    unit.slowUntilMs = Math.max(unit.slowUntilMs, this.timeMs + durationMs);
+    unit.slowMoveMult = 0;
+    this.emit({ type: 'unit_rooted', uid: unit.uid, side: unit.side, durationMs });
+  }
+
+  private spawnHazard(projectile: SimProjectile, burn: NonNullable<ProjectileEffects['burnGround']>): void {
+    const hazard: SimHazard = {
+      id: this.nextHazardId++,
+      side: projectile.side,
+      x: projectile.x,
+      radius: burn.radius,
+      dps: projectile.damage * burn.dpsRatio,
+      untilMs: this.timeMs + burn.durationMs,
+      attacker: projectile.attacker,
+    };
+    this.hazards.push(hazard);
+    this.emit({ type: 'hazard_spawned', id: hazard.id, side: hazard.side, x: hazard.x, radius: hazard.radius, durationMs: burn.durationMs });
+  }
+
+  /** Enemies standing on burning ground keep burning while they stay in it. */
+  private updateHazards(): void {
+    for (let index = this.hazards.length - 1; index >= 0; index -= 1) {
+      const hazard = this.hazards[index]!;
+      if (this.timeMs >= hazard.untilMs) {
+        this.hazards.splice(index, 1);
+        continue;
+      }
+      for (const unit of this.units) {
+        if (!unit.alive || unit.side === hazard.side || unit.def.isFlying || Math.abs(unit.x - hazard.x) > hazard.radius + unit.def.bodyWidth * 0.3) {
+          continue;
+        }
+        this.igniteUnit(unit, hazard.dps, this.timeMs + 400, hazard.attacker);
+      }
+    }
   }
 
   private knockback(unit: SimUnit, distance: number, attackerSide: Side): void {
@@ -1579,6 +1986,9 @@ export class MatchSim {
     }
     if (target.hexUntilMs > this.timeMs) {
       damage *= target.hexDamageTakenMult;
+    }
+    if (target.formation === 'shield_wall' && !target.def.isRanged) {
+      damage *= this.formationBonus(this.config.meta.formations.shieldWall.damageTaken, target.formationTier);
     }
     let critical = false;
     const source = options.lifestealFrom;
@@ -1733,6 +2143,12 @@ export class MatchSim {
     const effects: ProjectileEffects = {};
     if (unit.def.abilities.hex) {
       effects.hex = unit.def.abilities.hex;
+    }
+    if (unit.def.abilities.hexBurn) {
+      effects.hexBurn = unit.def.abilities.hexBurn;
+    }
+    if (unit.def.abilities.burnGround) {
+      effects.burnGround = unit.def.abilities.burnGround;
     }
     const originY = unit.y - unit.def.heightPx * (unit.def.isFlying ? 0.25 : 0.55);
     const originX = unit.x + unit.facing * unit.def.bodyWidth * 0.45;
@@ -1933,6 +2349,10 @@ export class MatchSim {
       unit.hexMoveMult = effects.hex.moveSpeedMultiplier;
       unit.hexDamageTakenMult = effects.hex.damageTakenMultiplier;
       this.emit({ type: 'unit_hexed', uid: unit.uid, side: unit.side });
+      if (effects.hexBurn) {
+        // Withering Hex: the hexed enemy burns for as long as the hex holds.
+        this.igniteUnit(unit, projectile.damage * effects.hexBurn.dpsRatio, unit.hexUntilMs, projectile.attacker);
+      }
     }
     if (effects.slow && !unit.def.abilities.debuffImmune) {
       unit.slowUntilMs = Math.max(unit.slowUntilMs, this.timeMs + effects.slow.durationMs);
@@ -1962,6 +2382,10 @@ export class MatchSim {
         hitUnit: false,
       });
       return;
+    }
+
+    if (projectile.effects.burnGround) {
+      this.spawnHazard(projectile, projectile.effects.burnGround);
     }
 
     if (projectile.splashRadius > 0) {
